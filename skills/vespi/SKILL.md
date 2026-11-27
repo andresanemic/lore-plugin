@@ -1,12 +1,7 @@
 ---
 name: vespi
 description: >-
-  Use when an operation is under pressure: it must continue across sessions, the
-  route may not suffice, effects carry authority, or resuming silently would pretend
-  nothing changed. Called by the coordinator
-  in role, never by parsing human phrases — strain phrases route through use-lore's
-  canonical table. Not yours: no way of working yet belongs to use-lore; designing a
-  Lore-owned artifact belongs to brainstorming-lore. Only save-to-lore writes Lore.
+  Use when delegating work to an agent or host, continuing across sessions, verifying a delivery, or handling effects carrying authority. Also when coordinating an existing operation across projects, a live operation is under pressure, the route may not suffice, or a silent resume may hide a change. Not yours: no work shape yet belongs to use-lore; Lore-artifact design belongs to brainstorming-lore; human strain phrases route through use-lore’s canonical table. Only save-to-lore writes Lore.
 ---
 
 # Vespi — bounded operation under authority

@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { SESSION_DIR } from "../hooks/lore-state.mjs";
+import { parseFrontmatter } from "../scripts/yaml-frontmatter.mjs";
 
 // Lo que esta carga agrega al núcleo se resuelve en cada prueba, no en un import de arriba:
 // un rojo que muere al cargar el archivo no dice QUÉ falta, y un rojo que no dice qué falta
@@ -116,8 +117,8 @@ function leerEnElAncla(ruta) {
 // Las dos pruebas que miden el techo de peso. La puerta de abajo las busca por nombre: si una cambia
 // de título, la puerta dice que no la encontró en vez de quedarse sin mirar.
 const PRUEBAS_DEL_TECHO = [
-  "el encabezado de use-lore — lo que se carga siempre — no se mueve",
-  "los encabezados de use-lore y Vespi no cambian y su crecimiento conjunto no supera 400 B",
+  "la description de use-lore cumple el disparador E14 y el techo de peso",
+  "las descriptions de use-lore y Vespi conservan su disparador y el diff conjunto no supera 400 B",
 ];
 
 // El archivo de esta prueba, partido por pruebas. No ejecuta nada: lee el texto, que es lo que hay
@@ -191,34 +192,33 @@ test("use-lore trata una compactación como una apertura de sesión, no como una
   );
 });
 
-test("el encabezado de use-lore — lo que se carga siempre — no se mueve", (t) => {
+test("la description de use-lore cumple el disparador E14 y el techo de peso", (t) => {
   const ref = leerEnElAncla("skills/use-lore/SKILL.md");
   const ahora = readFileSync(join(repo, "skills", "use-lore", "SKILL.md"), "utf8").replace(/\r\n/g, "\n");
-  const fm = (texto) => /^---\n[\s\S]*?\n---\n/.exec(texto)?.[0] ?? "";
-
-  // Ley #24: lo siempre cargado no cambia. Un byte de frontmatter es un byte por host, por turno.
-  assert.equal(Buffer.byteLength(fm(ahora), "utf8"), Buffer.byteLength(fm(ref), "utf8"),
-    "el frontmatter de use-lore cambió: es lo que se carga en cada sesión de los tres hosts");
-  assert.equal(fm(ahora), fm(ref), "el texto del frontmatter de use-lore cambió");
+  const descripcion = parseFrontmatter(ahora).data.description;
+  assert.ok(descripcion.length <= 500, `description de ${descripcion.length} caracteres`);
+  assert.ok(descripcion.slice(0, 40).toLowerCase().includes("the user mentions lore"),
+    `el disparador no cabe en los primeros 40 caracteres: ${descripcion.slice(0, 40)}`);
 
   // Techo decision de Andrés (2026-10-04): 450 B netos en el cuerpo, o lo que se podó.
   const antes = Buffer.byteLength(ref, "utf8");
   const despues = Buffer.byteLength(ahora, "utf8");
   const delta = despues - antes;
   t.diagnostic(`techo use-lore: ${antes} B (${ANCLA_TECHO}) -> ${despues} B ahora | delta ${delta} B | techo 450 B`);
-  assert.ok(delta <= 450, `el cuerpo de use-lore creció ${delta} B y el techo son 450 B`);
+  assert.ok(delta <= 450, `use-lore creció ${delta} B y el techo son 450 B`);
 });
 
-test("los encabezados de use-lore y Vespi no cambian y su crecimiento conjunto no supera 400 B", (t) => {
+test("las descriptions de use-lore y Vespi conservan su disparador y el diff conjunto no supera 400 B", (t) => {
   const nombres = ["skills/use-lore/SKILL.md", "skills/vespi/SKILL.md"];
   const originales = nombres.map((nombre) => leerEnElAncla(nombre));
   const actuales = nombres.map((nombre) => readFileSync(join(repo, nombre), "utf8").replace(/\r\n/g, "\n"));
   const frontmatter = (texto) => /^---\n[\s\S]*?\n---\n/.exec(texto)?.[0] ?? "";
 
-  // use-lore se conserva byte por byte. Vespi cambio en 2.5 a proposito: su description
-  // resumia el procedimiento (violaba la SDO de writing-skills) y pasa a decir cuando.
-  assert.equal(frontmatter(actuales[0]), frontmatter(originales[0]), `${nombres[0]}: el frontmatter debe conservarse byte por byte`);
-  assert.match(frontmatter(actuales[1]), /^---\nname: vespi\ndescription: >-\n  Use when an operation is under pressure/, `${nombres[1]}: la description dice cuando, no el procedimiento`);
+  for (let i = 0; i < nombres.length; i++) {
+    const descripcion = parseFrontmatter(actuales[i]).data.description;
+    assert.ok(descripcion.length <= 500, `${nombres[i]}: description de ${descripcion.length} caracteres`);
+    assert.match(descripcion.slice(0, 40), /^Use when /, `${nombres[i]}: falta el disparador inicial`);
+  }
   const bytes = (textos) => textos.reduce((total, texto) => total + Buffer.byteLength(texto, "utf8"), 0);
   const antes = bytes(originales);
   const despues = bytes(actuales);

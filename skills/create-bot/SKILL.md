@@ -1,10 +1,7 @@
 ---
 name: create-bot
 description: >-
-  Use when building a BOT, federating existing Areas under one bot, or auditing a bot that already
-  exists (its scope, README or sources). Trigger on "create a bot for X", "a bot that works on several
-  projects", "federate these areas", "audit my bot", or "fix my bot's scope". Not yours: a new area or
-  project belongs to create-area/create-project; a one-off task does not need a bot.
+  Use when building a bot, federating existing areas under one bot, or auditing a bot’s scope, README, or sources. Trigger on “create a bot for X,” several projects, “federate these areas,” or “audit/fix my bot.” Not yours: a new area or project belongs to create-area/create-project; a one-off task needs no bot.
 ---
 
 # create-bot — Build a bot: one place to work

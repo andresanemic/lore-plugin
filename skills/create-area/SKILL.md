@@ -1,7 +1,7 @@
 ---
 name: create-area
 description: >-
-  Use when starting a brand-new WORK AREA that groups several projects of the same kind (web, research, blog, video, apps…) — before it has any Lore, contract or project registry of its own. Trigger on "create a work area for X", "I want to start working on a domain with Lore", or a shared mold or starter for future projects. Not yours: operating existing criteria in place belongs to transmute-lore.
+  Use when starting a brand-new work area for several projects of the same kind, before it has Lore, a contract, or a project registry. Trigger on “create a work area for X,” starting a domain with Lore, or creating a shared starter. Not yours: a project inside an existing area belongs to create-project; operating its criteria belongs to transmute-lore.
 ---
 
 # create-area — Start a new work area

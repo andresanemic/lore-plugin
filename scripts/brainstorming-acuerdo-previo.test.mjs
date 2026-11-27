@@ -17,9 +17,8 @@ const BYTES_ANTES = 18148;
 const LINEAS_ANTES = 302;
 const TECHO_SECCION = 1600;
 
-// El `description` es lo que decide el disparo de la skill en los tres hosts, y este encargo no lo
-// toca. Se guarda la huella del bloque entero: si alguien lo reescribe, esta prueba dice quién.
-const FRONTMATTER_ANTES = "e4a2561f7268aae15afb24e10466dafbb28a14b7438e1f496c02e7c6a5a0bfff";
+// La descripción del disparador se actualiza en E14; esta huella fija el frontmatter revisado.
+const FRONTMATTER_E14 = "a821a09ee9c5cb23df731c87dd39d679d6a2984c80bb449521bf355186e8b232";
 
 function seccion(texto) {
   const cabecera = texto.match(/^### The prior agreement [^\n]*$/m);
@@ -99,9 +98,9 @@ test("la sección nueva cabe en su techo", () => {
   assert.ok(bytes <= TECHO_SECCION, `la sección ocupa ${bytes} B y el techo son ${TECHO_SECCION}`);
 });
 
-test("el frontmatter de brainstorming-lore sigue siendo el de antes de la guía", () => {
+test("el frontmatter de brainstorming-lore conserva el disparador aprobado en E14", () => {
   const texto = leer();
   const fin = texto.indexOf("\n---\n", 4) + 5;
   const huella = createHash("sha256").update(texto.slice(0, fin)).digest("hex");
-  assert.equal(huella, FRONTMATTER_ANTES, "el `description` cambió: la guía no podía tocarlo");
+  assert.equal(huella, FRONTMATTER_E14, "el frontmatter cambió fuera del disparador aprobado en E14");
 });

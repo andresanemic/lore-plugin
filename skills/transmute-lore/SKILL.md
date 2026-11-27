@@ -1,11 +1,7 @@
 ---
 name: transmute-lore
 description: >-
-  Use when a project's existing criteria must be operated as a whole, or when criteria are scattered,
-  duplicated, in mixed languages, or possibly disconnected. Also for older skills that need migration.
-  Trigger on "transmute", "poda en lore", "prune-lore", "crystallize Lore", "run MYCELIUM", "corre el
-  micelio", or "leave Lore". Not yours: adding one lesson belongs to save-to-lore; designing new Lore
-  belongs to brainstorming-lore.
+  Use when existing Lore criteria need operation as a whole, are scattered, duplicated, mixed-language, disconnected, or need migration. Trigger on “transmute,” “poda en lore,” “prune-lore,” “crystallize Lore,” “run MYCELIUM,” “corre el micelio,” or “leave Lore.” Not yours: one lesson belongs to save-to-lore; new Lore design belongs to brainstorming-lore.
 ---
 
 # Transmute Lore

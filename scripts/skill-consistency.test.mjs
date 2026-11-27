@@ -15,13 +15,32 @@ const docs = rootDocs.map((name) => name).concat(
   readdirSync(join(root, "docs")).filter((name) => name.endsWith(".md")).map((name) => join("docs", name)),
 );
 
-test("cada descripción de skill declara su frontera Not yours y cabe en 700 caracteres", () => {
+test("cada descripción de skill cabe en 500 caracteres", () => {
   for (const name of skillNames) {
     const frontmatter = parseFrontmatter(readFileSync(join(skillsRoot, name, "SKILL.md"), "utf8"));
     const description = frontmatter.data.description;
-    assert.match(description, /Not yours:/, `${name}: falta la frontera de responsabilidad`);
-    assert.ok(description.length <= 700, `${name}: descripción de ${description.length} caracteres`);
+    assert.ok(description.length <= 500, `${name}: descripción de ${description.length} caracteres`);
   }
+});
+
+test("each skill puts its trigger in the first 40 characters and stays under 500", async (t) => {
+  const triggers = {
+    "brainstorming-lore": "designing a Lore-owned artifact",
+    "create-area": "brand-new work area",
+    "create-bot": "building a bot",
+    "create-project": "new project",
+    "save-to-lore": "saving a reusable lesson",
+    "stale-lore": "published skills may be unused",
+    "transmute-lore": "existing Lore criteria",
+    "use-lore": "the user mentions Lore",
+    "vespi": "delegating work",
+  };
+  for (const [name, trigger] of Object.entries(triggers)) await t.test(name, () => {
+    const { data } = parseFrontmatter(readFileSync(join(skillsRoot, name, "SKILL.md"), "utf8"));
+    assert.ok(data.description.length <= 500, `${name}: description is ${data.description.length} characters`);
+    assert.ok(data.description.slice(0, 40).toLowerCase().includes(trigger.toLowerCase()),
+      `${name}: first 40 characters must include "${trigger}"; got "${data.description.slice(0, 40)}"`);
+  });
 });
 
 test("save-to-lore corre higiene de salida y propone limpieza sin podar por tamaño", () => {

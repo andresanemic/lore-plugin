@@ -1,13 +1,7 @@
 ---
 name: brainstorming-lore
 description: >-
-  Use only when designing or materially changing an artifact owned by the Lore system, or when the
-  person says quiero hacer esto y no se como yet adds hay que pensar el diseño antes de construir
-  — the same no-shape sentence narrowed to the design of a bot, area, project, transmutation or
-  skill. Do not trigger for generic brainstorming, ideation or software features no routed lore
-  governs. Not yours: when nothing is missing yet and the agreement itself is what is offered, that
-  phrase belongs to use-lore; when a way of working already exists and is under strain, that phrase
-  belongs to vespi.
+  Use when designing a Lore-owned artifact or shaping a bot, area, project, transmutation, or skill before building it. Also when the user says “quiero hacer esto y no sé cómo” and adds “hay que pensar el diseño antes de construir.” Not yours: when the work shape itself is missing, use-lore handles it; an existing way of working under strain belongs to vespi.
 ---
 
 # brainstorming-lore — Design changes to the Lore system

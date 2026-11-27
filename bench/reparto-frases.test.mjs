@@ -302,7 +302,7 @@ test("RC6: coordinar una operación existente entre proyectos activa Vespi; lo s
     assert.notEqual(M.reparte({ frase }).skill, "vespi", `«${frase}» activó Vespi sin necesidad`);
   }
   const disparador = disparadorDe("vespi");
-  assert.match(disparador, /coordina|varios proyectos|notas de varios proyectos/i);
+  assert.match(disparador, /coordinat|several projects|notas de varios proyectos/i);
 });
 
 test("1d: cada description reclama su familia, que es lo único que el host lee antes de decidir", () => {
@@ -358,8 +358,8 @@ test("2a: cada description arranca como disparador y no resume el procedimiento"
     // El techo de la especificacion de skills: `name` + `description` no pasan de 1024 caracteres.
     // El `description` es lo que entra en el prompt de cada sesion, y ahi cada caracter se paga.
     assert.ok(
-      descripcion(nombre).length <= 700,
-      `${nombre}: description de ${descripcion(nombre).length} caracteres; el techo del banco es 700`,
+      descripcion(nombre).length <= 500,
+      `${nombre}: description de ${descripcion(nombre).length} caracteres; el techo del encargo es 500`,
     );
     const total = Object.values(skill(nombre).data).join("").length;
     assert.ok(total <= 1024, `${nombre}: frontmatter de ${total} caracteres, sobre el techo de 1024`);
