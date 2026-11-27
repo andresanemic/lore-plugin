@@ -469,6 +469,11 @@ async function execute(sub, flags, stdout) {
 
   if (sub === "dispatch") {
     const taskId = requiredTask(flags);
+    if ((Object.hasOwn(payload, "externalExecutor") || Object.hasOwn(payload, "launchEvidence"))
+        && (typeof payload.externalExecutor !== "string" || !payload.externalExecutor.trim()
+          || typeof payload.launchEvidence !== "string" || !payload.launchEvidence.trim())) {
+      throw new Error("external dispatch needs a non-empty externalExecutor label and launchEvidence");
+    }
     // Sin `host`: este proceso no expone ninguna herramienta del host y no va a fingir que si. Lo
     // que `--tools` trae es la declaracion de quien opera, que queda escrita como tal.
     const artifact = dispatchTask(context.artifact, taskId, {
@@ -478,6 +483,8 @@ async function execute(sub, flags, stdout) {
       model: payload.model,
       effort: payload.effort,
       process: payload.process,
+      externalExecutor: payload.externalExecutor,
+      launchEvidence: payload.launchEvidence,
       retryChange: payload.retryChange,
       now: payload.now,
     });

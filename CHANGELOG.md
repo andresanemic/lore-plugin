@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+- La recepción coteja rutas resueltas sin perder la contención de la raíz; distingue barras inversas literales en POSIX y pliega mayúsculas en Windows. `dispatch` registra una ejecución externa declarada con etiqueta y evidencia de lanzamiento; la declaración no cuenta como ejecución de la ruta del host: debes recibir, revisar y verificar antes de integrar. La CLI no serializa de forma segura las mutaciones entre procesos: un comando puede guardar una carta cargada antes de otro cambio, y un `receive` lento puede guardar una carta anterior a un cambio concurrente. Esa limitación de concurrencia entre procesos ya existía en 2.5.3.
+
 ## 2.5.3 — Revisar el resultado final
 
 Lo que entra: el trabajo coordinado pasa de comprobar piezas delegadas a revisar el resultado final compuesto contra el encargo original y sus fuentes.

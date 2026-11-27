@@ -500,13 +500,34 @@ export function dispatchTask(artifact, taskId, { delivery: _ignorada, ...options
   return launchTask(artifact, taskId, options, null);
 }
 
-function launchTask(artifact, taskId, { host = {}, hostName = null, model = null, effort = null, process = null, now = null, declaredTools = [], retryChange = null } = {}, delivery) {
+function launchTask(artifact, taskId, { host = {}, hostName = null, model = null, effort = null, process = null, now = null, declaredTools = [], retryChange = null, externalExecutor = null, launchEvidence = null } = {}, delivery) {
   const gate = dispatchGate(artifact, taskId, retryChange);
   if (gate.stopped) return gate.stopped;
   const { task, retryExecution } = gate;
+  if (externalExecutor != null || launchEvidence != null) {
+    if (typeof externalExecutor !== "string" || !externalExecutor.trim() || typeof launchEvidence !== "string" || !launchEvidence.trim()) {
+      throw new Error("external dispatch needs a non-empty externalExecutor label and launchEvidence");
+    }
+  }
   const route = routeOperation({ intent: INTENT_BY_ROLE[task.role], host });
   const declared = declaredRouteOf({ declaredTools, hostName, model, effort, now });
   if (!route.available) {
+    if (typeof externalExecutor === "string" && externalExecutor.trim() && typeof launchEvidence === "string" && launchEvidence.trim()) {
+      const startedAt = clockIso(now);
+      const executor = {
+        by: externalExecutor.trim(), host: hostName ?? "external", model: model ?? "unknown",
+        effort: effort ?? "unknown", process: process ?? null, startedAt,
+        external: true, declared: true, launchEvidence: launchEvidence.trim(),
+      };
+      const running = replaceTask(artifact, {
+        ...task,
+        ...(retryExecution ? { retry_execution: retryExecution } : {}),
+        state: "running", by: executor.by, blocked: null, executor,
+        ...(declared !== null ? { declared_route: declared } : {}),
+        deadline: new Date(Date.parse(startedAt) + Number(task.timeoutMs)).toISOString(),
+      });
+      return advanceTo(running, "running", `tarea ${taskId} declarada lanzada fuera del host por ${executor.by}`);
+    }
     const declaradaAqui = declared !== null && declared.tools.includes(route.tool);
     const bloqueada = replaceTask(artifact, {
       ...task,
@@ -807,6 +828,11 @@ function fueraDe(root, candidate) {
   return !contiene(fisicaBase, rutaFisica(abs));
 }
 
+function identidadRuta(path) {
+  const resolved = resolve(path);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
 function contiene(base, target) {
   const rel = relative(base, target);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
@@ -869,7 +895,7 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
   if (advisorRecovery) {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     if (!task.received?.sha256 || sha256 !== task.received.sha256
-        || archivo !== resolve(root, task.received.path ?? task.output.path)) {
+        || identidadRuta(archivo) !== identidadRuta(resolve(root, task.received.path ?? task.output.path))) {
       return replaceTask(artifact, {
         ...task,
         state: "blocked",
@@ -887,6 +913,7 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
     text,
     expectedArtifacts: [task.output?.path ?? file],
     artifactsPresent: [file],
+    root,
   });
   if (!delivery.delivered) {
     return replaceTask(artifact, {

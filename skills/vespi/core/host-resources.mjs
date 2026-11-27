@@ -1,4 +1,5 @@
 import { availableParallelism, freemem, totalmem } from "node:os";
+import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const DELEGATE_FAILURES = [
@@ -10,12 +11,16 @@ const DELEGATE_FAILURES = [
   [/(?:cannot write|access is denied|EPERM)[\s\S]{0,300}(?:existing|file|\.md|\.txt|\.js|\.json)|(?:cannot write|access is denied|EPERM)/i, "sandbox-escritura-codex", "crea un worktree o concede la carpeta con --add-dir y vuelve a lanzar"],
 ];
 
-export function classifyDelegateOutput({ exitCode, text, expectedArtifacts = [], artifactsPresent = [] } = {}) {
+export function classifyDelegateOutput({ exitCode, text, expectedArtifacts = [], artifactsPresent = [], root = process.cwd() } = {}) {
   const safeText = typeof text === "string" ? text : "";
   const failure = DELEGATE_FAILURES.find(([pattern]) => pattern.test(safeText));
   if (failure) return { delivered: false, cause: failure[1], nextStep: failure[2] };
-  const expected = Array.isArray(expectedArtifacts) ? expectedArtifacts.filter((item) => typeof item === "string") : [];
-  const present = new Set(Array.isArray(artifactsPresent) ? artifactsPresent.filter((item) => typeof item === "string") : []);
+  const normalize = (item) => {
+    const path = resolve(root, item);
+    return process.platform === "win32" ? path.toLowerCase() : path;
+  };
+  const expected = Array.isArray(expectedArtifacts) ? expectedArtifacts.filter((item) => typeof item === "string").map(normalize) : [];
+  const present = new Set(Array.isArray(artifactsPresent) ? artifactsPresent.filter((item) => typeof item === "string").map(normalize) : []);
   if (expected.length === 0 || expected.some((item) => !present.has(item))) {
     return { delivered: false, cause: "sin-entrega", nextStep: "comprueba el artefacto; no cuentes la salida 0 como entrega" };
   }

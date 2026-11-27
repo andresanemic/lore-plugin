@@ -318,6 +318,50 @@ test("una entrega relativa se lee contra el root de la operacion, no contra el c
   assert.notEqual(recibida.tasks[0].received.sha256, sha("BYTES DE UN ARBOL AJENO\n"));
 });
 
+test("receive compara identidad de ruta normalizada y sigue rechazando una entrega fuera del root", async (t) => {
+  const root = await proyecto(t);
+  const { f, a } = await autorizada();
+  const absolute = join(root, "daimon.md");
+  await writeFile(absolute, "evidencia\n");
+  let art = f.planTask(a, daimon(root, { output: { path: absolute.replaceAll("\\", "/") } })).artifact;
+  art = f.dispatchTask(art, "t1", { host: HOST_CON_EJECUTOR, hostName: "opencode", model: "m", effort: "e" });
+  const received = await f.receiveTask(art, "t1", { root, path: "daimon.md" });
+  assert.equal(received.tasks[0].state, "received");
+  assert.equal(received.tasks[0].received.sha256, createHash("sha256").update("evidencia\n").digest("hex"));
+
+  const outside = await proyecto(t);
+  await writeFile(join(outside, "daimon.md"), "ajeno\n");
+  const rejected = await f.receiveTask(art, "t1", { root, path: join(outside, "daimon.md") });
+  assert.equal(rejected.tasks[0].state, "blocked");
+  assert.equal(rejected.tasks[0].blocked.cause, "out-of-root");
+});
+
+test("despacho externo declarado queda en curso, pero requiere receive y mantiene verificacion independiente", async (t) => {
+  const root = await proyecto(t);
+  const { f, a } = await autorizada();
+  const spec = daimon(root);
+  const planned = f.planTask(a, spec);
+  const launched = f.dispatchTask(planned.artifact, "t1", {
+    host: {}, hostName: "coordinador", model: "codex exec", now: "2026-11-26T12:00:00.000Z",
+    externalExecutor: "codex exec desprendido", launchEvidence: "C:/logs/codex-123.log",
+  });
+  const running = launched.tasks[0];
+  assert.equal(running.state, "running");
+  assert.equal(running.executor.external, true);
+  assert.equal(running.executor.declared, true);
+  assert.equal(running.executor.by, "codex exec desprendido");
+  assert.equal(running.executor.launchEvidence, "C:/logs/codex-123.log");
+  assert.equal(running.received ?? null, null);
+  assert.equal(running.verification ?? null, null);
+  assert.equal(running.declared_route ?? null, null);
+
+  await writeFile(spec.output.path, "evidencia externa\n");
+  const received = await f.receiveTask(launched, "t1", { root });
+  assert.equal(received.tasks[0].state, "received");
+  const reviewed = f.reviewTask(received, "t1", { verdict: "accepted", reviewer: "advisor/model", advisorRoute: { available: true, tool: "decide", observedBy: "coordinator" }, checked: ["scope", "sources", "risks"] });
+  assert.throws(() => f.verifyTask(reviewed, "t1", { verifier: "codex exec desprendido", observed: true, evidence: "lo valide" }), /independent/i);
+});
+
 // D - revisada, verificada, integrada: tres hechos y ninguno se infiere del anterior
 
 async function recibidaDe(f, a, root) {

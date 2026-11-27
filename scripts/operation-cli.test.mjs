@@ -5,18 +5,21 @@ import { proofAt } from "../bench/verification-fixture.mjs";
 // Las tareas se despachan declarando las herramientas del host que quien opera OBSERVO (--tools); la CLI no las simula.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile, spawnSync } from "node:child_process";
+import { access, cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { promisify } from "node:util";
 import { closeOperation, observeTask } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
-import { createArtifact, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
+import { createArtifact, OPERATION_LOCK_LIMITS, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "lore-plugin.mjs");
 const MODULO = resolve(dirname(fileURLToPath(import.meta.url)), "operation-cli.mjs");
+const execute = promisify(execFile);
 
 function run(args, { input, cli = CLI } = {}) {
   const r = spawnSync(process.execPath, [cli, "operation", ...args], { encoding: "utf8", input });
@@ -27,6 +30,32 @@ function run(args, { input, cli = CLI } = {}) {
 }
 const j = (o) => JSON.stringify(o);
 const futuro = (ms = 600_000) => new Date(Date.now() + ms).toISOString();
+
+function command(root, sub, payload, id, task, env = {}, probe) {
+  const args = [...(probe ? ["--require", probe] : []), CLI, "operation", sub, "--root", root];
+  if (id) args.push("--id", id);
+  if (task) args.push("--task", task);
+  args.push("--json", JSON.stringify(payload));
+  return execute(process.execPath, args, { env: { ...process.env, ...env }, timeout: 8_000 });
+}
+
+async function waitForFile(path) {
+  const end = Date.now() + 4_000;
+  for (;;) {
+    try { await access(path); return; }
+    catch (error) { if (error.code !== "ENOENT" || Date.now() > end) throw error; }
+    await delay(10);
+  }
+}
+
+async function readyToReceive(root, id) {
+  const output = join(root, "informe.md");
+  await writeFile(output, "Entrega sintetica\n");
+  const spec = { role: "worker", question: "Preparar entrega", scope: "archivo temporal", done_criterion: "archivo presente", proof: "lectura local", output: { path: output }, timeoutMs: 600_000, nextCheckAt: futuro() };
+  assert.equal(run(["plan", "--root", root, "--id", id, "--json", j(spec)]).json.ok, true);
+  assert.equal(run(["dispatch", "--root", root, "--id", id, "--task", "t1", "--json", j({ hostName: "coordinador", model: "fixture", externalExecutor: "operador", launchEvidence: "registro sintetico" })]).json.task.state, "running");
+  return output;
+}
 
 // El mismo `run`, pero con el modulo de la operacion como proceso: sin la facade por delante.
 // Es la via que dice el `usage()` y la que cualquiera copiaba del codigo.
@@ -184,6 +213,29 @@ test("dispatch con la herramienta declarada deja la tarea bloqueada y marcada co
   const fases = await readFile(join(root, "FASES.md"), "utf8");
   assert.match(fases, /"executed": false/);
   assert.doesNotMatch(fases, /"executor": \{[^}]*"by"/);
+});
+
+test("dispatch registra un lanzamiento externo solo con etiqueta y evidencia, sin darlo por recibido", async (t) => {
+  const { root, id } = await conOperacion(t);
+  run(["plan", "--root", root, "--id", id, "--json", j(encargoDaimon(root))]);
+  const noEvidence = run(["dispatch", "--root", root, "--id", id, "--task", "t1", "--json", j({
+    externalExecutor: "codex exec desprendido",
+  })]);
+  assert.equal(noEvidence.code, 1, "una etiqueta sola no declara un lanzamiento");
+  assert.match(noEvidence.json.error, /launchEvidence/);
+  const d = run(["dispatch", "--root", root, "--id", id, "--task", "t1", "--json", j({
+    hostName: "coordinador", model: "codex exec", externalExecutor: "codex exec desprendido",
+    launchEvidence: "C:/logs/codex-123.log",
+  })]);
+  assert.equal(d.json.ok, true);
+  assert.equal(d.json.task.state, "running");
+  assert.equal(d.json.task.executor.external, true);
+  assert.equal(d.json.task.executor.declared, true);
+  assert.equal(d.json.task.executor.by, "codex exec desprendido");
+  assert.equal(d.json.task.executor.launchEvidence, "C:/logs/codex-123.log");
+  assert.equal(d.json.task.received ?? null, null);
+  assert.equal(d.json.task.verification ?? null, null);
+  assert.equal(d.json.task.declared_route ?? null, null);
 });
 
 test("una tarea declarada y no ejecutada se puede observar: el muro vive ahi", async (t) => {
@@ -1406,6 +1458,90 @@ test("recommend decide una ruta viable para el recorrido ya autorizado sin pregu
   assert.equal(resultado.json.offer.ruta_tecnica, "directa");
   assert.doesNotMatch(resultado.json.offer.mensaje, /TDD|SDD|Cómo prefieres/i);
   assert.deepEqual(await import("node:fs/promises").then(({ readdir }) => readdir(root)), []);
+});
+
+test("NC1: una mutación CLI concurrente conserva receive y self-report bajo un cerrojo compartido", { todo: "Camino B conserva la limitación entre procesos de 2.5.3" }, async (t) => {
+  const { root, id } = await conOperacion(t);
+  const output = await readyToReceive(root, id);
+  const signal = join(root, "receive.ready");
+  const resume = join(root, "receive.go");
+  const probe = join(root, "pause-read.cjs");
+  await writeFile(probe, [
+    'const { promises: fs } = require("node:fs");',
+    'const read = fs.readFile;',
+    'const { TEST_PATH, TEST_SIGNAL, TEST_RESUME } = process.env;',
+    'fs.readFile = async function(file, ...options) {',
+    '  if (file === TEST_PATH) {',
+    '    await fs.writeFile(TEST_SIGNAL, "read");',
+    '    while (true) {',
+    '      try { await fs.access(TEST_RESUME); break; }',
+    '      catch (error) { if (error.code !== "ENOENT") throw error; }',
+    '      await new Promise(done => setTimeout(done, 10));',
+    '    }',
+    '  }',
+    '  return read.call(fs, file, ...options);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join("\n"));
+  const pending = command(root, "receive", { path: output }, id, "t1", { TEST_PATH: output, TEST_SIGNAL: signal, TEST_RESUME: resume }, probe);
+  pending.catch(() => {});
+  let annotation;
+  try {
+    await waitForFile(signal);
+    annotation = await command(root, "self-report", { report: { reported_by: "user", raw_quote: "informe declarado por la persona" } }, id);
+  } finally {
+    await writeFile(resume, "");
+    await Promise.allSettled([pending]);
+  }
+  const receipt = JSON.parse((await pending).stdout);
+  const report = JSON.parse(annotation.stdout);
+  const saved = await readOperation({ root, id });
+  assert.equal(receipt.task.state, "received");
+  assert.equal(report.ok, true);
+  assert.deepEqual(saved.self_report, report.self_report);
+  assert.equal(saved.tasks[0].state, "received", "self-report persistio la copia anterior de la tarea");
+});
+
+test("NC2: receive no confirma después de perder un cerrojo envejecido", { todo: "Camino B conserva la limitación entre procesos de 2.5.3" }, async (t) => {
+  const { root, id } = await conOperacion(t);
+  const output = await readyToReceive(root, id);
+  const lock = join(root, "FASES.md.lock");
+  const fases = join(root, "FASES.md");
+  const signal = join(root, "save.ready");
+  const resume = join(root, "save.go");
+  const probe = join(root, "pause-save.cjs");
+  await writeFile(probe, [
+    'const { promises: fs } = require("node:fs");',
+    'const rename = fs.rename;',
+    'const { TEST_PATH, TEST_SIGNAL, TEST_RESUME } = process.env;',
+    'fs.rename = async function(from, to, ...options) {',
+    '  if (to === TEST_PATH) {',
+    '    await fs.writeFile(TEST_SIGNAL, "save");',
+    '    while (true) {',
+    '      try { await fs.access(TEST_RESUME); break; }',
+    '      catch (error) { if (error.code !== "ENOENT") throw error; }',
+    '      await new Promise(done => setTimeout(done, 10));',
+    '    }',
+    '  }',
+    '  return rename.call(fs, from, to, ...options);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join("\n"));
+  const first = command(root, "receive", { path: output }, id, "t1", { TEST_PATH: fases, TEST_SIGNAL: signal, TEST_RESUME: resume }, probe);
+  first.catch(() => {});
+  let second;
+  try {
+    await waitForFile(signal);
+    const old = new Date(Date.now() - OPERATION_LOCK_LIMITS.staleMs - 1_000);
+    await utimes(lock, old, old);
+    second = await command(root, "receive", { path: output }, id, "t1");
+  } finally {
+    await writeFile(resume, "");
+    await Promise.allSettled([first]);
+  }
+  const results = await Promise.allSettled([first, Promise.resolve(second)]);
+  const receipts = results.filter(result => result.status === "fulfilled" && JSON.parse(result.value.stdout).task.state === "received");
+  assert.equal(receipts.length, 1, "un receive confirmo despues de perder la titularidad del cerrojo");
 });
 
 test("plan conserva el encargo anterior al añadir una version corregida a la misma operacion", async (t) => {
