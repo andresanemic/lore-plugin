@@ -24,7 +24,7 @@ import {
 import { approveExternalEffect, attemptWall, authorizeExternalEffect, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
 import { assertExecuted, executeVerification } from "../skills/vespi/core/verification-execution.mjs";
 import { readCalibrationSeed } from "../skills/vespi/core/calibration-seed.mjs";
-import { recordInteractionTrace, recordSelfReport, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
+import { recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
 import { createHash } from "node:crypto";
 import { offerOperationCard, answerOperationCard, arbitrateOperationCard } from "../skills/vespi/core/cards.mjs";
 import { ofrecerFormaTrabajo } from "../skills/vespi/ofrece-formas-trabajo.mjs";
@@ -57,6 +57,7 @@ const COMMANDS = [
   "effect-permission",
   "trace",
   "self-report",
+  "attest",
   "review",
   "verify",
   "integrate",
@@ -101,6 +102,7 @@ function usage() {
     "  effect-permission {requestId, action, destination} comprueba vigencia; no ejecuta el efecto",
     "  trace      {events}                  guarda la traza relacional validada por separado",
     "  self-report {report|null}            registra solo declaracion explicita del usuario",
+    "  attest {quote, saidAt, saidWhere, attestedBy, decision} registra testimonio del coordinador; no autoriza efectos",
     "  review     {reviewer, checked, notes}",
     "  verify     {verifier, observed, evidence}",
     "  integrate  {destination}",
@@ -617,6 +619,12 @@ async function execute(sub, flags, stdout) {
     return emit(stdout, { ok: true, id: context.id, state: artifact.state, self_report: artifact.self_report });
   }
 
+  if (sub === "attest") {
+    const artifact = recordCoordinatorTestimony(context.artifact, payload);
+    await persist(context, artifact);
+    return emit(stdout, { ok: true, id: context.id, state: artifact.state, testimony: artifact.coordinator_testimony.at(-1) });
+  }
+
   if (sub === "review") {
     const taskId = requiredTask(flags);
     if (payload.advisorRoute?.available !== true || payload.advisorRoute?.tool !== "decide" || !present(payload.advisorRoute?.observedBy)) {
@@ -711,6 +719,7 @@ async function execute(sub, flags, stdout) {
       ...(Array.isArray(context.artifact.final_outputs)
         ? { final_outputs: context.artifact.final_outputs.map((item) => ({ id: item.id, path: item.path, criterion: item.criterion })) }
         : {}),
+      coordinator_testimony: context.artifact.coordinator_testimony ?? [],
       ...(Array.isArray(context.artifact.obligations)
         ? { obligations: context.artifact.obligations.map((item) => ({ id: item.id, description: item.description, fulfilled: item.fulfilled ? Object.keys(item.fulfilled.evidence ?? {})[0] ?? "unknown" : null })) }
         : {}),

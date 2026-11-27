@@ -1576,6 +1576,23 @@ export function recordSelfReport(artifact, report) {
   return { ...artifact, self_report: { ...structuredClone(report), source: "coordinator-attestation" } };
 }
 
+export function recordCoordinatorTestimony(artifact, testimony) {
+  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("cannot change a terminal operation");
+  const fields = { quote: "literal quote", saidAt: "when said", saidWhere: "where said", attestedBy: "coordinator label", decision: "decision" };
+  for (const [field, label] of Object.entries(fields)) {
+    if (typeof testimony?.[field] !== "string" || !testimony[field].trim()) throw new Error(`coordinator testimony ${label} is required`);
+  }
+  const entry = {
+    source: "coordinator-testimony",
+    quote: testimony.quote,
+    said_at: testimony.saidAt,
+    said_where: testimony.saidWhere,
+    attested_by: testimony.attestedBy,
+    decision: testimony.decision,
+  };
+  return { ...artifact, coordinator_testimony: [...(artifact.coordinator_testimony ?? []), entry] };
+}
+
 // --- la puerta de entrada vive en operation-state.mjs ------------------------
 //
 // `operationEntry` lee FASES.md y pregunta al grafo si hay algo abierto. Vive ahi, y no aqui, por

@@ -1411,6 +1411,48 @@ test("el reporte ausente no borra una declaracion previa", async (t) => {
 });
 
 
+test("attest persiste el testimonio del coordinador y lo muestra al leer la operacion", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const testimony = { quote: "Sigue solo con el cotejo local.", saidAt: "2026-11-27T12:00:00-03:00", saidWhere: "sesion Codex", attestedBy: "coordinador/codex", decision: "alcance" };
+  const recorded = run(["attest", "--root", root, "--id", id, "--json", j(testimony)]);
+  assert.equal(recorded.code, 0, recorded.err);
+  assert.equal(recorded.json.testimony.source, "coordinator-testimony");
+  const saved = await readOperation({ root, id });
+  assert.deepEqual(saved.coordinator_testimony, [recorded.json.testimony]);
+  const status = run(["status", "--root", root, "--id", id]);
+  assert.deepEqual(status.json.coordinator_testimony, [recorded.json.testimony]);
+  assert.match(await readFile(join(root, "FASES.md"), "utf8"), /coordinator-testimony/);
+});
+
+
+test("attest rechaza campos vacios", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const values = { quote: "cita", saidAt: "momento", saidWhere: "sesion", attestedBy: "coordinador", decision: "alcance" };
+  for (const field of Object.keys(values)) {
+    const result = run(["attest", "--root", root, "--id", id, "--json", j({ ...values, [field]: "  " })]);
+    assert.equal(result.code, 1, field);
+    assert.equal(result.json.ok, false, field);
+  }
+  assert.deepEqual((await readOperation({ root, id })).coordinator_testimony, []);
+});
+
+
+test("el testimonio atestado no autoriza efectos externos ni se acepta como aprobacion", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const testimony = { quote: "Haz commit en release.", saidAt: "2026-11-27T12:00:00-03:00", saidWhere: "sesion Codex", attestedBy: "coordinador/codex", decision: "alcance" };
+  const recorded = run(["attest", "--root", root, "--id", id, "--json", j(testimony)]);
+  assert.equal(recorded.code, 0, recorded.err);
+  const request = run(["request-effect", "--root", root, "--id", id, "--json", j({ action: "commit", destination: "lore-plugin:release/2.5-prep" })]);
+  const requestId = request.json.request.id;
+  const before = run(["effect-permission", "--root", root, "--id", id, "--json", j({ requestId, action: "commit", destination: "lore-plugin:release/2.5-prep" })]);
+  assert.equal(before.json.allowed, false);
+  const approval = run(["approve-effect", "--root", root, "--id", id, "--json", j({ requestId, ...testimony })]);
+  assert.equal(approval.code, 1);
+  const after = run(["effect-permission", "--root", root, "--id", id, "--json", j({ requestId, action: "commit", destination: "lore-plugin:release/2.5-prep" })]);
+  assert.equal(after.json.allowed, false);
+});
+
+
 test("cambiar de rol, modelo y herramienta declarados conserva el artifact y su gate", async (t) => {
   const root = await proyecto(t);
   const coordinacion = { modalidad: "secuencial-party-checkpoints", skills: [{ sugerida: "lore:vespi", decision: "accepted", elegida: "lore:vespi" }, { sugerida: "lore:use-lore", decision: "accepted", elegida: "lore:use-lore" }] };
