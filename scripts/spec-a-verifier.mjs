@@ -8,6 +8,7 @@ const DESTINATIONS = new Map([
   ["hooks/lore-state.mjs", "tree-or-session-temp"],
   ["hooks/lore-turno.mjs", "person-level-choice"],
   ["hooks/delivery-observer.mjs", "session-cwd-delivery-fingerprints"],
+  ["hooks/delegation-guard.mjs", "operation-root-single-use-exception-ledger"],
   ["scripts/build-worker-agent.mjs", "explicit-kit-build"],
   ["scripts/installer.mjs", "explicit-host-install"],
   // 2.5.2: el vigilante escribe su recibo en la raíz que se le pide (`--escribir`); el pre-commit solo

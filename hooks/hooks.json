@@ -34,6 +34,17 @@
             "async": false
           }
         ]
+      },
+      {
+        "matcher": "Bash|Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "read -r input; pattern='codex|opencode|claude|spawn_agent|\\.(sh|mjs|cjs|js|ps1|cmd|bat)([^[:alnum:]_]|$)|\"tool_name\"[[:space:]]*:[[:space:]]*\"(Agent|Task)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
+            "shell": "bash",
+            "async": false
+          }
+        ]
       }
     ],
     "PostToolUse": [
