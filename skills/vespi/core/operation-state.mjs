@@ -482,11 +482,18 @@ function closureOf(artifact) {
     external_effect_approvals: artifact.external_effect_approvals ?? [],
     ...(artifact.coordinacion ? { coordinacion: artifact.coordinacion } : {}),
     state: artifact.state,
-    closed_at: artifact.checkpoints?.at(-1)?.at ?? null,
+    closed_at: artifact.closed_at ?? artifact.checkpoints?.at(-1)?.at ?? null,
     verification: artifact.verification ?? null,
     last_receipt: artifact.last_receipt ?? null,
     task_reviews: artifact.tasks ? artifact.tasks.map(task => ({
       task_id: task.id,
+      question: task.question,
+      role: task.role,
+      executor: task.executor ?? null,
+      declared_route: task.declared_route ?? null,
+      state: task.state,
+      observations: task.observations ?? [],
+      blocked: task.blocked ?? null,
       ...(task.obligation ? { obligation: task.obligation } : {}),
       received: task.received ?? null,
       review: task.review ?? null,
@@ -512,6 +519,34 @@ function embeddedJson(payload) {
   return JSON.stringify(payload, null, 2).replace(/</g, "\\u003c").replace(/`/g, "\\u0060");
 }
 
+function renderOperationView(artifact) {
+  const cell = value => inline(value).replace(/\|/g, "&#124;").slice(0, 180) || "—";
+  const tasks = artifact.tasks ?? (artifact.task_reviews ?? []).map(task => ({ ...task, id: task.task_id }));
+  const rows = tasks.map(task => {
+    const reviewer = task.review ? `${task.review.by}: ${task.review.verdict}` : "—";
+    const last = task.observations?.at(-1)?.text ?? task.blocked?.next_action ?? "—";
+    const executor = task.executor?.by ?? task.declared_route?.by ?? task.role ?? "—";
+    return `| ${cell(task.id)} | ${cell(task.question)} | ${cell(executor)} | ${cell(task.state)} | ${cell(reviewer)} | ${task.review?.verdict === "accepted" ? "Hecho" : "—"} | ${cell(last)} |`;
+  });
+  const lines = [
+    "#### Estado legible",
+    "",
+    "| Tarea | Encargo | Ejecutor | Estado | Revisión | Hecho | Última observación |",
+    "| --- | --- | --- | --- | --- | --- | --- |",
+    ...(rows.length ? rows : ["| — | — | — | — | — | — | — |"]),
+  ];
+  const testimony = artifact.coordinator_testimony ?? [];
+  if (testimony.length) lines.push("", "Decisiones atestadas:", ...testimony.map(item => `- ${cell(item.decision)} — ${cell(item.quote)} (${cell(item.attested_by)})`));
+  const requests = artifact.external_effect_requests ?? [];
+  const pending = requests.filter(request => !authorizeExternalEffect(artifact, { requestId: request.id, action: request.action, destination: request.destination }).allowed);
+  const pendingDecision = artifact.next_decision_pending ?? artifact.pending_decision ?? artifact.next_decision ?? pending.at(-1) ?? null;
+  if (pendingDecision) {
+    const label = typeof pendingDecision === "string" ? pendingDecision : [pendingDecision.description ?? pendingDecision.question, pendingDecision.action, pendingDecision.destination].filter(Boolean).join(" — ");
+    lines.push("", `Siguiente decisión pendiente: ${cell(label)}`);
+  }
+  return lines;
+}
+
 function renderBlock(artifact, eol) {
   const terminal = ["closed", "cancelled"].includes(artifact.state);
   const payload = terminal ? closureOf(artifact) : artifact;
@@ -533,6 +568,8 @@ function renderBlock(artifact, eol) {
   return [
     openMarker(artifact.id),
     ...lines,
+    "",
+    ...renderOperationView(payload),
     "",
     "```json",
     embeddedJson(payload).replace(/\n/g, eol),

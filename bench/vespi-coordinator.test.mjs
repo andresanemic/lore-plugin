@@ -297,7 +297,7 @@ test("recibida significa que el artefacto existe en la ruta declarada, con su hu
   assert.equal(t1.received.sha256, createHash("sha256").update(contenido).digest("hex"));
   assert.equal(t1.received.bytes, Buffer.byteLength(contenido));
   assert.equal(t1.received.path, join(root, "daimon.md"));
-  assert.deepEqual(Object.keys(t1.received).sort(), ["at", "bytes", "path", "root", "sha256"]);
+  assert.deepEqual(Object.keys(t1.received).sort(), ["at", "bytes", "delivery_check", "path", "root", "sha256"]);
 });
 
 test("una entrega relativa se lee contra el root de la operacion, no contra el cwd del proceso", async (t) => {

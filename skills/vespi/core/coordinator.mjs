@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import { assertExecuted } from "./verification-execution.mjs";
 import { classifyDelegateOutput } from "./host-resources.mjs";
 import { appendCheckpoint, nextLegitimateAction, retryGate, statePath, transitionArtifact, validateGateBContract, saveOperationState, loadOperationState } from "./operation-state.mjs";
@@ -32,6 +32,9 @@ const REQUIRED_BY_ROLE = {
 const MUST_DECLARE_BY_ROLE = { daimon: ["evidence", "limits"] };
 
 const REVIEW_CHECKS = ["scope", "sources", "risks"];
+const DELIVERY_RULES = new Set(["text", "utf8", "U+FFFD", "BOM", "mojibake", "json"]);
+const TEXT_EXTENSIONS = new Set([".c", ".cc", ".cfg", ".conf", ".css", ".csv", ".env", ".go", ".h", ".htm", ".html", ".ini", ".java", ".js", ".json", ".jsx", ".log", ".md", ".mjs", ".py", ".rst", ".sh", ".sql", ".svg", ".toml", ".ts", ".tsx", ".txt", ".xml", ".yaml", ".yml"]);
+const BINARY_EXTENSIONS = new Set([".7z", ".avif", ".bmp", ".fig", ".gif", ".gz", ".ico", ".jpeg", ".jpg", ".mp3", ".mp4", ".pdf", ".png", ".pptx", ".rar", ".webp", ".wav", ".xlsx", ".zip"]);
 
 // Cierre: la escalera explicita. statePath("running", "closed") pasa por blocked, y un checkpoint que
 // dice "bloqueada" en el tramo final de una operacion verificada seria un checkpoint que miente.
@@ -380,6 +383,11 @@ export function planTask(artifact, spec = {}) {
   if (spec.deadlineMs !== undefined && (!Number.isInteger(spec.deadlineMs) || spec.deadlineMs <= 0)) {
     throw new Error(`${role} deadlineMs must be a positive integer`);
   }
+  const deliveryExemptions = spec.delivery_exemptions ?? [];
+  if (!Array.isArray(deliveryExemptions) || deliveryExemptions.some(item => !present(item?.path) || !present(item?.reason)
+      || !Array.isArray(item.rules) || !item.rules.length || item.rules.some(rule => !DELIVERY_RULES.has(rule)))) {
+    throw new Error("delivery_exemptions need a file path, reason and known rules per file");
+  }
   if (!present(spec.nextCheckAt) || Number.isNaN(Date.parse(spec.nextCheckAt))) {
     throw new Error(`${role} needs a nextCheckAt (ISO date): when it is observed again`);
   }
@@ -405,6 +413,7 @@ export function planTask(artifact, spec = {}) {
     question: spec.question,
     ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
     output: { path: spec.output.path },
+    ...(deliveryExemptions.length ? { delivery_exemptions: structuredClone(deliveryExemptions) } : {}),
     timeoutMs: spec.timeoutMs,
     ...(spec.estimateMs !== undefined ? { estimateMs: spec.estimateMs } : {}),
     ...(spec.deadlineMs !== undefined
@@ -856,6 +865,65 @@ function rutaFisica(path) {
   }
 }
 
+function validateDeliveredFile(bytes, file, exemptions = [], root) {
+  const exemption = exemptions.find(item => identidadRuta(resolve(root, item.path)) === identidadRuta(resolve(root, file)));
+  const waived = new Set(exemption?.rules.flatMap(rule => rule === "text" ? ["utf8", "U+FFFD", "BOM", "mojibake"] : [rule]) ?? []);
+  const issue = (rule, line) => ({ file, rule, line, exemption: exemption ? { path: exemption.path, rules: exemption.rules, reason: exemption.reason } : null });
+  const extension = extname(file).toLowerCase();
+  const isText = TEXT_EXTENSIONS.has(extension) || (!BINARY_EXTENSIONS.has(extension) && !bytes.includes(0));
+  if (!isText) return { ok: true, kind: "binary", exemption: exemption ? { path: exemption.path, rules: exemption.rules, reason: exemption.reason } : null };
+  const lineAtBytes = position => bytes.subarray(0, position).toString("latin1").split(/\r\n|\r|\n/).length;
+  const lineAtText = position => (text.slice(0, position).match(/\r\n|\r|\n/g) ?? []).length + 1;
+  if (!waived.has("utf8")) {
+    let start = 0;
+    for (let i = 0; i <= bytes.length; i++) {
+      if (i < bytes.length && bytes[i] !== 0x0a && bytes[i] !== 0x0d) continue;
+      try { new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(start, i)); }
+      catch { return issue("utf8", lineAtBytes(start)); }
+      if (bytes[i] === 0x0d && bytes[i + 1] === 0x0a) i++;
+      start = i + 1;
+    }
+  }
+  let text;
+  try { text = new TextDecoder("utf-8").decode(bytes); } catch { text = ""; }
+  if (!waived.has("BOM") && bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))) return issue("BOM", 1);
+  if (!waived.has("U+FFFD")) {
+    const at = text.indexOf("\uFFFD");
+    if (at >= 0) return issue("U+FFFD", lineAtText(at));
+  }
+  if (!waived.has("mojibake")) {
+    let scan = text.replace(/\x60{3}[\s\S]*?\x60{3}|\x60[^\x60\r\n]*\x60/g, code => " ".repeat(code.length));
+    scan = scan.replace(/<\?[A-Za-z_][\w:.-]*(?:\s[^?]*?)?\?>/g, xml => xml.replace(/[?]/g, " "));
+    scan = scan.replace(/((?:https?:\/\/|]\()[^\s)>]*?)\?([A-Za-z0-9._~-]+(?:=[A-Za-z0-9._~-]*)?(?:&[A-Za-z0-9._~-]+(?:=[A-Za-z0-9._~-]*)?)*)(?=$|[\s)>"'])/g, (query, path, parameters) => path + " ".repeat(parameters.length + 1));
+    // Compact ternaries and regex quantifiers are code punctuation; strings and comments remain scanned as prose.
+    if ([".js", ".mjs", ".jsx", ".ts", ".tsx"].includes(extension)) {
+      scan = scan.replace(/\b[$\w]+\s*\?\s*[$\w]+\s*:/g, expression => expression.replace("?", " "));
+      scan = scan.replace(/\/(?:\\.|[^/\\\r\n])+\/[dgimsuvy]*/g, expression => expression.replace(/\?/g, " "));
+    }
+    const candidates = [];
+    let lineStart = 0;
+    for (const line of scan.split(/\r\n|\r|\n/)) {
+      const midWord = /[\p{L}\p{N}_]\?(?=\p{L})/u.exec(line);
+      const leading = /(^|[^\p{L}\p{N}_])\?(?=\p{Ll})/u.exec(line);
+      const final = /\p{L}\?(?=\s*$)/u.exec(line);
+      if (midWord) candidates.push(lineStart + midWord.index + midWord[0].indexOf("?"));
+      if (leading) candidates.push(lineStart + leading.index + leading[0].indexOf("?"));
+      // A final question without ? is ambiguous: accept multiword questions; keep short fragments like "aqu?" blocked.
+      if (final && !line.includes("\u00bf") && line.trim().split(/\s+/u).length < 3) candidates.push(lineStart + final.index + final[0].indexOf("?"));
+      lineStart += line.length + (scan.slice(lineStart + line.length).match(/^(?:\r\n|\r|\n)/)?.[0].length ?? 0);
+    }
+    if (candidates.length) return issue("mojibake", lineAtText(Math.min(...candidates)));
+  }
+  if (file.toLowerCase().endsWith(".json") && !waived.has("json")) {
+    try { JSON.parse(text); }
+    catch (error) {
+      const position = Number(error.message.match(/position (\d+)/i)?.[1] ?? text.length);
+      return issue("json", lineAtText(position));
+    }
+  }
+  return { ok: true, exemption: exemption ? { path: exemption.path, rules: exemption.rules, reason: exemption.reason } : null };
+}
+
 export async function receiveTask(artifact, taskId, { path = null, exitCode = null, text = "", now = null, root = null } = {}) {
   const task = taskById(artifact, taskId);
   const file = path ?? task.output?.path ?? null;
@@ -892,6 +960,17 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
     throw new Error(`the declared output could not be read: ${file} (${error?.code ?? "unreadable"})`);
   }
   const advisorRecovery = task.state === "blocked" && task.received && !task.review;
+  const validation = validateDeliveredFile(bytes, file, task.delivery_exemptions ?? [], root);
+  if (!validation.ok) {
+    const detail = `${validation.file}: ${validation.rule}, line ${validation.line}`;
+    return replaceTask(artifact, {
+      ...task,
+      state: "blocked",
+      by: "coordinador",
+      blocked: { cause: "invalid-delivery", next_action: detail, owner: "coordinador" },
+      delivery_failure: validation,
+    });
+  }
   if (advisorRecovery) {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
     if (!task.received?.sha256 || sha256 !== task.received.sha256
@@ -946,7 +1025,10 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
       sha256: createHash("sha256").update(bytes).digest("hex"),
       bytes: bytes.length,
       at: finishedAt,
+      delivery_check: validation.kind ?? "text",
+      ...(validation.exemption ? { delivery_exemption: validation.exemption } : {}),
     },
+    delivery_failure: null,
   });
 }
 
