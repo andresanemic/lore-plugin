@@ -33,5 +33,6 @@
       "Upgrade this project's Lore."
     ],
     "brandColor": "#00D9FF"
-  }
+  },
+  "hooks": ["./hooks/hooks.json", "./hooks/codex-area-heritage.json"]
 }
