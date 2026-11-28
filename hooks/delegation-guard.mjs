@@ -6,6 +6,7 @@ import { operationEntry } from "../skills/vespi/core/operation-state.mjs";
 import { taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
 import { readSessionRoot } from "./lore-state.mjs";
+import { resolveLoreRoot } from "./session-opening-context.mjs";
 
 const MAX_SCRIPT_BYTES = 256 * 1024;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
@@ -30,13 +31,17 @@ function tokenize(text) {
   return result;
 }
 
-// shortcut: inspects Bash/sh and .sh launchers, when the garden adopts another launcher add it here.
-const shellNames = new Set(["bash", "sh"]);
+// shortcut: Bash/sh, PowerShell/cmd and .sh/.ps1 only; add another family when the garden uses it.
+const shellNames = new Set(["bash", "sh", "pwsh", "powershell", "cmd"]);
 function executable(token = "") { return basename(token.replace(/\\/g, "/")).replace(/\.(?:exe|cmd|bat|com)$/i, "").toLowerCase(); }
 function localScriptIndex(part, at, name) {
-  const script = /\.sh$/i;
+  const script = /\.(?:sh|ps1)$/i;
   if (script.test(part[at] ?? "")) return at;
   if (["bash", "sh"].includes(name) && script.test(part[at + 1] ?? "")) return at + 1;
+  if (["pwsh", "powershell"].includes(name)) {
+    const file = part.findIndex((item, index) => index > at && item.toLowerCase() === "-file");
+    if (file >= 0 && script.test(part[file + 1] ?? "")) return file + 1;
+  }
   return -1;
 }
 
@@ -70,9 +75,10 @@ function invocationSegments(command, depth = 0, cwd = process.cwd()) {
     while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(part[at] ?? "")) at += 1;
     const name = executable(part[at]);
     if (shellNames.has(name)) {
-      const flag = "-c";
-      const index = part.findIndex((item, i) => i > at && item.toLowerCase() === flag);
-      if (index >= 0 && part[index + 1]) segments.push(...invocationSegments(part[index + 1], depth + 1, cwd));
+      const index = part.findIndex((item, i) => i > at && (name === "cmd"
+        ? item.toLowerCase() === "/c"
+        : name === "bash" || name === "sh" ? /^-[a-z]*c$/i.test(item) : ["-command", "-c"].includes(item.toLowerCase())));
+      if (index >= 0 && part[index + 1]) segments.push(...invocationSegments(part.slice(index + 1).join(" "), depth + 1, cwd));
     }
     const cmdAt = ["codex", "opencode", "claude"].includes(name) ? at
       : name === "npx" ? part.findIndex((item, i) => i > at && ["codex", "opencode", "claude"].includes(executable(item))) : -1;
@@ -99,9 +105,10 @@ function toolPayload(data) {
   const tool = String(data?.tool_name ?? data?.tool ?? "").toLowerCase();
   const input = data?.tool_input ?? data?.input ?? {};
   if (["agent", "task", "spawn_agent", "subagent"].includes(tool)) {
-    return typeof input.prompt === "string" ? [{ native: true, payload: input.prompt, authorizationPayload: input.prompt }] : [];
+    const payload = typeof input.prompt === "string" ? input.prompt : input.message;
+    return typeof payload === "string" ? [{ native: true, payload, authorizationPayload: payload }] : [];
   }
-  if (!["bash", "shell", "exec_command"].includes(tool)) return [];
+  if (!["bash", "shell", "exec_command", "powershell"].includes(tool)) return [];
   const command = typeof input.command === "string" ? input.command : typeof input.cmd === "string" ? input.cmd : "";
   return invocationSegments(command, 0, data?.cwd || process.cwd()).map((segment) => ({ ...segment, native: false, authorizationPayload: segment.command }));
 }
@@ -176,7 +183,8 @@ function nativeTask(payload, artifacts) {
 export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
   const actions = toolPayload(data);
   if (!actions.length) return null;
-  const jurisdiction = readSessionRoot(data?.session_id) ?? root;
+  const jurisdiction = resolveLoreRoot(readSessionRoot(data?.session_id) ?? root);
+  if (!jurisdiction) return null;
   if (!existsSync(resolve(jurisdiction, "FASES.md"))) return null;
   let entry;
   try { entry = operationEntry({ root: jurisdiction }); }

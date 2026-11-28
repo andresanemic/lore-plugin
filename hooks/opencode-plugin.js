@@ -57,17 +57,17 @@ import {
 } from "./lore-state.mjs";
 import { inyeccion, nivel, semillaDePuerta } from "./lore-turno.mjs";
 import { alVocabularioDelKit } from "./opencode-input.mjs";
-import { contextFor } from "./session-opening-context.mjs";
+import { contextFor, resolveLoreRoot } from "./session-opening-context.mjs";
 import { delegationBlock } from "./delegation-guard.mjs";
 
 const LorePlugin = async ({ directory, worktree } = {}) => {
-  const raiz = typeof directory === "string" && directory ? directory : process.cwd();
-  const contextoDeApertura = contextFor(raiz);
+  const directorio = typeof directory === "string" && directory ? directory : process.cwd();
+  const raiz = resolveLoreRoot(directorio) ?? directorio;
   const puertaDeDelegacion = async (event, args) => {
     // OpenCode 2.2.5 instalado nombra sus herramientas `task` y `bash`; la documentación vigente dice `subagent` y `shell`.
     const tool = ["task", "subagent"].includes(event?.tool) ? "Agent" : ["bash", "shell"].includes(event?.tool) ? "Bash" : "";
     if (!tool) return;
-    const input = tool === "Agent" ? { prompt: args?.prompt } : { command: args?.command };
+    const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command };
     const reason = await delegationBlock({ cwd: ancla(event?.sessionID), session_id: event?.sessionID, tool_name: tool, tool_input: input });
     if (reason) throw new Error(reason);
   };
@@ -275,7 +275,14 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
 
     "experimental.chat.system.transform"(input, output) {
       if (!output || !Array.isArray(output.system)) return;
-      if (contextoDeApertura) output.system.push(contextoDeApertura);
+      const aperturaActual = contextFor(directorio);
+      if (aperturaActual) {
+        try { output.system.push(aperturaActual); }
+        catch (error) {
+          try { process.stderr.write(`Lore Plugin: no se pudo añadir la apertura al sistema de OpenCode (${motivoDe(error)}).\n`); }
+          catch { /* el hook permanece abierto si también falla stderr */ }
+        }
+      }
       const sessionID = input?.sessionID;
       let aviso = pendientes.get(sessionID) ?? null;
       pendientes.delete(sessionID);
@@ -366,7 +373,11 @@ export default {
     await ctx.session.hook("context", event => {
       const output = { system: [] };
       hooks["experimental.chat.system.transform"]({ sessionID: event.sessionID }, output);
-      for (const text of output.system) event.system.push({ type: "text", text });
+      try { for (const text of output.system) event.system.push({ type: "text", text }); }
+      catch (error) {
+        try { process.stderr.write(`Lore Plugin: no se pudo añadir contexto en OpenCode V2 (${error?.message ?? String(error)}).\n`); }
+        catch { /* el hook permanece abierto si también falla stderr */ }
+      }
     });
     await ctx.tool.hook("execute.before", event => hooks["tool.execute.before"](
       { sessionID: event.sessionID, tool: event.tool }, { args: event.input }));

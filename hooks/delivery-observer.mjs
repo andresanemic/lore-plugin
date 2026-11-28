@@ -24,7 +24,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 
-const AGENT_TOOLS = new Set(["Agent", "Task"]);
+const AGENT_TOOLS = new Set(["Agent", "Task", "spawn_agent"]);
 const TASK_HEADER = /^# Task (\S+) of operation (\S+)$/m;
 const TASK_REFERENCE = /^@lore-task (\S+) (\S+) sha256:([0-9a-f]{64})$/;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
@@ -63,7 +63,8 @@ async function main() {
   if (event !== "pre" && event !== "post") return;
   const data = JSON.parse(readFileSync(0, "utf8") || "{}");
   if (!AGENT_TOOLS.has(data.tool_name)) return;
-  const prompt = data.tool_input?.prompt;
+  const field = typeof data.tool_input?.prompt === "string" ? "prompt" : "message";
+  const prompt = data.tool_input?.[field];
   if (typeof prompt !== "string") return;
   const cwd = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
   const base = {
@@ -97,7 +98,7 @@ async function main() {
     }
     if (commission.prompt_sha256 === referred) {
       write({ ...line, route: "prompt", expanded: true });
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, prompt: commission.prompt } } }));
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.prompt } } }));
       return;
     }
     if (commission.commission_sha256 === referred) {
@@ -120,7 +121,7 @@ async function main() {
         return write({ ...line, route: "kit-worker", expanded: false, worker_agent_type: requested, definition_method_sha256: definitionMethod, refused: "the kit worker definition does not carry the pinned method" });
       }
       write({ ...line, route: "kit-worker", expanded: true, worker_agent_type: requested, definition_method_sha256: definitionMethod });
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, prompt: commission.commission } } }));
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.commission } } }));
       return;
     }
     return write({ ...line, expanded: false, refused: "referenced fingerprint differs from the current commission" });

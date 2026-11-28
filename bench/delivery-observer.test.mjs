@@ -155,6 +155,14 @@ test("the hook expands a short reference into the canonical commission on the ho
   assert.equal(linea.prompt_sha256, promptSha);
 });
 
+test("the observer expands Codex spawn_agent message without renaming its field", async (t) => {
+  const { root, id, prompt, promptSha } = await operacionConTrabajador(t);
+  const reference = `@lore-task ${id} t1 sha256:${promptSha}`;
+  const r = hook("pre", { cwd: root, tool_name: "spawn_agent", tool_input: { message: reference } });
+  assert.equal(r.status, 0);
+  assert.equal(JSON.parse(r.stdout).hookSpecificOutput.updatedInput.message, prompt);
+});
+
 test("a reference to another fingerprint is not expanded", async (t) => {
   const { root, id } = await operacionConTrabajador(t);
   const r = hook("pre", eventoAgente(root, null, "toolu_r2", `@lore-task ${id} t1 sha256:${"0".repeat(64)}`));

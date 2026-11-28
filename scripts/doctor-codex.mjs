@@ -144,13 +144,12 @@ export function inspectCodexHooks({ pluginRoot, codexHome = process.env.CODEX_HO
   const hooks = expectedCodexHooks(pluginRoot);
   const configPath = join(resolve(codexHome), "config.toml");
   const trust = readHookTrust(configPath, new Set(hooks.map((hook) => hook.key)));
-  return hooks.map(({ key, hash, event, manifest, status }) => ({ key, event, manifest, status: status ?? (trust.get(key) === hash ? "vigente" : trust.has(key) ? "sin confianza" : "faltante") }));
+  return hooks.map(({ key, hash, event, manifest, status }) => ({ key, event, manifest, status: status ?? (trust.get(key) === hash ? "coincide con la config local" : trust.has(key) ? "distinto en la config local" : "no figura en la config local") }));
 }
 
 export function reportCodexHooks(hooks) {
-  const allTrusted = hooks.length > 0 && hooks.every((hook) => hook.status === "vigente");
-  const lines = hooks.map((hook) => `${hook.status === "vigente" ? "OK" : "AVISO"} ${hook.manifest} ${hook.event} — ${hook.status}${["faltante", "sin confianza"].includes(hook.status) ? "; abre Codex, ejecuta /hooks y revisa este hook" : ""}`);
-  if (allTrusted) lines.push("Todos los hooks declarados en los manifiestos del plugin tienen confianza vigente.");
+  const lines = hooks.map((hook) => `${hook.status === "coincide con la config local" ? "OK" : "AVISO"} ${hook.manifest} ${hook.event} — ${hook.status}`);
+  lines.push("Cotejo local de definiciones y recibo; /hooks en Codex es la autoridad para confianza y carga.");
   return lines.join("\n");
 }
 

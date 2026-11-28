@@ -149,6 +149,7 @@ test("OpenCode rechaza subagent sin encargo, acepta tarea nativa, excepción reg
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
   const root = montaje.propio;
+  writeFileSync(join(root, "lore", "index.md"), "# índice\n");
   writeFileSync(join(root, "encargo.md"), "brief\n", "utf8");
   let operation = createArtifact({ goal: "delegation gate", owner: "test", scope: "brief", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
   operation = transitionArtifact(operation, { state: "authorized", note: "test" });
@@ -174,6 +175,7 @@ test("OpenCode acepta una excepción exacta registrada una vez", async (t) => {
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
   const root = montaje.propio;
+  writeFileSync(join(root, "lore", "index.md"), "# índice\n");
   const prompt = "Delegación excepcional";
   const digest = (await import("node:crypto")).createHash("sha256").update(prompt).digest("hex");
   const operation = createArtifact({ goal: "delegation gate", owner: "test" });
@@ -220,6 +222,7 @@ test("v2 registra hooks, traduce contexto y limpia suscripción", async t => {
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
   writeFileSync(join(montaje.propio, "encargo.md"), "brief\n", "utf8");
+  writeFileSync(join(montaje.propio, "lore", "index.md"), "# índice\n");
   let operation = createArtifact({ goal: "delegation gate", owner: "test", scope: "brief", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
   operation = transitionArtifact(operation, { state: "authorized", note: "test" });
   operation = planTask(operation, { role: "worker", question: "inspect", scope: "brief", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;

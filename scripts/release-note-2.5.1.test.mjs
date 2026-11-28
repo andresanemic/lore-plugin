@@ -19,7 +19,10 @@ test('nota 2.5.1 describe el release publicado y sus fronteras de evidencia', ()
 test('el badge del hero inglés pertenece al corte 2.5.3 y Claude conserva el límite de evidencia de 2.5.1',()=>{
  const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8');
  assert.doesNotMatch(readme,/badge\/(?:version|versi%C3%B3n)-2\.5\.1-/);
- assert.equal((readme.match(/badge\/(?:version|versi%C3%B3n)-2\.5\.3-/g)||[]).length,1);
+ const version=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+ const badges=[...readme.matchAll(/badge\/(?:version|versi%C3%B3n)-([^/]+?)-[A-Fa-f0-9]{6}/g)];
+ assert.equal(badges.length,1);
+ assert.equal(badges[0][1].replaceAll('--','-'),version);
  const note=readFileSync(new URL('../docs/RELEASE_2.5.1.md',import.meta.url),'utf8');
  assert.match(note,/Claude[\s\S]*quota 429[\s\S]*installed bytes do not establish conversational reception/i);
  assert.match(note,/Claude[\s\S]*cuota 429[\s\S]*tener los bytes instalados no acredita recepción conversacional/i);

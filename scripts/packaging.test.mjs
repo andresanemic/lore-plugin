@@ -28,7 +28,7 @@ function packedPaths(root) {
       cwd: root,
       encoding: "utf8",
       shell: true,
-      env: { ...process.env, npm_config_cache: cache },
+      env: { ...process.env, npm_config_cache: cache, npm_config_offline: "true", npm_config_update_notifier: "false" },
     });
     const parsed = JSON.parse(out);
     const summary = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0]; // npm 11: arreglo; npm 12: objeto por paquete
@@ -45,6 +45,7 @@ test("el tarball npm incluye el diagnóstico Codex, NOTICE, hygiene, OpenCode pe
   for (const expected of EXPECTED) {
     assert.ok(paths.includes(expected), `el paquete omite ${expected}`);
   }
+  assert.deepEqual(paths.filter((path) => path.startsWith("skills/") && path.endsWith(".test.mjs")), []);
 });
 
 // H14: `install codex` copiaba por lista de exclusion, asi que todo lo que no estuviera
@@ -62,6 +63,7 @@ function codexPackage(manifest) {
   write("NOTICE", "notice\n");
   write("hooks/hooks.json", "{}\n");
   write("skills/use-lore/SKILL.md", "---\nname: use-lore\n---\n");
+  write("skills/use-lore/scripts/secreto.test.mjs", "no publicado\n");
   write("skills/vespi/core/kernel/SOURCE.md", "Fixed copy of the Vespi kernel **0.1.8** inside Lore Plugin **2.0.0**.\n");
   write("commands/nivel.md", "nivel\n");
   write("commands/oculto.md", "no publicado\n");
@@ -88,6 +90,7 @@ test("install codex instala por lista de inclusion: solo lo que el manifiesto pu
     const pluginRoot = join(home, ".agents", "plugins", "plugins", "lore");
     assert.equal(existsSync(join(pluginRoot, "hooks", "hooks.json")), true, "lo publicado viaja");
     assert.equal(existsSync(join(pluginRoot, "skills", "use-lore", "SKILL.md")), true);
+    assert.equal(existsSync(join(pluginRoot, "skills", "use-lore", "scripts", "secreto.test.mjs")), false);
     assert.equal(existsSync(join(pluginRoot, "scripts", "lore-plugin.mjs")), true);
     assert.equal(existsSync(join(pluginRoot, "scripts", "lore-cli.mjs")), true);
     assert.equal(existsSync(join(pluginRoot, "commands", "nivel.md")), true);

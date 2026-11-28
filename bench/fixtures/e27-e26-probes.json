@@ -1,0 +1,104 @@
+{
+  "delegation": [
+    {
+      "id": "e26-19",
+      "case": "Codex delegación",
+      "tool_name": "spawn_agent",
+      "tool_input": {
+        "message": "Sin encargo"
+      },
+      "baseline": ""
+    },
+    {
+      "id": "e26-20",
+      "case": "Codex delegación",
+      "tool_name": "Agent",
+      "tool_input": {
+        "message": "Sin encargo"
+      },
+      "baseline": ""
+    },
+    {
+      "id": "e26-21",
+      "case": "Codex delegación",
+      "tool_name": "spawn_agent",
+      "tool_input": {
+        "prompt": "Sin encargo"
+      },
+      "baseline": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Lore Plugin: delegación bloqueada: falta un encargo existente de una tarea planificada con salida; corrige con operation plan/dispatch y la ruta del encargo.\"}}"
+    },
+    {
+      "id": "e26-25",
+      "case": "delegación Bash",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "CODEX.EXE exec \"Sin encargo\""
+      },
+      "baseline": {
+        "prefilter": "",
+        "core": "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"Lore Plugin: delegación bloqueada: falta un encargo existente de una tarea planificada con salida; corrige con operation plan/dispatch y la ruta del encargo.\"}}"
+      }
+    },
+    {
+      "id": "e26-26",
+      "case": "delegación Bash",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "pwsh -Command 'codex exec \"Sin encargo\"'"
+      },
+      "baseline": {
+        "prefilter": "",
+        "core": ""
+      }
+    },
+    {
+      "id": "e26-27",
+      "case": "delegación Bash",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cmd.exe /d /c \"codex exec sin-encargo\""
+      },
+      "baseline": {
+        "prefilter": "",
+        "core": ""
+      }
+    },
+    {
+      "id": "e26-28",
+      "case": "delegación Bash",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "bash -lc 'codex exec \"Sin encargo\"'"
+      },
+      "baseline": {
+        "prefilter": "",
+        "core": ""
+      }
+    }
+  ],
+  "localization": [
+    {
+      "id": "e26-local-projects/demo",
+      "cwd": "projects/demo",
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"AGENTS.md\\nlore/index.md\\nLos módulos del índice están en lore/\\nAbre estos archivos y declara el triplete antes de decidir.\"}}"
+    },
+    {
+      "id": "e26-local-proyectos/demo",
+      "cwd": "proyectos/demo",
+      "stdout": "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"AGENTS.md\\nlore/index.md\\nLos módulos del índice están en lore/\\n../../AGENTS.md\\n../../lore/index.md\\nLos módulos del índice están en ../../lore/\\nAbre estos archivos y declara el triplete antes de decidir.\"}}"
+    }
+  ],
+  "openCode": {
+    "id": "e26-33",
+    "case": "OpenCode V1 canal inmutable",
+    "system": [
+      "nativo"
+    ],
+    "frozen": true,
+    "baseline": "TypeError: Cannot add property 1, object is not extensible"
+  },
+  "opening": {
+    "id": "e26-opening",
+    "baseline": "Hay rutas extensas en el árbol Lore. Abre estos archivos antes de decidir."
+  }
+}

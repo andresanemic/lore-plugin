@@ -46,11 +46,11 @@
         ]
       },
       {
-        "matcher": "Bash|Agent|Task",
+        "matcher": "Bash|PowerShell|Agent|Task|spawn_agent",
         "hooks": [
           {
             "type": "command",
-            "command": "read -r input; pattern='codex|opencode|claude|spawn_agent|\\.sh([^[:alnum:]_]|$)|\"tool_name\"[[:space:]]*:[[:space:]]*\"(Agent|Task)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
+            "command": "read -r input; shopt -s nocasematch; pattern='codex(\\.exe)?|opencode(\\.exe)?|claude(\\.exe)?|spawn_agent|\\.sh([^[:alnum:]_]|$)|\\.ps1([^[:alnum:]_]|$)|\"tool_name\"[[:space:]]*:[[:space:]]*\"(agent|task|powershell)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
             "shell": "bash",
             "async": false
           }

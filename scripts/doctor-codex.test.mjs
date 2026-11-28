@@ -38,7 +38,9 @@ test("todos los hooks declarados tienen confianza vigente", (t) => {
   writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
   assert.ok(result.length > 0);
-  assert.ok(result.every((hook) => hook.status === "vigente"));
+  assert.ok(result.every((hook) => hook.status === "coincide con la config local"));
+  assert.match(reportCodexHooks(result), /\/hooks en Codex es la autoridad para confianza y carga/);
+  assert.doesNotMatch(reportCodexHooks(result), /confianza vigente/);
 });
 
 test("Codex descubre hooks/hooks.json por defecto si el manifiesto no declara hooks", (t) => {
@@ -48,7 +50,7 @@ test("Codex descubre hooks/hooks.json por defecto si el manifiesto no declara ho
   assert.ok(hooks.length > 0);
   assert.ok(hooks.every((hook) => hook.manifest === "hooks/hooks.json"));
   writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
-  assert.ok(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }).every((hook) => hook.status === "vigente"));
+  assert.ok(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }).every((hook) => hook.status === "coincide con la config local"));
 });
 
 test("un hash anterior se informa con la acción de confianza", (t) => {
@@ -57,14 +59,14 @@ test("un hash anterior se informa con la acción de confianza", (t) => {
   hooks[0].hash = "sha256:old";
   writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
-  assert.equal(result[0].status, "sin confianza");
-  assert.match(reportCodexHooks(result), /\/hooks y revisa este hook/);
+  assert.equal(result[0].status, "distinto en la config local");
+  assert.match(reportCodexHooks(result), /\/hooks en Codex es la autoridad/);
 });
 
 test("la entrada ausente se informa como faltante", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
-  assert.ok(result.every((hook) => hook.status === "faltante"));
+  assert.ok(result.every((hook) => hook.status === "no figura en la config local"));
 });
 
 test("un handler que el diagnóstico no puede interpretar queda nombrado y no se declara sano", (t) => {
@@ -88,7 +90,7 @@ test("enumera ambos manifiestos y no da el alta completa si solo uno tiene confi
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
   const report = reportCodexHooks(result);
   assert.ok(result.some((hook) => hook.manifest === "hooks/codex-area-heritage.json"));
-  assert.match(report, /codex-area-heritage\.json.*faltante|faltante.*codex-area-heritage\.json/);
+  assert.match(report, /codex-area-heritage\.json.*no figura en la config local/);
   assert.doesNotMatch(report, /Todos los hooks declarados en los manifiestos.*vigente/);
   assert.match(pluginContentHash(f.pluginRoot), /^sha256:[0-9a-f]{64}$/);
 });
@@ -118,8 +120,8 @@ test("lore-plugin doctor codex expone el resultado y sale con 1 si falta confian
     assert.fail(`debe salir 1; stdout: ${output}`);
   } catch (error) {
     assert.equal(error.status, 1);
-    assert.match(String(error.stdout), /faltante/);
-    assert.match(String(error.stdout), /\/hooks y revisa este hook/);
+    assert.match(String(error.stdout), /no figura en la config local/);
+    assert.match(String(error.stdout), /\/hooks en Codex es la autoridad/);
   }
 });
 
@@ -135,8 +137,8 @@ test("la instalación Codex termina mostrando el diagnóstico", (t) => {
   }
   assert.match(output, /Codex hook trust:/);
   assert.match(output, /Installed content: íntegro/);
-  assert.match(output, /session_start — faltante/);
-  assert.match(output, /\/hooks y revisa este hook/);
+  assert.match(output, /session_start — no figura en la config local/);
+  assert.match(output, /\/hooks en Codex es la autoridad para confianza y carga/);
 });
 
 test("el diagnóstico no altera config.toml ni revela otros valores", (t) => {

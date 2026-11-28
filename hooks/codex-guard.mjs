@@ -25,9 +25,11 @@ import {
   unknownWrites,
 } from "./lore-guard.mjs";
 import { inyeccion, nivel as nivelActivo, estadoDir } from "./lore-turno.mjs";
+import { resolveLoreRoot } from "./session-opening-context.mjs";
 import {
   loreDeparted,
   nextTurn,
+  readCompactMark,
   readReceipt,
   readSessionBaseline,
   readSessionRoot,
@@ -64,8 +66,10 @@ try {
 if (!["session_start", "pre_tool_use", "post_tool_use", "user_prompt_submit", "pre_compact"].includes(event)) OK();
 if (event === "post_tool_use" && typeof data.turn_id !== "string") OK();
 
-const root = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
 const sessionId = typeof data.session_id === "string" ? data.session_id : null;
+const rawRoot = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
+const compactMark = event === "session_start" && data.source === "compact" ? readCompactMark(sessionId) : null;
+const root = resolveLoreRoot(compactMark?.raiz ?? readSessionRoot(sessionId) ?? rawRoot) ?? rawRoot;
 
 // El recordatorio por turno (R28) corre antes que todo lo demás, y con el guard alrededor:
 // la guardia solo tiene algo que decir cuando ESTA sesion toco el Lore, y esto se dice

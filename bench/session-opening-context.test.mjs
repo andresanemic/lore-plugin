@@ -9,6 +9,7 @@ import { contextFor } from "../hooks/session-opening-context.mjs";
 import OpenCodePlugin from "../hooks/opencode-plugin.js";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const E26 = JSON.parse(readFileSync(new URL("./fixtures/e27-e26-probes.json", import.meta.url), "utf8"));
 const tmp = join(tmpdir(), "opening-context-tests");
 mkdirSync(tmp, { recursive: true });
 const roots = [];
@@ -140,24 +141,28 @@ test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al 
   const project = join(fixture(), "Área", "proyectos", "Heredero");
   tree(dirname(dirname(project))); tree(project);
   const nested = join(project, "lore"); mkdirSync(nested, { recursive: true });
+  const other = join(fixture(), "Otro árbol", "projects", "Demo"); tree(dirname(dirname(other))); tree(other);
+  put(other, "CLAUDE.md", "# Otro contrato\n");
   const sessionId = `opening-compact-${process.pid}`;
   const guard = join(repo, "hooks", "codex-guard.mjs");
   execFileSync(process.execPath, [guard, "session_start"], {
-    input: JSON.stringify({ cwd: project, session_id: sessionId, source: "startup" }), encoding: "utf8",
+    input: JSON.stringify({ cwd: nested, session_id: sessionId, source: "startup" }), encoding: "utf8",
   });
   execFileSync(process.execPath, [guard, "pre_compact"], {
-    input: JSON.stringify({ cwd: project, session_id: sessionId, trigger: "auto" }), encoding: "utf8",
+    input: JSON.stringify({ cwd: nested, session_id: sessionId, trigger: "auto" }), encoding: "utf8",
   });
   const notice = JSON.parse(execFileSync(process.execPath, [guard, "session_start"], {
-    input: JSON.stringify({ cwd: nested, session_id: sessionId, source: "compact" }), encoding: "utf8",
+    input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "compact" }), encoding: "utf8",
   }));
   assert.match(notice.systemMessage, /Falta releer el triplete/);
+  assert.match(notice.systemMessage, new RegExp(project.replaceAll("\\", "[/\\\\]")));
+  assert.doesNotMatch(notice.systemMessage, /Otro contrato/);
   const hook = join(repo, "hooks", "session-opening-hook.mjs");
   const contextos = ["Claude Code", "Codex"].map((host) => JSON.parse(execFileSync(process.execPath, [hook], {
-    input: JSON.stringify({ cwd: nested, session_id: sessionId, source: "compact", hook_event_name: "SessionStart" }),
+    input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "compact", hook_event_name: "SessionStart" }),
     encoding: "utf8",
   })).hookSpecificOutput.additionalContext);
-  assert.equal(contextos[0], contextFor(project));
+  assert.equal(contextos[0], contextFor(project, { absolute: true }));
   assert.equal(contextos[1], contextos[0]);
 });
 
@@ -168,6 +173,60 @@ test("área y bot reciben rutas propias; una raíz sin Lore gobernado queda en s
   assert.match(contextFor(area), /CLAUDE\.md/);
   assert.match(contextFor(bot), /AGENTS\.md/);
   assert.equal(contextFor(outside), "");
+});
+
+test("compactación usa rutas absolutas del árbol anclado aunque cambie cwd", () => {
+  const a = join(fixture(), "Árbol A"); tree(a); put(a, "CLAUDE.md", "# A\n<!-- lore:always-on -->\n- `canon/frontera.md`\n<!-- /lore:always-on -->\n"); put(a, "canon/frontera.md", "A");
+  const b = join(fixture(), "Árbol B"); tree(b); put(b, "AGENTS.md", "# B\n<!-- lore:always-on -->\n- `canon/frontera.md`\n<!-- /lore:always-on -->\n"); put(b, "canon/frontera.md", "B");
+  const nested = join(a, "lore");
+  const context = contextFor(nested, { absolute: true });
+  assert.ok(context.includes(`${a.replaceAll("\\", "/")}/CLAUDE.md`));
+  assert.match(context, /FASES\.md/);
+  assert.doesNotMatch(context, new RegExp(b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("apertura conserva contrato, índice y estado y admite projects/ con PHASES.md", () => {
+  assert.doesNotMatch(E26.opening.baseline, /CLAUDE\.md|lore\/index\.md/, "la sonda E26 perdió las rutas esenciales bajo carga");
+  const area = join(fixture(), "Área"); tree(area);
+  const project = join(area, E26.localization.find(({ id }) => id === "e26-local-projects/demo").cwd);
+  put(project, "CLAUDE.md", "# Proyecto\n<!-- lore:always-on -->\n" + Array.from({ length: 16 }, (_, i) => `- \`lore/ref-${i}.md\``).join("\n") + "\n<!-- /lore:always-on -->\n");
+  put(project, "lore/index.md", "# Índice\n"); put(project, "PHASES.md", "# Estado\n");
+  for (let i = 0; i < 16; i += 1) put(project, `lore/ref-${i}.md`, "ref\n");
+  const context = contextFor(join(project, "lore"));
+  assert.match(context, /CLAUDE\.md/); assert.match(context, /index\.md/); assert.match(context, /PHASES\.md/);
+  assert.ok(Buffer.byteLength(context, "utf8") <= 800);
+});
+
+test("OpenCode recalcula la apertura por petición y no rompe con system congelado", async (t) => {
+  assert.match(E26.openCode.baseline, /TypeError/, "la sonda E26 registró el fallo previo");
+  const project = join(fixture(), "Proyecto vivo"); tree(project);
+  put(project, "CLAUDE.md", "<!-- lore:always-on -->\n- `lore/new.md`\n<!-- /lore:always-on -->\n");
+  const plugin = await OpenCodePlugin.server({ directory: project });
+  const first = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: "refresh" }, first);
+  put(project, "lore/new.md", "nuevo\n");
+  const second = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: "refresh" }, second);
+  assert.doesNotMatch(first.system[0], /new\.md/); assert.match(second.system[0], /new\.md/);
+  const frozen = { system: Object.freeze([]) };
+  const writes = [];
+  const stderrWrite = process.stderr.write;
+  process.stderr.write = (text) => { writes.push(String(text)); return true; };
+  try { assert.doesNotThrow(() => plugin["experimental.chat.system.transform"]({ sessionID: "frozen" }, frozen)); }
+  finally { process.stderr.write = stderrWrite; }
+  assert.match(writes.join(""), /no se pudo añadir la apertura/);
+});
+
+test("LORE_NIVEL=off leaves opening context active in the shared hook and OpenCode", async (t) => {
+  const project = join(fixture(), "Proyecto off"); tree(project);
+  const hook = join(repo, "hooks", "session-opening-hook.mjs");
+  const output = execFileSync(process.execPath, [hook], {
+    input: JSON.stringify({ cwd: project, hook_event_name: "SessionStart" }), encoding: "utf8",
+    env: { ...process.env, LORE_NIVEL: "off" },
+  });
+  assert.match(output, /additionalContext/);
+  const plugin = await OpenCodePlugin.server({ directory: project });
+  const transformed = { system: [] };
+  plugin["experimental.chat.system.transform"]({ sessionID: "off" }, transformed);
+  assert.ok(transformed.system[0].includes("lore/index.md"));
 });
 
 test("exige contrato e índice regulares y nombra FASES solo si es archivo regular", () => {

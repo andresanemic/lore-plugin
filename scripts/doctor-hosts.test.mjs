@@ -20,7 +20,7 @@ test("el diagnóstico Claude enumera hooks instalados y remite la carga a /plugi
   const before = readFileSync(join(root, "hooks", "hooks.json"));
   const report = diagnoseClaude({ home }).join("\n");
   assert.match(report, /handlers declarados en .*hooks[\\/]hooks\.json/);
-  assert.match(report, /Declarado: PreToolUse \[Bash\|Agent\|Task\]/);
+  assert.match(report, /Declarado: PreToolUse \[Bash\|PowerShell\|Agent\|Task\|spawn_agent\]/);
   assert.match(report, /hooks\/delegation-guard\.mjs comprobado presente/);
   assert.match(report, /\/plugin, \/hooks y \/doctor/);
   assert.deepEqual(readFileSync(join(root, "hooks", "hooks.json")), before);
@@ -106,4 +106,19 @@ test("doctor opencode avisa si Lore quedó en plugin/ y en plugins/, porque Open
     rmSync(join(home, ".config", "opencode", "plugins", "opencode-plugin.js"));
     assert.doesNotMatch(diagnoseOpenCode({ home }).join("\n"), /Lore duplicado/);
   } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test("OpenCode reads opencode.json and distinguishes missing file from missing key", (t) => {
+  mkdirSync(fixtures, { recursive: true });
+  const home = mkdtempSync(join(fixtures, "opencode-json-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const root = join(home, ".config", "opencode"); mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "opencode.json"), '{ "plugin": ["lore"] }\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /clave plugin presente; entrada Lore presente/);
+  writeFileSync(join(root, "opencode.json"), "{}\n");
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /claves plugin y plugins comprobadas ausentes/);
+  mkdirSync(join(root, "opencode.jsonc"));
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /lectura no concluyente/);
+  rmSync(join(root, "opencode.jsonc"), { recursive: true });
+  rmSync(join(root, "opencode.json"));
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /no existe opencode\.json ni opencode\.jsonc/);
 });

@@ -673,7 +673,13 @@ export function codexComponents(packageRoot) {
 function stageCodexComponent(plan, packageRoot, name, stageRoot) {
   const files = plan.get(name);
   const source = join(packageRoot, name);
-  if (files === null || !existsSync(source)) return source;
+  if (!existsSync(source)) return source;
+  if (files === null && name === "skills") {
+    const stagedSkills = join(stageRoot, name);
+    cpSync(source, stagedSkills, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
+    return stagedSkills;
+  }
+  if (files === null) return source;
   const staged = join(stageRoot, name);
   for (const rel of files) {
     const from = join(source, ...rel.split("/"));

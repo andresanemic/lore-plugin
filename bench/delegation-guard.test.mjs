@@ -13,10 +13,14 @@ const guard = await import("../hooks/delegation-guard.mjs").catch(() => null);
 const delegationBlock = guard?.delegationBlock ?? (async () => null);
 
 const HOOK = fileURLToPath(new URL("../hooks/delegation-guard.mjs", import.meta.url));
+const E26 = JSON.parse(readFileSync(new URL("./fixtures/e27-e26-probes.json", import.meta.url), "utf8"));
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
 function fixture({ operation = true, exception = null, taskState = "proposed", sources = ["encargo.md"] } = {}) {
   const root = mkdtempSync(join(tmpdir(), "lore-delegation-"));
+  mkdirSync(join(root, "lore"), { recursive: true });
+  writeFileSync(join(root, "CLAUDE.md"), "# Test tree\n");
+  writeFileSync(join(root, "lore", "index.md"), "# Index\n");
   mkdirSync(join(root, "salida"));
   writeFileSync(join(root, "encargo.md"), "# Encargo\n", "utf8");
   if (operation) {
@@ -69,6 +73,52 @@ test("blocks Claude Code Agent without a commission in the prompt", (t) => {
   const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
   const result = call(root, "Agent", { prompt: "Implementa esto sin encargo." });
   assert.equal(result.hookSpecificOutput.permissionDecision, "deny");
+});
+
+test("Codex spawn_agent and the Agent alias read message and accept only a task reference", (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const probe of E26.delegation.filter(({ id }) => ["e26-19", "e26-20", "e26-21"].includes(id))) {
+    if (probe.id !== "e26-21") assert.equal(probe.baseline, "", `${probe.id}: E26 passed through without a decision`);
+    else assert.match(probe.baseline, /permissionDecision":"deny/, "E26's prompt spelling masked the message-field leak");
+    assert.equal(call(root, probe.tool_name, probe.tool_input)?.hookSpecificOutput?.permissionDecision, "deny", probe.id);
+  }
+  let artifact = createArtifact({ goal: "native delegation", owner: "test", scope: "scope", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
+  artifact = transitionArtifact(artifact, { state: "authorized", note: "test" });
+  artifact = planTask(artifact, { role: "worker", question: "inspect the brief", scope: "scope", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;
+  writeFileSync(join(root, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${artifact.id} -->\n\n\`\`\`json\n${JSON.stringify(artifact)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`, "utf8");
+  const reference = taskPrompt(artifact, "t1").reference;
+  assert.equal(call(root, "spawn_agent", { message: reference }), null);
+  assert.equal(call(root, "Agent", { message: reference }), null);
+});
+
+test("recognizes garden shell launchers across Bash, PowerShell and cmd forms", (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "iniciar.ps1"), "codex exec sin-encargo\n", "utf8");
+  for (const probe of E26.delegation.filter(({ id }) => Number(id.slice(4)) >= 25)) {
+    assert.equal(probe.baseline.prefilter, "", `${probe.id}: E26's manifest filter did not invoke the guard`);
+    const result = call(root, probe.tool_name, probe.tool_input);
+    assert.equal(result?.hookSpecificOutput?.permissionDecision, "deny", probe.id);
+  }
+  for (const [tool, input] of [
+    ["Bash", { command: "bash -lc 'codex exec sin-encargo'" }],
+    ["Bash", { command: "bash -c 'codex exec sin-encargo'" }],
+    ["Bash", { command: "sh -c 'codex exec sin-encargo'" }],
+    ["Bash", { command: "pwsh -Command 'codex exec sin-encargo'" }],
+    ["Bash", { command: 'powershell -File iniciar.ps1' }],
+    ["Bash", { command: 'cmd /c "CODEX.EXE exec sin-encargo"' }],
+    ["Bash", { command: 'cmd.exe /d /c "CODEX.EXE exec sin-encargo"' }],
+    ["PowerShell", { command: "codex exec sin-encargo" }],
+  ]) {
+    const result = call(root, tool, input);
+    assert.equal(result?.hookSpecificOutput?.permissionDecision, "deny", `${tool}: ${input.command}`);
+  }
+  const manifest = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
+  const group = manifest.hooks.PreToolUse.find((item) => item.matcher?.split("|").includes("PowerShell"));
+  assert.ok(group?.hooks?.some((hook) => hook.command?.includes("delegation-guard.mjs")));
+  const filter = group.hooks[0].command.match(/pattern='([^']+)'/)[1].replaceAll("[:alnum:]", "A-Za-z0-9").replaceAll("[[:space:]]", "\\s");
+  for (const command of [...E26.delegation.filter(({ id }) => Number(id.slice(4)) >= 25).map(({ tool_input }) => tool_input.command), "bash -c 'codex exec sin-encargo'", "sh -c 'codex exec sin-encargo'", "powershell -File iniciar.ps1"]) {
+    assert.match(JSON.stringify({ tool_name: "Bash", tool_input: { command } }).toLowerCase(), new RegExp(filter), command);
+  }
 });
 
 test("allows an exception only when its exact payload was observed first", (t) => {
@@ -193,9 +243,11 @@ test("accepts a native task with a commission and output but no sources", (t) =>
 
 test("the Bash hook filters ordinary commands before starting Node", (t) => {
   const manifest = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
-  const command = manifest.hooks.PreToolUse.find((group) => group.matcher === "Bash|Agent|Task").hooks[0].command;
+  const command = manifest.hooks.PreToolUse.find((group) => group.matcher?.split("|").includes("Bash")).hooks[0].command;
   assert.ok(command.includes("read -r input"));
-  assert.ok(command.includes("$input =~"));
+  // bash 3.2 (macOS /bin/bash) has no ${var,,}: case-insensitive matching uses nocasematch (bash >= 3.1).
+  assert.ok(command.includes("shopt -s nocasematch") && command.includes("$input =~"));
+  assert.ok(!command.includes(",,}"), "the prefilter must run on bash 3.2");
   assert.ok(command.includes(".sh"));
   assert.ok(command.includes("node"));
 });

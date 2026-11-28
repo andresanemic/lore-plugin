@@ -80,14 +80,20 @@ export function diagnoseOpenCode({ home = homedir(), root = packageRoot } = {}) 
   const version = installedVersion(pluginRoot, join(configRoot, "lore-plugin.json"));
   const states = opencodeFiles.map((file) => pluginRoot ? versionState(file, diskState(join(pluginRoot, file)), version) : "no comprobable desde disco");
   const adapterPresent = states[opencodeFiles.indexOf("opencode-plugin.js")] === "comprobado presente";
-  let configLine = "Configuración OpenCode: no comprobable desde disco (opencode.jsonc).";
-  try {
-    const config = readFileSync(join(configRoot, "opencode.jsonc"), "utf8");
-    const key = config.match(/(?:^|[,{\s])(?:"(plugins?)"|(plugins?))\s*:\s*([^\r\n]*)/);
-    configLine = key ? `Configuración OpenCode: clave ${key[1] ?? key[2]} presente; entrada Lore ${/lore/i.test(key[3]) ? "presente" : "no detectable"}.` : "Configuración OpenCode: claves plugin y plugins comprobadas ausentes.";
-  } catch (error) {
-    if (["ENOENT", "ENOTDIR"].includes(error.code)) configLine = "Configuración OpenCode: claves plugin y plugins comprobadas ausentes.";
-  }
+  const configs = ["opencode.json", "opencode.jsonc"].map((name) => {
+    const path = join(configRoot, name);
+    try { return { text: readFileSync(path, "utf8"), state: "read" }; }
+    catch (error) { return { state: ["ENOENT", "ENOTDIR"].includes(error.code) ? "absent" : "unknown" }; }
+  });
+  const readable = configs.filter((item) => item.state === "read");
+  const key = readable.flatMap(({ text }) => [...text.matchAll(/(?:^|[,{\s])(?:"(plugins?)"|(plugins?))\s*:\s*([^\r\n]*)/g)]).at(0);
+  const configLine = key
+    ? `Configuración OpenCode: clave ${key[1] ?? key[2]} presente; entrada Lore ${/lore/i.test(key[3]) ? "presente" : "no detectable"}.`
+    : readable.length && configs.every((item) => ["read", "absent"].includes(item.state))
+      ? "Configuración OpenCode: claves plugin y plugins comprobadas ausentes."
+      : configs.every((item) => item.state === "absent")
+        ? "Configuración OpenCode: no existe opencode.json ni opencode.jsonc."
+        : "Configuración OpenCode: lectura no concluyente (opencode.json y opencode.jsonc).";
   const duplicated = [standardRoot, legacyRoot].every((path) => diskState(join(path, "opencode-plugin.js")) === "comprobado presente");
   const routeLabel = pluginRoot === standardRoot ? "global plugins/ (descubrimiento documentado)" : pluginRoot === legacyRoot ? "global plugin/ (OpenCode carga plugin/ y plugins/)" : "sin carpeta global comprobable";
   return [

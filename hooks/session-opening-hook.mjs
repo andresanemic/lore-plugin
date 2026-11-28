@@ -1,4 +1,4 @@
-import { contextFor } from "./session-opening-context.mjs";
+import { contextFor, resolveLoreRoot } from "./session-opening-context.mjs";
 import { readCompactMark, readSessionRoot } from "./lore-state.mjs";
 
 let input = "";
@@ -8,9 +8,11 @@ for await (const chunk of process.stdin) {
 }
 try {
   const { cwd, session_id: sessionId, source } = JSON.parse(input || "{}");
-  const additionalContext = contextFor(source === "compact"
+  const root = source === "compact"
     ? readCompactMark(sessionId)?.raiz ?? readSessionRoot(sessionId) ?? cwd
-    : cwd);
+    : cwd;
+  const owner = resolveLoreRoot(root) ?? root;
+  const additionalContext = contextFor(source === "compact" ? owner : root, { absolute: source === "compact" });
   if (additionalContext) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
 } catch {
   // Un hook de apertura no bloquea la sesión si la entrada está dañada.
