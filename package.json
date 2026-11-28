@@ -25,6 +25,8 @@
     "docs/",
     "hooks/",
     "scripts/baraja.mjs",
+    "scripts/doctor-codex.mjs",
+    "scripts/doctor-hosts.mjs",
     "scripts/hygiene.mjs",
     "scripts/vigilante.mjs",
     "scripts/fases-pre-commit.mjs",

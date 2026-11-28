@@ -30,16 +30,13 @@ function tokenize(text) {
   return result;
 }
 
-const shellNames = new Set(["bash", "sh", "pwsh", "powershell", "cmd"]);
+// shortcut: inspects Bash/sh and .sh launchers, when the garden adopts another launcher add it here.
+const shellNames = new Set(["bash", "sh"]);
 function executable(token = "") { return basename(token.replace(/\\/g, "/")).replace(/\.(?:exe|cmd|bat|com)$/i, "").toLowerCase(); }
 function localScriptIndex(part, at, name) {
-  const script = /(?:\.sh|\.[cm]?js|\.ps1|\.cmd|\.bat)$/i;
+  const script = /\.sh$/i;
   if (script.test(part[at] ?? "")) return at;
-  if (["bash", "sh", "node"].includes(name) && script.test(part[at + 1] ?? "")) return at + 1;
-  if (["pwsh", "powershell"].includes(name)) {
-    const file = part.findIndex((token, index) => index > at && ["-file", "-f"].includes(token.toLowerCase()));
-    if (file >= 0 && script.test(part[file + 1] ?? "")) return file + 1;
-  }
+  if (["bash", "sh"].includes(name) && script.test(part[at + 1] ?? "")) return at + 1;
   return -1;
 }
 
@@ -73,7 +70,7 @@ function invocationSegments(command, depth = 0, cwd = process.cwd()) {
     while (/^[A-Za-z_][A-Za-z0-9_]*=/.test(part[at] ?? "")) at += 1;
     const name = executable(part[at]);
     if (shellNames.has(name)) {
-      const flag = name === "cmd" ? "/c" : name === "pwsh" || name === "powershell" ? "-command" : "-c";
+      const flag = "-c";
       const index = part.findIndex((item, i) => i > at && item.toLowerCase() === flag);
       if (index >= 0 && part[index + 1]) segments.push(...invocationSegments(part[index + 1], depth + 1, cwd));
     }
@@ -101,7 +98,7 @@ function invocationSegments(command, depth = 0, cwd = process.cwd()) {
 function toolPayload(data) {
   const tool = String(data?.tool_name ?? data?.tool ?? "").toLowerCase();
   const input = data?.tool_input ?? data?.input ?? {};
-  if (["agent", "task", "spawn_agent"].includes(tool)) {
+  if (["agent", "task", "spawn_agent", "subagent"].includes(tool)) {
     return typeof input.prompt === "string" ? [{ native: true, payload: input.prompt, authorizationPayload: input.prompt }] : [];
   }
   if (!["bash", "shell", "exec_command"].includes(tool)) return [];
@@ -212,19 +209,6 @@ export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
         invocations = [{ ...action, payload: action.args.join(" "), resolvedBrief }];
       }
       else continue;
-    } else if (!action.native) {
-      // If the segment launches a script, inspect it and bind the brief to that invocation.
-      const scriptToken = action.tokens.find((token) => /(?:\.sh|\.[cm]?js|\.ps1)$/i.test(token));
-      if (scriptToken) {
-        try {
-          const scriptPath = resolve(action.cwd || data?.cwd || root, scriptToken);
-          if (lstatSync(scriptPath).isFile() && lstatSync(scriptPath).size <= MAX_SCRIPT_BYTES && invocationSegments(readFileSync(scriptPath, "utf8")).length) {
-            const args = action.tokens.slice(action.tokens.indexOf(scriptToken) + 1);
-            const resolvedBrief = args.length >= 2 ? resolve(scriptPath, "..", args[0], args[1]) : null;
-            invocations = [{ ...action, payload: args.join(" "), resolvedBrief }];
-          }
-        } catch {}
-      }
     }
     for (const invocation of invocations) {
       const payload = invocation.payload ?? invocation.command ?? "";

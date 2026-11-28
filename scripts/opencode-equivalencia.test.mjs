@@ -26,7 +26,10 @@ import { pathToFileURL } from "node:url";
 import { installOpenCode, sameTree } from "./installer.mjs";
 import { classifyWrite, structuredWritePaths } from "../hooks/lore-guard.mjs";
 import { alVocabularioDelKit } from "../hooks/opencode-input.mjs";
+import { delegationBlock } from "../hooks/delegation-guard.mjs";
 import { readSessionRoot } from "../hooks/lore-state.mjs";
+import { createArtifact, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
+import { planTask, taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 
 const RAIZ_KIT = resolve(new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
 
@@ -142,6 +145,53 @@ test("el plugin exporta una sola definición compatible con los cargadores v1 y 
   assert.equal(typeof modulo.default.setup, "function");
 });
 
+test("OpenCode rechaza subagent sin encargo, acepta tarea nativa, excepción registrada y no bloquea lecturas", async (t) => {
+  const montaje = montar();
+  t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
+  const root = montaje.propio;
+  writeFileSync(join(root, "encargo.md"), "brief\n", "utf8");
+  let operation = createArtifact({ goal: "delegation gate", owner: "test", scope: "brief", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
+  operation = transitionArtifact(operation, { state: "authorized", note: "test" });
+  operation = planTask(operation, { role: "worker", question: "inspect", scope: "brief", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;
+  writeFileSync(join(root, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${operation.id} -->\n\n\`\`\`json\n${JSON.stringify(operation)}\n\`\`\`\n<!-- /vespi:operacion ${operation.id} -->\n`, "utf8");
+  const hooks = await abrir(montaje, root);
+  const event = (tool, args) => hooks["tool.execute.before"]({ tool, sessionID: SESION }, { args });
+  await assert.rejects(event("subagent", { prompt: "Haz el trabajo sin encargo" }), /falta un encargo/);
+  const command = "opencode run sin encargo";
+  const sharedDecision = await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command } });
+  await assert.rejects(event("shell", { command }), (error) => error.message === sharedDecision);
+  // Nombres del binario OpenCode 2.2.5 instalado: `task` y `bash`.
+  await assert.rejects(event("task", { prompt: "Haz el trabajo sin encargo" }), /falta un encargo/);
+  await assert.rejects(event("bash", { command }), (error) => error.message === sharedDecision);
+  await assert.rejects(event("bash", { command: "npx codex exec sin encargo" }), /falta un encargo/);
+  await assert.doesNotReject(event("shell", { command: "opencode run encargo.md" }));
+  await assert.doesNotReject(event("subagent", { prompt: taskPrompt(operation, "t1").reference }));
+  await assert.doesNotReject(event("shell", { command: "cat encargo.md && grep brief encargo.md" }));
+  await assert.doesNotReject(event("shell", { command: "grep 'opencode run' encargo.md" }));
+});
+
+test("OpenCode acepta una excepción exacta registrada una vez", async (t) => {
+  const montaje = montar();
+  t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
+  const root = montaje.propio;
+  const prompt = "Delegación excepcional";
+  const digest = (await import("node:crypto")).createHash("sha256").update(prompt).digest("hex");
+  const operation = createArtifact({ goal: "delegation gate", owner: "test" });
+  operation.tasks = [{ id: "t1", state: "proposed", output: { path: "salida/result.md" }, sources: [], observations: [{ text: `DELEGATION_EXCEPTION sha256:${digest} by=Andrés reason=prueba` }] }];
+  writeFileSync(join(root, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${operation.id} -->\n\n\`\`\`json\n${JSON.stringify(operation)}\n\`\`\`\n<!-- /vespi:operacion ${operation.id} -->\n`, "utf8");
+  const hooks = await abrir(montaje, root);
+  const event = () => hooks["tool.execute.before"]({ tool: "subagent", sessionID: SESION }, { args: { prompt } });
+  await assert.doesNotReject(event());
+  await assert.rejects(event(), /falta un encargo/);
+});
+
+test("OpenCode no interviene en subagent si no hay una operación abierta", async (t) => {
+  const montaje = montar();
+  t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
+  const hooks = await abrir(montaje);
+  await assert.doesNotReject(hooks["tool.execute.before"]({ tool: "subagent", sessionID: SESION }, { args: { prompt: "sin operación" } }));
+});
+
 test("avisos de dos sesiones intercaladas no cruzan contexto", async t => {
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
@@ -151,14 +201,14 @@ test("avisos de dos sesiones intercaladas no cruzan contexto", async t => {
   hooks.event({ event: { type: 'session.created', properties: { info: { id: b } } } });
   const destination = join(montaje.base, 'sin-lore-A', 'nota.md');
   mkdirSync(join(montaje.base, 'sin-lore-A'));
-  hooks['tool.execute.before']({ tool: 'write', sessionID: a }, { args: { filePath: destination } });
+  await hooks['tool.execute.before']({ tool: 'write', sessionID: a }, { args: { filePath: destination } });
   const outputB = { system: [] };
   hooks['experimental.chat.system.transform']({ sessionID: b }, outputB);
   assert.doesNotMatch(outputB.system.join('\n'), /sin-lore-A/);
   const outputA = { system: [] };
   hooks['experimental.chat.system.transform']({ sessionID: a }, outputA);
   assert.match(outputA.system.join('\n'), /sin-lore-A/);
-  hooks['tool.execute.before']({ tool: 'write', sessionID: a }, { args: { filePath: destination } });
+  await hooks['tool.execute.before']({ tool: 'write', sessionID: a }, { args: { filePath: destination } });
   hooks.event({ event: { type: 'session.deleted', properties: { info: { id: a } } } });
   const deleted = { system: [] };
   hooks['experimental.chat.system.transform']({ sessionID: a }, deleted);
@@ -169,6 +219,11 @@ test("avisos de dos sesiones intercaladas no cruzan contexto", async t => {
 test("v2 registra hooks, traduce contexto y limpia suscripción", async t => {
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
+  writeFileSync(join(montaje.propio, "encargo.md"), "brief\n", "utf8");
+  let operation = createArtifact({ goal: "delegation gate", owner: "test", scope: "brief", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
+  operation = transitionArtifact(operation, { state: "authorized", note: "test" });
+  operation = planTask(operation, { role: "worker", question: "inspect", scope: "brief", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;
+  writeFileSync(join(montaje.propio, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${operation.id} -->\n\n\`\`\`json\n${JSON.stringify(operation)}\n\`\`\`\n<!-- /vespi:operacion ${operation.id} -->\n`, "utf8");
   const [archivo] = archivosPlugin(montaje.configDir);
   const plugin = (await import(pathToFileURL(archivo).href)).default;
   const registrations = new Map();
@@ -183,6 +238,9 @@ test("v2 registra hooks, traduce contexto y limpia suscripción", async t => {
       await new Promise(resolve => signal.addEventListener('abort', () => { aborted = true; resolve(); }, { once: true }));
     } } });
   assert.deepEqual([...registrations.keys()], ['session.prompt', 'session.context', 'tool.execute.before', 'tool.execute.after']);
+  await assert.rejects(registrations.get('tool.execute.before')({ sessionID: SESION, tool: 'subagent', input: { prompt: 'delegación sin encargo' } }), /falta un encargo/);
+  await assert.rejects(registrations.get('tool.execute.before')({ sessionID: SESION, tool: 'shell', input: { command: 'opencode run sin encargo' } }), /falta un encargo/);
+  await assert.doesNotReject(registrations.get('tool.execute.before')({ sessionID: SESION, tool: 'shell', input: { command: 'opencode run encargo.md' } }));
   await registrations.get('session.prompt')({ sessionID: SESION, messageID: 'human-1', prompt: { text: 'petición sintética' } });
   assert.equal(readSessionRoot(SESION), montaje.propio);
   await registrations.get('tool.execute.before')({ sessionID: SESION, tool: 'read', input: { path: montaje.propio } });
@@ -201,7 +259,7 @@ test("los módulos compartidos viajan como .mjs, fuera del glob, y el runtime no
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const dir = join(montaje.configDir, "plugin");
+  const dir = join(montaje.configDir, "plugins");
   assert.equal(existsSync(join(dir, "lore-guard.mjs")), true, "sin el núcleo compartido no hay clasificación");
   assert.equal(existsSync(join(dir, "lore-state.mjs")), true, "sin el estado no hay recibo ni base de sesión");
   assert.deepEqual(archivosPlugin(montaje.configDir).filter((f) => f.endsWith(".mjs")), [],
@@ -212,7 +270,7 @@ test("el núcleo que OpenCode ejecuta es el mismo, byte a byte (C1 del acuerdo R
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const dir = join(montaje.configDir, "plugin");
+  const dir = join(montaje.configDir, "plugins");
   for (const nombre of ["lore-guard.mjs", "lore-state.mjs"]) {
     assert.equal(
       sameTree(join(RAIZ_KIT, "hooks", nombre), join(dir, nombre)),
@@ -227,7 +285,7 @@ test("instalar en opencode no toca opencode.jsonc ni borra los plugins que ya es
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const ajenos = join(montaje.configDir, "plugin", "otro-plugin.js");
+  const ajenos = join(montaje.configDir, "plugins", "otro-plugin.js");
   writeFileSync(ajenos, "export const Otro = async () => ({})\n");
   const config = join(montaje.configDir, "opencode.jsonc");
   writeFileSync(config, '{\n  "$schema": "https://opencode.ai/config.json"\n}\n');
@@ -248,7 +306,7 @@ test("instalar sobre un directorio de plugin que es un enlace simbólico se nieg
   mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   mkdirSync(destino, { recursive: true });
   // Junction en Windows: es el enlace simbólico que un usuario real puede tener.
-  symlinkSync(destino, join(home, ".config", "opencode", "plugin"), "junction");
+  symlinkSync(destino, join(home, ".config", "opencode", "plugins"), "junction");
   assert.throws(() => installOpenCode({ home, packageRoot: RAIZ_KIT }), /symbolic-link|symbolic/);
 });
 
@@ -385,6 +443,7 @@ test("el fallo cerrado que sí exige el acuerdo es el del instalador: digest dis
   writeFileSync(join(packageRoot, "skills", "use-lore", "SKILL.md"), "---\nname: use-lore\n---\n");
   writeFileSync(join(packageRoot, "hooks", "opencode-plugin.js"), "export const P = async () => ({})\n");
   writeFileSync(join(packageRoot, "hooks", "session-opening-context.mjs"), "export const contextFor = () => '';\n");
+  writeFileSync(join(packageRoot, "hooks", "delegation-guard.mjs"), "export const guard = true;\n");
   writeFileSync(join(packageRoot, "hooks", "opencode-input.mjs"), "export const input = true;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-guard.mjs"), "export const x = 1;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-state.mjs"), "export const y = 1;\n");
@@ -407,7 +466,7 @@ test("el fallo cerrado que sí exige el acuerdo es el del instalador: digest dis
 
   // C1: el instalador verifica por digest la copia que cada host ejecuta. Si alguien altera
   // lo instalado, la verificación tiene que delatarlo — no dar por buena una copia distinta.
-  const instalado = join(home, ".config", "opencode", "plugin", "lore-guard.mjs");
+  const instalado = join(home, ".config", "opencode", "plugins", "lore-guard.mjs");
   writeFileSync(instalado, "export const x = 2;\n");
   assert.equal(sameTree(join(packageRoot, "hooks", "lore-guard.mjs"), instalado), false);
 });
@@ -476,7 +535,7 @@ test("el plugin no inyecta el jardín de Andrés en un usuario general", async (
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
   const hooks = await abrir(montaje);
 
-  const dir = join(montaje.configDir, "plugin");
+  const dir = join(montaje.configDir, "plugins");
   for (const archivo of readdirSync(dir)) {
     const texto = readFileSync(join(dir, archivo), "utf8");
     for (const prohibido of ["C:\\Claude", "andamiaje", "bot-lus-lore", "picantes", "founder/"]) {

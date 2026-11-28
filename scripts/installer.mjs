@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { CONTENT_RECEIPT, pluginContentHash } from "./doctor-codex.mjs";
 
 const loreEntry = {
   name: "lore",
@@ -738,6 +739,14 @@ export function installCodex({ home, packageRoot }) {
   } finally {
     rmSync(stageRoot, { recursive: true, force: true });
   }
+  if (verified) {
+    const receipt = join(pluginRoot, CONTENT_RECEIPT);
+    assertInsidePerimeter({ home, target: receipt, label: "Codex content receipt" });
+    if (existsSync(receipt) && (lstatSync(receipt).isSymbolicLink() || !lstatSync(receipt).isFile())) {
+      throw new Error("Refusing to replace a non-regular Codex content receipt");
+    }
+    writeFileSync(receipt, `${pluginContentHash(pluginRoot)}\n`, "utf8");
+  }
 
   market.plugins ??= [];
   const previous = market.plugins.findIndex((entry) => entry.name === "lore");
@@ -772,6 +781,7 @@ export function installCodex({ home, packageRoot }) {
 const OPENCODE_PLUGIN = [
   "opencode-plugin.js",
   "session-opening-context.mjs",
+  "delegation-guard.mjs",
   "opencode-input.mjs",
   "lore-guard.mjs",
   "lore-state.mjs",
@@ -789,7 +799,7 @@ export function installOpenCode({ home, packageRoot }) {
   const configRoot = join(home, ".config", "opencode");
   const sourceRoot = join(packageRoot, "skills");
   const skillsRoot = join(configRoot, "skills");
-  const pluginRoot = join(configRoot, "plugin");
+  const pluginRoot = join(configRoot, "plugins");
   const tuiRoot = join(configRoot, "plugins");
   const tuiConfigPath = join(configRoot, "tui.json");
   const versionReceiptPath = join(configRoot, "lore-plugin.json");

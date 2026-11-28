@@ -101,20 +101,23 @@ test("anchors the operation at the persistent session root", async (t) => {
   assert.equal(await delegationBlock({ cwd: root, session_id: otherId, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), null);
 });
 
-test("detects wrapped commands, routes, case, and independent invocations", (t) => {
+test("detects direct launches and Bash/sh wrappers used by the garden", (t) => {
   const root = fixture({ taskState: "running", sources: ["brief source.md"] }); t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "brief source.md"), "brief", "utf8");
   for (const command of [
     `bash -c 'CoDeX exec brief source.md'`,
     `sh -c 'codex exec brief source.md'`,
-    `pwsh -Command 'codex exec "brief source.md"'`,
-    `cmd /c "codex exec brief source.md"`,
-    `npx codex exec "brief source.md"`,
     `C:\\tools\\CODEX.EXE exec "brief source.md"`,
     `/usr/bin/codex exec "brief source.md"`,
     `codex exec "${join(root, "brief source.md")}"`,
     `codex exec "missing.md then brief source.md"`,
   ]) assert.equal(call(root, "Bash", { command }), null, command);
+  for (const command of ["codex exec without-it", "opencode run without-it", "claude -p without-it"]) {
+    assert.match(call(root, "Bash", { command }).hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
+  }
+  for (const command of ["codex exec brief source.md", "opencode run brief source.md", "claude -p brief source.md"]) {
+    assert.equal(call(root, "Bash", { command }), null, command);
+  }
   const sibling = call(root, "Bash", { command: "cat brief source.md && codex exec without-it" });
   assert.match(sibling.hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
   const two = call(root, "Bash", { command: "codex exec brief source.md && codex exec without-it" });
@@ -135,8 +138,8 @@ test("inspects local launchers and binds the brief to the launch arguments", (t)
   assert.match(denied.hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
   assert.equal(call(root, "Bash", { command: "bash ./lanzar.sh encargo.md" }), null);
   assert.equal(call(root, "Bash", { command: "cat ./lanzar.sh" }), null, "reading the launcher does not execute it");
-  writeFileSync(join(root, "grande.mjs"), `// ${"x".repeat(262145)}`, "utf8");
-  assert.match(call(root, "Bash", { command: "node ./grande.mjs encargo.md" }).hookSpecificOutput.permissionDecisionReason, /supera 256 KiB/);
+  writeFileSync(join(root, "grande.sh"), `# ${"x".repeat(262145)}`, "utf8");
+  assert.match(call(root, "Bash", { command: "bash ./grande.sh encargo.md" }).hookSpecificOutput.permissionDecisionReason, /supera 256 KiB/);
   const exact = "bash ./lanzar.sh";
   const exception = fixture({ exception: `DELEGATION_EXCEPTION sha256:${hash(exact)} by=Andrés reason=caso_script` });
   t.after(() => rmSync(exception, { recursive: true, force: true }));
@@ -193,19 +196,15 @@ test("the Bash hook filters ordinary commands before starting Node", (t) => {
   const command = manifest.hooks.PreToolUse.find((group) => group.matcher === "Bash|Agent|Task").hooks[0].command;
   assert.ok(command.includes("read -r input"));
   assert.ok(command.includes("$input =~"));
-  assert.ok(command.includes("cjs"));
+  assert.ok(command.includes(".sh"));
   assert.ok(command.includes("node"));
 });
 
-test("NC6 compares the base and candidate manifests at the PreToolUse entry point", (t) => {
+test("NC6 verifies the Bash entry point reaches the shared guard", (t) => {
   const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
-  const base = JSON.parse(execFileSync("git", ["show", "db2d90d:hooks/hooks.json"], { encoding: "utf8" }));
   const candidate = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
   const registered = (manifest) => manifest.hooks.PreToolUse.some((group) => group.matcher?.split("|").includes("Bash")
     && group.hooks?.some((hook) => hook.command?.includes("delegation-guard.mjs")));
-  assert.equal(registered(base), false, "the base manifest has no guard at the tool entry point");
   assert.equal(registered(candidate), true, "the candidate manifest invokes the guard for Bash");
-  const effect = (manifest) => registered(manifest) ? call(root, "Bash", { command: "codex exec no-brief" }) : null;
-  assert.equal(effect(base), null, "the base entry point lets the same launch proceed");
-  assert.equal(effect(candidate).hookSpecificOutput.permissionDecision, "deny", "the candidate entry point denies it");
+  assert.equal(call(root, "Bash", { command: "codex exec no-brief" }).hookSpecificOutput.permissionDecision, "deny", "the manifest entry point denies it");
 });

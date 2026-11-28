@@ -6,6 +6,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claudeCommands, claudePluginInstallPath, installClaude, installCodex, installOpenCode } from "./installer.mjs";
 import { installClaudeStatuslineFromInstalledCopy, uninstallClaudeStatusline } from "./install-claude-statusline.mjs";
+import { inspectCodexContent, inspectCodexHooks, reportCodexHooks } from "./doctor-codex.mjs";
+import { diagnoseClaude, diagnoseOpenCode } from "./doctor-hosts.mjs";
 import { evaluateState, formatIntervention } from "../hooks/lore-guard.mjs";
 import { claimAnnounce, unnamedBodies, readReceipt, snapshot, writeReceipt, RECEIPT } from "../hooks/lore-state.mjs";
 import { DEFECTO_NIVEL, NIVELES, estado, estadoDir, marca } from "../hooks/lore-turno.mjs";
@@ -21,6 +23,8 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 function usage(stream = process.stdout) {
   stream.write([
     "Usage: lore-plugin install --target codex|claude|opencode|all",
+    "       lore-plugin doctor claude|opencode",
+    "       lore-plugin doctor codex [--plugin-root <dir>]",
     "       lore-plugin statusline install|uninstall",
     "       lore-plugin nivel [off|lite|full]",
     "       lore-plugin crystallize pack --bot <dir> --out <file.md>",
@@ -58,6 +62,26 @@ if (command === "statusline" && ["install", "uninstall"].includes(args[1])) {
     ? installClaudeStatuslineFromInstalledCopy({ home, installedPackageRoot })
     : uninstallClaudeStatusline({ home, packageRoot: installedPackageRoot });
   console.log(`Claude Code statusline ${args[1]} complete: ${result.settingsPath}.`);
+  process.exit(0);
+}
+
+if (command === "doctor" && args[1] === "codex") {
+  const rootIndex = args.indexOf("--plugin-root");
+  const pluginRoot = rootIndex === -1 ? join(homedir(), ".agents", "plugins", "plugins", "lore") : resolve(args[rootIndex + 1]);
+  const content = inspectCodexContent(pluginRoot);
+  console.log(`Contenido instalado: ${content.actual ?? "no comprobable"} — ${content.status}; el recibo local detecta cambios, no es una firma de editor.`);
+  const hooks = inspectCodexHooks({ pluginRoot });
+  console.log(reportCodexHooks(hooks));
+  process.exit(hooks.some((hook) => hook.status !== "vigente") || content.status !== "íntegro según el recibo local" ? 1 : 0);
+}
+
+if (command === "doctor" && args[1] === "claude") {
+  console.log(diagnoseClaude().join("\n"));
+  process.exit(0);
+}
+
+if (command === "doctor" && args[1] === "opencode") {
+  console.log(diagnoseOpenCode().join("\n"));
   process.exit(0);
 }
 
@@ -324,6 +348,9 @@ if (target === "codex" || target === "all") {
   if (!result.verified) throw new Error("Codex installation digest differs from source");
   console.log(`Codex plugin prepared at ${result.pluginRoot}`);
   console.log("Run: codex plugin add lore@personal");
+  console.log(`Installed content: ${inspectCodexContent(result.pluginRoot).status}.`);
+  console.log("Codex hook trust:");
+  console.log(reportCodexHooks(inspectCodexHooks({ pluginRoot: result.pluginRoot })));
 }
 
 if (target === "opencode" || target === "all") {

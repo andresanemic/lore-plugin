@@ -9,10 +9,9 @@
 //   session_start                el cuerpo de la fábrica del plugin: corre una vez
 //                                al cargar, que es lo más cerca que hay de una apertura.
 //                                No existe hook `session.start` en la v1.
-//   pre_tool_use                 `tool.execute.before`; ante una escritura estructurada
-//                                ajena no lanza error: deja que las puertas nativas
-//                                `external_directory` y `edit` decidan. No equivale a
-//                                `permissionDecision: "deny"` de Claude.
+//   pre_tool_use                 `tool.execute.before`; la puerta de delegación llama al
+//                                guardia compartido y rechaza con el mismo motivo. Las
+//                                escrituras siguen delegadas a las puertas `edit` nativas.
 //   post_tool_use                `tool.execute.after` para decidir, y
 //                                `experimental.chat.system.transform` para que el texto
 //                                llegue al modelo en la petición siguiente. No hay canal
@@ -35,7 +34,7 @@
 //     cada sesión por `session.created`, que no es la línea federada sino el anclaje del
 //     `session_start` de los otros dos hosts.
 //
-// Una sola definición default: v1.18.29+ llama server; v2 llama setup.
+// Una sola definición default: OpenCode V1 llama server; V2 llama setup.
 // Se conserva el núcleo de criterio; cada API registra y traduce sus propios eventos.
 
 import {
@@ -59,10 +58,19 @@ import {
 import { inyeccion, nivel, semillaDePuerta } from "./lore-turno.mjs";
 import { alVocabularioDelKit } from "./opencode-input.mjs";
 import { contextFor } from "./session-opening-context.mjs";
+import { delegationBlock } from "./delegation-guard.mjs";
 
 const LorePlugin = async ({ directory, worktree } = {}) => {
   const raiz = typeof directory === "string" && directory ? directory : process.cwd();
   const contextoDeApertura = contextFor(raiz);
+  const puertaDeDelegacion = async (event, args) => {
+    // OpenCode 2.2.5 instalado nombra sus herramientas `task` y `bash`; la documentación vigente dice `subagent` y `shell`.
+    const tool = ["task", "subagent"].includes(event?.tool) ? "Agent" : ["bash", "shell"].includes(event?.tool) ? "Bash" : "";
+    if (!tool) return;
+    const input = tool === "Agent" ? { prompt: args?.prompt } : { command: args?.command };
+    const reason = await delegationBlock({ cwd: ancla(event?.sessionID), session_id: event?.sessionID, tool_name: tool, tool_input: input });
+    if (reason) throw new Error(reason);
+  };
 
   // SessionStart: la fábrica del plugin es lo más cerca de una apertura que la v1 ofrece.
   // Se fija en silencio y no se evalúa nada — nadie revisa si algo está roto en el primer
@@ -193,7 +201,8 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
 
     dispose() { pendientes.clear(); semillasConsumidas.clear(); turnosHumanos.clear(); },
 
-    "tool.execute.before"(input, output) {
+    async "tool.execute.before"(input, output) {
+      await puertaDeDelegacion(input, output?.args);
       let carga;
       let jurisdiccion;
       try {

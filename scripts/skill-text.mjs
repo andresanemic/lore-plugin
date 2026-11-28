@@ -109,6 +109,7 @@ export function ayudaDe(entrada) {
 // host, y la entrada local es de solo lectura por lo que hace MYCELIUM. Lo que no hace
 // ninguna de las dos es offering una capacidad que no trae.
 export const NO_VIAJA_EN_LA_ENTRADA_LOCAL = new Map([
+  ["doctor", "reads the full Codex plugin install; it is not part of the minimal local CLI"],
   ["crystallize", "shells out to skills/transmute-lore/scripts/crystallize.mjs, which does not travel in a short chain"],
   ["opencode-permissions", "writes the host's OpenCode config; the local entry stays read-only"],
   ["opencode-sandbox", "writes the host's OpenCode config; the local entry stays read-only"],
