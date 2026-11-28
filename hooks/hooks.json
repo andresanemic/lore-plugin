@@ -7,7 +7,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" session_start",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" session_start"
           }
         ]
       },
@@ -17,7 +18,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-opening-hook.mjs\"",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','session-opening-hook.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\""
           }
         ]
       }
@@ -30,7 +32,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" pre_tool_use",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" pre_tool_use"
           }
         ]
       },
@@ -41,7 +44,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/delivery-observer.mjs\" pre",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delivery-observer.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" pre"
           }
         ]
       },
@@ -52,7 +56,8 @@
             "type": "command",
             "command": "read -r input; shopt -s nocasematch; pattern='codex(\\.exe)?|opencode(\\.exe)?|claude(\\.exe)?|spawn_agent|\\.sh([^[:alnum:]_]|$)|\\.ps1([^[:alnum:]_]|$)|\"tool_name\"[[:space:]]*:[[:space:]]*\"(agent|task|powershell)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delegation-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\""
           }
         ]
       }
@@ -65,7 +70,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/delivery-observer.mjs\" post",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delivery-observer.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" post"
           }
         ]
       },
@@ -75,7 +81,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" post_tool_use",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" post_tool_use"
           }
         ]
       }
@@ -88,7 +95,8 @@
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" pre_compact",
             "shell": "bash",
-            "async": false
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" pre_compact"
           }
         ]
       }

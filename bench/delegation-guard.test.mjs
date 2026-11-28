@@ -295,6 +295,26 @@ test("NC6 verifies the Bash entry point reaches the shared guard", (t) => {
   assert.equal(call(root, "Bash", { command: "codex exec no-brief" }).hookSpecificOutput.permissionDecision, "deny", "the manifest entry point denies it");
 });
 
+// Humo real en Codex (2026-11-28): en Windows Codex ejecuta `commandWindows` (o `command`) sin el campo
+// `shell`, así que el prefiltro de bash y `${CLAUDE_PLUGIN_ROOT}` no corrían: la puerta y la apertura
+// quedaban mudas. Cada handler declara un `commandWindows` que no depende del intérprete; aquí se ejecuta
+// por cmd.exe y por PowerShell, con CLAUDE_PLUGIN_ROOT en el entorno como lo pone Codex.
+test("every hook declares a commandWindows that runs the same guard under cmd.exe and PowerShell", { skip: process.platform !== "win32" }, (t) => {
+  const manifest = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
+  const handlers = Object.values(manifest.hooks).flat().flatMap((group) => group.hooks ?? []);
+  assert.ok(handlers.length > 0 && handlers.every((handler) => typeof handler.commandWindows === "string" && !/\$\{|read -r|shopt/.test(handler.commandWindows)));
+  const gate = handlers.find((handler) => handler.command.includes("delegation-guard.mjs")).commandWindows;
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "") };
+  const input = JSON.stringify({ cwd: root, tool_name: "Bash", tool_input: { command: 'codex exec "Sin encargo"' } });
+  const shells = [["cmd.exe", ["/d", "/s", "/c", gate]], ["powershell.exe", ["-NoProfile", "-Command", gate]]];
+  for (const [shell, args] of shells) {
+    const result = spawnSync(shell, args, { cwd: root, input, env, encoding: "utf8", windowsVerbatimArguments: shell === "cmd.exe" });
+    assert.equal(result.status, 0, `${shell}: ${result.stderr}`);
+    assert.equal(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision, "deny", `${shell} runs the gate`);
+  }
+});
+
 // E32: Codex lanza comandos de terminal con la herramienta `exec_command`; el núcleo ya la entiende,
 // pero si el matcher no la nombra, el hook nunca se dispara en Codex.
 test("the delegation gate matcher selects Codex exec_command, and its entry point denies a launch without a brief", (t) => {
