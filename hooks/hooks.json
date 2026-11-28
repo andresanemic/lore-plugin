@@ -46,7 +46,7 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|Agent|Task|spawn_agent",
+        "matcher": "Bash|PowerShell|exec_command|Agent|Task|spawn_agent",
         "hooks": [
           {
             "type": "command",

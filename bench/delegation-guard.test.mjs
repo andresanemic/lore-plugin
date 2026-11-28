@@ -294,3 +294,13 @@ test("NC6 verifies the Bash entry point reaches the shared guard", (t) => {
   assert.equal(registered(candidate), true, "the candidate manifest invokes the guard for Bash");
   assert.equal(call(root, "Bash", { command: "codex exec no-brief" }).hookSpecificOutput.permissionDecision, "deny", "the manifest entry point denies it");
 });
+
+// E32: Codex lanza comandos de terminal con la herramienta `exec_command`; el núcleo ya la entiende,
+// pero si el matcher no la nombra, el hook nunca se dispara en Codex.
+test("the delegation gate matcher selects Codex exec_command, and its entry point denies a launch without a brief", (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const manifest = JSON.parse(readFileSync(new URL("../hooks/hooks.json", import.meta.url), "utf8"));
+  const gate = manifest.hooks.PreToolUse.find((group) => group.hooks?.some((hook) => hook.command?.includes("delegation-guard.mjs")));
+  assert.ok(gate.matcher.split("|").includes("exec_command"), "the gate matcher names exec_command");
+  assert.equal(call(root, "exec_command", { command: 'codex exec "Resume FASES.md"' }).hookSpecificOutput.permissionDecision, "deny");
+});
