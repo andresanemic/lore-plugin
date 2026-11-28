@@ -20,12 +20,11 @@ Create a project within an existing area. Inherit its Lore; derive folders and p
 > language**, NOT the language this skill is written in. The names used throughout this skill
 > (`identidad.md`, `principios.md`, `FASES.md`, `proyectos/`, `fuente/`) are the Spanish canonical
 > forms: localize them (e.g. English → `identity.md`, `principles.md`, `PHASES.md`, `projects/`,
-> `source/`). Fixed in every language: the area's selected contract name (`CLAUDE.md` or
-> `AGENTS.md`), `lore/`, `index.md`, `golden-paths.md`, the `<!-- lore:always-on -->` marker pair (literal, never localized — localizing it breaks idempotent stamping silently).
-> **Consistency with the area wins:** the project uses the area's actual folder and artifact names
-> (its `proyectos/`-equivalent, its area-module filenames in inherited links); if the area's
-> language differs from the user's, flag the mismatch and let the user pick. English terms of
-> general technical use (workflow, stack, commit, scaffold…) stay in English.
+> `source/`). Fixed in every language: the canonical project contract `AGENTS.md`, its minimal
+> `CLAUDE.md` import pointer, `lore/`, `index.md`, `golden-paths.md`, and the literal
+> `<!-- lore:always-on -->` marker pair.
+> **Consistency with the area wins:** use its folder and module names. If the area and user's
+> languages differ, flag it and ask; do not resolve it silently. Keep general technical English.
 
 ## Inheritance model (DRY — points to the area, does not duplicate it)
 
@@ -43,15 +42,14 @@ Following the area↔project model:
 - Project-specific scars, once they appear, become project-local modules (`lore/<domain>.md`) via
   `save-to-lore`; generic + confirmed ones are promoted up to the area.
 
-> This is a deliberate change from the old copy-everything approach: DRY beats autonomy here, so a
-> fix to a generic clue in the area is seen by every project at once. If a project must be fully
-> self-contained (e.g. handed off outside the area), run `transmute-lore` ADD to inline the area
-> modules it depends on.
+> Keep generic modules in the area. If a handoff must be self-contained, use `transmute-lore` ADD
+> to inline its dependencies.
 
 ## Precondition
 
-The target area exists and its `lore/` has at least `identidad.md` + `principios.md`. If the area
-does not exist, **stop** and propose `create-area` first.
+The target area exists and its `lore/` has at least `identidad.md` + `principios.md`. Read its
+canonical contract (`AGENTS.md` or `CLAUDE.md`); if neither exists, **stop** and propose
+`create-area` first.
 
 ## Procedure (step by step)
 
@@ -64,7 +62,7 @@ does not exist, **stop** and propose `create-area` first.
 | `{{DESCRIPTION}}` | one line: what the project is |
 | `{{SOURCE_DOCS}}` | paths of the documents defining the project (spec PDF, brief, **free notes** the user already wrote about it…) |
 | `{{INITIAL_PHASE}}` | active phase at start (derived from the source; see step 3) |
-| `{{CONTRACT_FILE}}` | inherited from the Area's one contract: `CLAUDE.md` or `AGENTS.md` |
+| `{{AREA_CONTRACT_FILE}}` | the area's canonical contract: `CLAUDE.md` or `AGENTS.md` |
 
 ### 2. Read context (MANDATORY before creating anything)
 
@@ -85,51 +83,50 @@ does not exist, **stop** and propose `create-area` first.
 
 ### 3. Project identity brainstorm (threshold)
 
-Invoke Lore Plugin's own `brainstorming-lore` skill (`lore:brainstorming-lore` where skills are namespaced).
-With what you read, propose and **get the user's approval** for:
-- The project's **specific identity** (what it is, its own north, its anti-scope) — leads
-  `identidad.md`, then a pointer to the area standard.
-- The project's **specific principles** (its own constraints) — lead `principios.md`, then a pointer
-  to the area laws.
-- The **folder schema** derived from the source's domains (thematic, per-deliverable, or hybrid) —
-  or the area starter's layout if `{area}/_starter/` exists.
-- The **phase map** derived from the source's timeline/deliverables, and the initial **active phase**.
+Invoke Lore Plugin's own `brainstorming-lore` skill (`lore:brainstorming-lore`) one decision at a time. Propose and get approval
+for project identity (north and anti-scope), principles, folders, phases, and initial phase; use the
+area starter when present. Apply `brainstorming-lore`'s recognizable continuity contract. Create no
+file before approval.
 
-Apply `brainstorming-lore`'s **recognizable continuity** contract: carry each approved decision into
-the accumulated project design and recap it at contextual milestones.
-
-**Create no file before the design is approved.**
-
-**Then, at this same threshold, run the agreement — available here, never in the way.** The person
-asking to create a project directly gets it built *with the agreement offered*:
+At this same threshold run the `use-lore` agreement commands:
 
 ```bash
 node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs aviso --raiz "{{AREA_PATH}}" --desde <kit-version-anterior>
 node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs primera-vez --raiz "{{AREA_PATH}}" --sesiones <n>
 ```
 
-Say the `aviso` message once, in plain language, only when the command returns one — it names
-Vespi, what it can do, and the invitation to set limits. **Showing it approves nothing.** The
-commands need nothing on disk to answer: `rastro: false` in the `aviso` output means there was
-nowhere yet to note the notice was shown, so it may show again — the message still arrives.
+Show the notice only when returned; it grants no consent. `rastro: false` means there may be no
+destination to record that it was shown. If an agreement is offered, start with the why, then
+intensity/pace and model limits. It binds only on acceptance; otherwise continue on defaults. Do not
+repeat an existing agreement; `use-lore` owns this flow.
 
-When `primera-vez` returns `ofrece: true`, offer the agreement and **start with the why** — what
-this project is for, in the person's own words and yours — before the dials (`intensidad`
-`sobria`/`cercana`, `ritmo` `despacio`/`normal`/`rapido`) and their limits of use by model family
-and level. It binds only if the person accepts, and **this skill continues without it**, on the
-defaults. An area that already carries an approved agreement answers
-`motivo: "ya-hay-acuerdo"` and is not offered again. `use-lore` owns the agreement itself.
-
-After resolving the optional agreement, hand the approved design to `vespi`: recommend an execution mode with reason, cost and alternative, based on area Pistas, agreement/defaults and observed callable roles. Preserve the person's choice; if pending, do not execute. Design approval does not choose the method or authorize publication. Record design/method in source/state; write spec/plan when needed; a master plan is optional.
-
-One decision per message: design choice → design approval → optional agreement → execution choice. Require independent Advisor review before execution of the approved spec/plan. A callable read-only review role does not require writing authority; an unavailable writer is not an unavailable reviewer. Missing review blocks that execution; self-review cannot close an operation. Keep rejected work and corrections visible. Resolve inherited links from each document: the root contract uses `../../lore/`, its `lore/` files use `../../../lore/`. Check each link.
-
-### 4. Create the structure
+After resolving the optional agreement, hand the approved design to `vespi`: recommend an execution mode with reason, cost, and alternative, based on area Pistas, agreement/defaults, and callable roles. Preserve the user's choice; if pending, do not execute.
+Design approval does not choose the method or authorize publication. Record design/method
+and plan when useful. One decision per message: design choice → design approval → optional agreement
+→ execution choice. Require independent Advisor review before execution of the approved spec/plan.
+A callable read-only review role does not require writing authority; an unavailable writer is not an
+unavailable reviewer. Missing review blocks; self-review cannot close an operation. Keep rejected
+work visible. Project-root area links use `../../`; links from project `lore/` use `../../../lore/`.
+### 4. Create or reconcile the structure
 
 ```bash
 DEST="{{AREA_PATH}}/proyectos/{{PROJECT_SLUG}}"
-mkdir -p "$DEST/lore"
 ```
+
+- **If `DEST` does not exist and the request includes an already-built project:** start from that
+  project's root. Copy every file byte-for-byte without replacing a destination file; then add only
+  missing standard files and the missing always-on block. Keep project files such as `FASES.md`,
+  `lore/`, source material and folders. Do not re-scaffold or redesign the project. Report what was
+  received, added, and left untouched. This is **reconciliation**, not ordinary creation.
+- **If `DEST` already exists:** compare the incoming project with it and report matches, differences,
+  and missing items. Do not copy, edit, or overwrite anything. This is **comparison**, not creation
+  or reconciliation.
+- Otherwise, continue with ordinary creation below.
+
+- For ordinary creation, create the destination only after those checks:
+  ```bash
+  mkdir -p "$DEST/lore"
+  ```
 
 - **If the area has a starter** (`{{AREA_PATH}}/_starter/`): instantiate it into `$DEST` (copy its
   versioned files; do not copy `node_modules`/build output/lockfiles so the stack resolves to its
@@ -137,9 +134,8 @@ mkdir -p "$DEST/lore"
   ```bash
   STARTER="{{AREA_PATH}}/_starter"
   cp -r "$STARTER/." "$DEST/"                          # templates + code scaffold (web/, …)
-  for CONTRACT in CLAUDE AGENTS; do
-    [ -f "$DEST/$CONTRACT.template.md" ] && mv "$DEST/$CONTRACT.template.md" "$DEST/$CONTRACT.md"
-  done
+  [ -f "$DEST/AGENTS.template.md" ] && mv "$DEST/AGENTS.template.md" "$DEST/AGENTS.md"
+  [ -f "$DEST/CLAUDE.template.md" ] && mv "$DEST/CLAUDE.template.md" "$DEST/CLAUDE.md"
   [ -f "$DEST/golden-paths.template.md" ] && mv "$DEST/golden-paths.template.md" "$DEST/golden-paths.md"
   # $DEST/FASES.md comes from the starter as-is; tokens are resolved in step 6.
   ```
@@ -149,7 +145,8 @@ Resulting structure (folder names come from step 2/3):
 
 ```
 {{AREA_PATH}}\proyectos\{{PROJECT_SLUG}}\
-  {{CONTRACT_FILE}}    → the one project contract (pointers to lore/)
+  AGENTS.md            → the one canonical project contract
+  CLAUDE.md            → only `@AGENTS.md` for Claude Code compatibility
   FASES.md             → state + phase map derived from the source
   lore\
     index.md           → project Lore map: points to area modules (../../../lore/<module>.md)
@@ -219,24 +216,41 @@ _(none yet — created by save-to-lore when a project-specific scar appears)_
 > Only list the area modules the project actually relies on. Project-specific clues get their own
 > local module later, added by `save-to-lore`.
 
-### 6. Write / resolve `{{CONTRACT_FILE}}` and `FASES.md`
+### 6. Write / resolve `AGENTS.md` and `FASES.md`
 
 - **If the area starter provided them** (step 4 renamed the contract template and left
   `FASES.md`): do NOT rewrite from scratch — **resolve their `{{TOKENS}}`** with the project's
   name/description and the phase map derived from the source docs.
 - **Otherwise, write them with Write:**
-  - `{{CONTRACT_FILE}}`: slimmed to pointers — where `lore/` lives, that thematic modules are inherited from
-    the area by relative path, and the area's actual base rules; never invent a web-only rule for
-    a non-web project.
+  - `AGENTS.md`: slimmed to the project's own Lore and FASES plus the area's contract, Lore index,
+    and FASES by relative path; never invent a web-only rule for a non-web project.
   - `FASES.md`: **outside** `lore/`, with the phase map **derived from the source's timeline** and
     the initial active phase.
 
-After either path, verify there is exactly one instruction contract and that its name matches the
-Area. Do not create a second contract merely because another host might be used later.
+There is exactly one canonical contract: `AGENTS.md`, regardless of the area's filename. Add `CLAUDE.md`
+containing only `@AGENTS.md` so Claude Code loads the same text. This pointer adds no criteria.
+Claude Code also reads `AGENTS.md` directly in supported configurations; the import covers sessions
+that use `CLAUDE.md` only. Codex and OpenCode read `AGENTS.md`. Do not rely on native import syntax
+in Codex or OpenCode.
 
-**Stamp the always-on block** (project variant) in that contract — the pointer section wrapped in
+For a project at `Producción de Video/proyectos/cultura-en-orbita/`, the literal contract routes are:
+
+```markdown
+# Cultura en Órbita
+
+## Carga inicial
+Abre el contrato, el índice del Lore y las FASES del proyecto y del área.
+
+<!-- lore:always-on -->
+- Proyecto: [`AGENTS.md`](AGENTS.md), [`lore/index.md`](lore/index.md), [`FASES.md`](FASES.md).
+- Producción de Video: [`../../AGENTS.md`](../../AGENTS.md), [`../../lore/index.md`](../../lore/index.md), [`../../FASES.md`](../../FASES.md).
+- Si aparece criterio nuevo, invoca `save-to-lore` antes de escribirlo a mano.
+<!-- /lore:always-on -->
+```
+
+**Stamp the always-on block** (project variant) in `AGENTS.md` — the pointer section wrapped in
 `<!-- lore:always-on -->` / `<!-- /lore:always-on -->`, pointing at this project's own layer and its
-mother area's, at its own `FASES.md` in one line, plus the signal to invoke instead of writing by
+area's, at its own `FASES.md` and the area's FASES in one line, plus the signal to invoke instead of writing by
 hand. The area starter template
 already carries it; if the contract was written from scratch, add it. Rules, ceiling and the
 idempotency table are in `use-lore` — this happens inside the threshold this skill already has, and
@@ -252,8 +266,10 @@ grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no token
 # every local index link resolves; area links point outside the project:
 ```
 
-- Verify local `index.md` links resolve to present files, and the `../../../lore/<module>.md` links
-  resolve to files in the area.
+- Verify local `index.md` links resolve and the three area routes in `AGENTS.md` resolve from the
+  project root: `../../{{AREA_CONTRACT_FILE}}`, `../../lore/index.md`, `../../FASES.md`. The project
+  routes resolve too: `AGENTS.md`, `lore/index.md`, `FASES.md`. In `lore/index.md`, verify each
+  `../../../lore/<module>.md` link against the area.
 - Verify the stamped contract meets the starter **floor**: one always-on block, four things, ≤ 25
   lines; `FASES.md` outside `lore/`; modules inherited by relative path, not copied; no `HARD-GATE`
   in present tense; no plugin wrap. If the area is `bots`, stop and hand back to `create-bot` —
@@ -262,8 +278,7 @@ grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no token
   by staying silent; if the hook speaks, repair first. Where no hook runs, open the three bodies
   yourself, then declare what you opened. The line goes in the user's language; what is
   fixed is the meaning and the three bodies.
-- Verify exactly one of `CLAUDE.md` or `AGENTS.md` exists. For cross-host use, offer Codex's
-  `project_doc_fallback_filenames` setting or, only with explicit approval, a minimal adapter.
+- Verify `AGENTS.md` is the only canonical contract and `CLAUDE.md` contains only `@AGENTS.md`.
 - Register the project in the **area's** `FASES.md` (row with path + status + internal phase).
 - Report the created structure and the next step (start the active phase; optionally `git init`).
 
@@ -276,8 +291,7 @@ grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no token
 - **Read the source docs before** fixing folders and phases. Structure and phase map come from the
   source, not a mold.
 - Project-specific identity/principles are BORN from the brainstorm, never from invented defaults.
-- **Everything generated — content and artifact filenames — is in the user's language** (fixed
-  selected contract name (`CLAUDE.md` or `AGENTS.md`) / `lore/` / `index.md` and general technical English terms excluded); the
+- **Everything generated — content and artifact filenames — is in the user's language** (`AGENTS.md`, its `CLAUDE.md` pointer, `lore/`, `index.md` and general technical English terms are fixed); the
   area's established names win inside its tree, and a language clash with the area is flagged —
   never resolved silently.
 - No data, figures or deliverables are invented: they are derived from the source.

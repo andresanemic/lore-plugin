@@ -4,6 +4,10 @@
 
 - Al abrir un árbol Lore, Claude Code, Codex y OpenCode reciben las rutas de sus tripletes aunque el contrato declare `lore:always-on`; también se enumeran los archivos Markdown regulares que ese bloque apunta. El cálculo común resuelve desde subcarpetas y limita el contexto a 1 KB. OpenCode 1.18.33 no tiene hook de inicio: su transformación V1 actúa al preparar el primer mensaje al modelo; el adaptador V2 usa `session.context`.
 - Las operaciones nuevas registran la versión del paquete y la del kernel vendorizado; RC8 compara contra las versiones leídas del kit. `stale-lore` reconoce checkpoints Vespi en `FASES.md` y no propone retirar Vespi sin evidencia.
+- `create-project` genera `AGENTS.md` como contrato canónico compartido y un `CLAUDE.md` mínimo que importa `@AGENTS.md`; los proyectos declaran rutas relativas al triplete propio y al del área.
+- La skill distingue crear, conciliar material recibido en destino nuevo y comparar un destino existente sin sobrescribirlo.
+- Pruebas para contrato multihost, rutas y preservación byte a byte en conciliación/comparación.
+
 - `receive` conserva la detección de mojibake en cadenas y comentarios de código, reconoce XML y consultas de URL válidas y revisa cada línea física. Los diagnósticos basados en posiciones de texto cuentan sobre el texto decodificado; `FASES.md` mantiene pendientes cuya aprobación venció.
 - `receive` valida archivos de texto, registra los binarios como binarios y comprueba UTF-8, caracteres de reemplazo, BOM, mojibake y JSON; los fallos quedan bloqueados y recuperables, y las exenciones por archivo se conservan. `FASES.md` genera una tabla legible de tareas, decisiones atestadas y solicitudes de efecto pendientes desde el estado persistido, también al cerrar la operación.
 - Las nueve descripciones de skills ponen su situación de activación en los primeros 40 caracteres y quedan bajo 500 caracteres; las rutas entre skills hermanas se reducen a las necesarias.
