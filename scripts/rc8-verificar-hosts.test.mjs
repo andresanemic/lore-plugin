@@ -5,7 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { EXPECTED_VERSION, KERNEL_FILES, formatReport, hashTree, fingerprintHost, saveFingerprint, compareFingerprint, verifyHosts } from "./rc8-verificar-hosts.mjs";
+import { EXPECTED_VERSION, EXPECTED_KERNEL_VERSION, KERNEL_FILES, formatReport, hashTree, fingerprintHost, saveFingerprint, compareFingerprint, verifyHosts } from "./rc8-verificar-hosts.mjs";
 
 const temporary = [];
 const retired = "obsidian-lore";
@@ -27,7 +27,7 @@ function fixture() {
   for (const skill of skills) {
     put(join(kitRoot, "skills", skill, "SKILL.md"), `---\nname: ${skill}\n---\n`);
   }
-  put(join(kitRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), "Fixed copy of the Vespi kernel **0.1.4** inside Lore Plugin **2.4.9**. Canonical source: `src/`, branch `release/0.1.4-prep`, commit `" + sourceCommit + "`.\n");
+  put(join(kitRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), `Fixed copy of the Vespi kernel **${EXPECTED_KERNEL_VERSION}** inside Lore Plugin **${EXPECTED_VERSION}**. Canonical source: \`src/\`, branch \`release/0.1.4-prep\`, commit \`${sourceCommit}\`.\n`);
   put(join(kitRoot, "skills", "vespi", "core", "kernel", "package.json"), '{"type":"commonjs"}\n');
   for (const file of KERNEL_FILES) {
     canonical[file] = Buffer.from(`canonical ${file}\n`);
@@ -44,7 +44,7 @@ function fixture() {
   }
   put(join(home, ".claude", "plugins", "installed_plugins.json"), JSON.stringify({ plugins: { "lore@lore-plugin": [{ installPath: claude }] } }));
   const opencodeSkills = join(home, ".config", "opencode", "skills");
-  put(join(home, ".config", "opencode", "lore-plugin.json"), JSON.stringify({ name: "@andresanemic/lore-plugin", version: EXPECTED_VERSION, kernelVersion: "0.1.4" }));
+  put(join(home, ".config", "opencode", "lore-plugin.json"), JSON.stringify({ name: "@andresanemic/lore-plugin", version: EXPECTED_VERSION, kernelVersion: EXPECTED_KERNEL_VERSION }));
   for (const skill of skills) put(join(opencodeSkills, skill, "SKILL.md"), readFileSync(join(kitRoot, "skills", skill, "SKILL.md")));
   for (const file of [...KERNEL_FILES, "SOURCE.md", "package.json"]) {
     put(join(opencodeSkills, "vespi", "core", "kernel", file), readFileSync(join(kitRoot, "skills", "vespi", "core", "kernel", file)));

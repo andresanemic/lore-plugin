@@ -15,7 +15,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import { closeOperation, observeTask } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
-import { createArtifact, OPERATION_LOCK_LIMITS, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
+import { createArtifact, loadOperationStateSync, OPERATION_LOCK_LIMITS, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), "lore-plugin.mjs");
 const MODULO = resolve(dirname(fileURLToPath(import.meta.url)), "operation-cli.mjs");
@@ -97,6 +97,9 @@ test("hold crea la operacion en FASES.md y la deja preparada, no autorizada", as
   assert.equal(h.json.ok, true);
   assert.match(h.json.id, /\S/);
   assert.equal(h.json.state, "prepared");
+  const artifact = loadOperationStateSync(root, h.json.id);
+  assert.equal(artifact.created_by_vespi_version, JSON.parse(await readFile(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")).version);
+  assert.equal(artifact.created_by_vespi_kernel_version, (await readFile(join(dirname(fileURLToPath(import.meta.url)), "..", "skills", "vespi", "core", "kernel", "SOURCE.md"), "utf8")).match(/Vespi kernel \*\*(\d+\.\d+\.\d+)/)?.[1]);
   const fases = await readFile(join(root, "FASES.md"), "utf8");
   assert.match(fases, new RegExp(`<!-- vespi:operacion ${h.json.id} -->`));
 });

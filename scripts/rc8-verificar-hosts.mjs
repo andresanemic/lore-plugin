@@ -7,11 +7,11 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { bodyAfterHeader, declaredBranch, declaredCommit, kernelDirOf, kernelModules } from "./kernel-inventory.mjs";
 
-export const EXPECTED_VERSION = "2.4.9";
-export const EXPECTED_KERNEL_VERSION = "0.1.4";
-export const RETIRED_SKILLS = ["obsidian-lore"];
-
 const scriptRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+export const EXPECTED_VERSION = json(join(scriptRoot, "package.json")).version;
+export const EXPECTED_KERNEL_VERSION = readFileSync(join(scriptRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), "utf8").match(/Vespi kernel \*\*(\d+\.\d+\.\d+)/)?.[1];
+if (!EXPECTED_VERSION || !EXPECTED_KERNEL_VERSION) throw new Error("Could not read the package and vendored kernel versions");
+export const RETIRED_SKILLS = ["obsidian-lore"];
 // La lista de módulos no se escribe: es la del directorio vendorizado que este kit trae. Cuando el
 // kernel gana un módulo, el vendorizado lo trae y el verificador lo comprueba, sin que nadie edite
 // una lista en dos archivos distintos y se olvide de la otra.
@@ -97,6 +97,9 @@ function sourceBodies(canonicalRoot, gitShow, kernelFiles, kernelDir) {
 }
 
 export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalKernelRoot = process.env.VESPI_KERNEL_ROOT ?? null, kernelHead = null, host: hostName = null, gitShow = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], { encoding: args[0] === "show" ? "buffer" : "utf8" }) } = {}) {
+  const expectedVersion = json(join(kitRoot, "package.json")).version;
+  const expectedKernelVersion = readFileSync(join(kitRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), "utf8").match(/Vespi kernel \*\*(\d+\.\d+\.\d+)/)?.[1];
+  if (!expectedVersion || !expectedKernelVersion) throw new Error("Could not read the package and vendored kernel versions");
   const expectedSkills = skillNames(join(kitRoot, "skills"));
   const expectedSkillsSha256 = selectedSkillsDigest(join(kitRoot, "skills"), expectedSkills);
   const kernelFiles = kernelModules(kernelDirOf(kitRoot));
@@ -137,10 +140,10 @@ export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalK
   const firstKernel = hosts[0].kernel;
   const hostsAgree = hostName ? hosts[0].kernel.digest !== null : firstKernel.digest !== null && hosts.every((host) => host.kernel.digest === firstKernel.digest);
   const sourcePinned = kernelHead === null ? null : source.head === kernelHead;
-  const ok = (sourcePinned !== false) && hosts.every((host) => host.version === EXPECTED_VERSION
-    && host.kernelVersion === EXPECTED_KERNEL_VERSION && host.matchesRepo && host.matchesSkills && host.missingSkills.length === 0 && host.retiredPresent.length === 0
+  const ok = (sourcePinned !== false) && hosts.every((host) => host.version === expectedVersion
+    && host.kernelVersion === expectedKernelVersion && host.matchesRepo && host.matchesSkills && host.missingSkills.length === 0 && host.retiredPresent.length === 0
     && Object.values(host.sourceMatches).every(Boolean)) && hostsAgree;
-  return { ok, kitVersion: json(join(kitRoot, "package.json")).version, expectedSkills, expectedSkillsSha256, expectedKernel, kernelFiles, canonicalHead: source.head, kernelBranch: source.branch, kernelBranchHead: kernelHead, kernelSourceCommit: source.commit, sourcePinned, hostsAgree, hosts };
+  return { ok, kitVersion: expectedVersion, expectedKernelVersion, expectedSkills, expectedSkillsSha256, expectedKernel, kernelFiles, canonicalHead: source.head, kernelBranch: source.branch, kernelBranchHead: kernelHead, kernelSourceCommit: source.commit, sourcePinned, hostsAgree, hosts };
 }
 
 function selectedSkillsDigest(root, names) {

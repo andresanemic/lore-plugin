@@ -60,6 +60,7 @@ function codexPackage(manifest) {
   write("NOTICE", "notice\n");
   write("hooks/hooks.json", "{}\n");
   write("skills/use-lore/SKILL.md", "---\nname: use-lore\n---\n");
+  write("skills/vespi/core/kernel/SOURCE.md", "Fixed copy of the Vespi kernel **0.1.8** inside Lore Plugin **2.0.0**.\n");
   write("commands/nivel.md", "nivel\n");
   write("commands/oculto.md", "no publicado\n");
   write("scripts/lore-plugin.mjs", "export const cli = true;\n");

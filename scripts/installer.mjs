@@ -204,6 +204,8 @@ export const LOCAL_HOME_DIR = ".lore-plugin";
 // `skills/use-lore/scripts/acuerdo.mjs`: sin ese sexto archivo el ejecutable no arranca, y un
 // ejecutable que no arranca es el mismo fallo que prometer la ruta y no cumplirla.
 export const LOCAL_CHAIN = [
+  "package.json",
+  "skills/vespi/core/kernel/SOURCE.md",
   "scripts/lore-cli.mjs",
   // La higiene de salida, que `save-to-lore` ordena al cerrar cada pase. La prosa la nombra
   // `lore-plugin hygiene`, que es la entrada de la vía npm; la entrada local es la que cada

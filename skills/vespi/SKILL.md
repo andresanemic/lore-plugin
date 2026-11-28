@@ -109,7 +109,7 @@ Before delivering a user artifact, replace every internal label with the audienc
 
 ## Core provenance
 
-Pinned Vespi kernel **0.1.8**, publication pending: `founder/proyectos/vespi/kernel/src/`, branch `master`, commit `77bceb0582aa021320c4632bee590a76ef7a6646`. Andrés decides adoption. Three provenance lines precede exact source bytes; `core/kernel/SOURCE.md` and its test check identity. Never edit vendor: change canonical source then re-copy. Vendored: `authority.js`, `context.js`, `continuity.js`, `delegation.js`, `emergency.js`, `operation.js`, `receipt.js`, `skill-provenance.js`, `time.js`, `x402.js`, `zk.js`. Experimental `zk-bn254-reference.js` is not vendored. Wrappers remain experimental and require evidence from use.
+Pinned Vespi kernel **0.1.8**, published on 2026-10-25: `founder/proyectos/vespi/kernel/src/`, branch `master`, commit `77bceb0582aa021320c4632bee590a76ef7a6646`. Andrés decides adoption. Three provenance lines precede exact source bytes; `core/kernel/SOURCE.md` and its test check identity. Never edit vendor: change canonical source then re-copy. Vendored: `authority.js`, `context.js`, `continuity.js`, `delegation.js`, `emergency.js`, `operation.js`, `receipt.js`, `skill-provenance.js`, `time.js`, `x402.js`, `zk.js`. Experimental `zk-bn254-reference.js` is not vendored. Wrappers remain experimental and require evidence from use.
 
 ## Delegating to Codex and OpenCode on Windows
 

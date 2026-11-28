@@ -21,6 +21,7 @@
 
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { listOperationIds, loadOperationStateSync } from '../../vespi/core/operation-state.mjs';
 
 export const STALE_POR_DEFECTO_DIAS = 7;
 
@@ -125,6 +126,17 @@ const RASTROS = {
     if (esDirectorio(recibos)) {
       try { if (readdirSync(recibos).some((f) => f.endsWith('.json'))) fuentes.push('recibos:kernel'); } catch {}
     }
+    try {
+      if (!esArchivo(join(raiz, 'FASES.md'))) return fuentes.length ? fuentes : null;
+      const ids = listOperationIds(raiz);
+      for (const id of ids) {
+        const operation = loadOperationStateSync(raiz, id);
+        if (!Array.isArray(operation?.checkpoints)) return null;
+        fuentes.push(`fases:checkpoint:${id}`);
+      }
+    } catch {
+      return null;
+    }
     const operaciones = archivosCon(raiz, 'operations', (t) => /^#\s.*recibo/im.test(t));
     if (operaciones.length) fuentes.push('operations:recibo');
     return fuentes;
@@ -146,7 +158,9 @@ export function buscaRastroCapacidad(capacidad, raiz, opciones = {}) {
   if (!detector) {
     return { encontrado: false, ultimoUso: null, fuentes: [], sinDetector: true };
   }
-  const fuentes = detector(raiz) || [];
+  const resultado = detector(raiz);
+  if (resultado === null) return { encontrado: false, ultimoUso: null, fuentes: [], sinDetector: true };
+  const fuentes = resultado || [];
   return { encontrado: fuentes.length > 0, ultimoUso: null, fuentes, sinDetector: false };
 }
 
@@ -269,7 +283,7 @@ export function ejecutaStaleLore(raiz, opciones = {}) {
       ...stale,
     });
 
-    if (stale.stale && cap !== CAPACIDAD_MEDIDORA) {
+    if (stale.stale && cap !== CAPACIDAD_MEDIDORA && cap !== 'vespi') {
       retiros.push({
         capacidad: cap,
         fecha: ahora.toISOString().slice(0, 10),

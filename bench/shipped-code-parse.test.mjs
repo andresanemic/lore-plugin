@@ -21,7 +21,7 @@ const FRONTERA_DECLARADA = ["hooks/opencode-statusline.tui.tsx"];
 
 function recorrer(dir, encontrados = []) {
   for (const nombre of readdirSync(dir)) {
-    if (nombre === ".git" || nombre === "node_modules") continue;
+    if (nombre === ".git" || nombre === "node_modules" || nombre === "salida") continue;
     const ruta = join(dir, nombre);
     if (statSync(ruta).isDirectory()) recorrer(ruta, encontrados);
     else encontrados.push(ruta);

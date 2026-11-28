@@ -12,9 +12,18 @@ export const OPERATIONS_HEADING = "## Operaciones";
 
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const moduleDirectory = dirname(fileURLToPath(import.meta.url));
+const kitRoot = resolve(moduleDirectory, "../../..");
+const packageManifest = [join(kitRoot, "package.json"), resolve(kitRoot, "..", "lore-plugin.json")].find(existsSync);
+const kernelSourcePath = join(moduleDirectory, "kernel", "SOURCE.md");
+const kernelSource = existsSync(kernelSourcePath) ? readFileSync(kernelSourcePath, "utf8") : "";
+const PACKAGE_VERSION = (packageManifest && JSON.parse(readFileSync(packageManifest, "utf8")).version) ?? kernelSource.match(/Lore Plugin (\d+\.\d+\.\d+)/)?.[1];
+const KERNEL_VERSION = kernelSource.match(/Vespi kernel \*\*(\d+\.\d+\.\d+)/)?.[1];
 
 let seq = 0;
 
@@ -83,7 +92,8 @@ export function createArtifact({
   const now = new Date().toISOString();
   return {
     artifact_schema_version: ARTIFACT_SCHEMA_VERSION,
-    created_by_vespi_version: "2.4.9-rc.3",
+    ...(PACKAGE_VERSION ? { created_by_vespi_version: PACKAGE_VERSION } : {}),
+    ...(KERNEL_VERSION ? { created_by_vespi_kernel_version: KERNEL_VERSION } : {}),
     id: `op-${Date.now().toString(36)}-${seq++}-${randomBytes(4).toString("hex")}`,
     working_goal: goal ?? "",
     intent: intent ?? "",
@@ -986,7 +996,8 @@ export function successor(artifact, { reason, authority }) {
   const now = new Date().toISOString();
   return {
     artifact_schema_version: ARTIFACT_SCHEMA_VERSION,
-    created_by_vespi_version: "2.4.9-rc.3",
+    ...(PACKAGE_VERSION ? { created_by_vespi_version: PACKAGE_VERSION } : {}),
+    ...(KERNEL_VERSION ? { created_by_vespi_kernel_version: KERNEL_VERSION } : {}),
     id: `${artifact.id}-s${now.replace(/[^0-9]/g, "").slice(-6)}`,
     predecessor: artifact.id,
     succession_reason: reason ?? "",

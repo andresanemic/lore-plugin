@@ -82,6 +82,19 @@ test('buscaRastroCapacidad NO cuenta una mencion en FASES.md como uso', () => {
   assert.deepEqual(rastro.fuentes, []);
 });
 
+test('una operacion Vespi legible en FASES aporta evidencia y no se propone retirarla', () => {
+  const { root, cleanup } = arbolTemporal();
+  test.after(cleanup);
+  escribe(root, 'skills/vespi/SKILL.md', `---\nname: vespi\n---\n# Vespi\n`);
+  const artifact = { id: 'op-prueba-1', state: 'prepared', working_goal: 'Prueba', checkpoints: [{ id: 'R1-genesis', at: '2026-11-28T12:00:00.000Z', note: 'iniciado', validity: {} }] };
+  escribe(root, 'FASES.md', `# Estado\n\n<!-- vespi:operacion ${artifact.id} -->\n### Operacion ${artifact.id}\n\n\`\`\`json\n${JSON.stringify(artifact, null, 2)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`);
+  const r = ejecutaStaleLore(root, { dryRun: true });
+  const evaluada = r.evaluadas.find((x) => x.capacidad === 'vespi');
+  assert.equal(evaluada.encontrado, true);
+  assert.equal(evaluada.nuncaEjercida, false);
+  assert.equal(r.retiros.some((x) => x.capacidad === 'vespi'), false);
+});
+
 test('buscaRastroCapacidad no encuentra rastro cuando no existe', () => {
   const { root, cleanup } = arbolTemporal();
   test.after(cleanup);
