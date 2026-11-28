@@ -7,6 +7,8 @@ import test from "node:test";
 import { tmpdir } from "node:os";
 import { contextFor } from "../hooks/session-opening-context.mjs";
 import { writeSessionRoot } from "../hooks/lore-state.mjs";
+import { createArtifact, operationEntry } from "../skills/vespi/core/operation-state.mjs";
+import { delegationBlock } from "../hooks/delegation-guard.mjs";
 import OpenCodePlugin from "../hooks/opencode-plugin.js";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -159,6 +161,32 @@ test("OpenCode V1 y V2 abren el árbol persistido cuando la instancia cambia de 
   await callbacks.context(v2);
   assert.equal(v2.system[0].text, output.system[0]);
   await dispose();
+});
+
+test("OpenCode resuelve el lanzador desde workdir y mantiene la operación anclada a la sesión", async (t) => {
+  const project = fixture(); tree(project); put(project, "encargo.md", "# Encargo\n"); mkdirSync(join(project, "salida"));
+  const artifact = createArtifact({ goal: "guard workdir", owner: "test" });
+  artifact.tasks = [{ id: "t1", state: "running", output: { path: "salida/resultado.md" }, sources: ["encargo.md"] }];
+  put(project, "FASES.md", `# Estado\n\n## Operaciones\n\n<!-- vespi:operacion ${artifact.id} -->\n\n\`\`\`json\n${JSON.stringify(artifact)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`);
+  const workdir = join(project, "subárbol"); mkdirSync(workdir);
+  put(workdir, "caja de pruebas/lanzar.ps1", 'codex exec "sin encargo"\n');
+  const sessionID = `workdir-${process.pid}-${Date.now()}`; writeSessionRoot(sessionID, project);
+  assert.equal(operationEntry({ root: project }).open, true);
+  const plugin = await OpenCodePlugin.server({ directory: project });
+  const args = { command: 'pwsh -NoProfile -File ".\\caja de pruebas\\lanzar.ps1"', workdir };
+  assert.match(await delegationBlock({ cwd: workdir, session_id: sessionID, tool_name: "Bash", tool_input: args }), /falta un encargo/);
+  await assert.rejects(plugin["tool.execute.before"]({ sessionID, tool: "bash" }, { args }), /falta un encargo/);
+});
+
+test("compactación reserva el pie y mide el envoltorio JSON con esenciales presentes", () => {
+  const root = fixture(); tree(root);
+  const names = Array.from({ length: 80 }, (_, i) => `canon/modulo-${i}-${"x".repeat(30)}.md`);
+  put(root, "AGENTS.md", `<!-- lore:always-on -->\n${names.map((name) => `- \`${name}\``).join("\n")}\n<!-- /lore:always-on -->\n`);
+  names.forEach((name) => put(root, name));
+  const context = contextFor(root, { absolute: true });
+  assert.match(context, /Base: /); assert.match(context, /AGENTS\.md/); assert.match(context, /lore\/index\.md/);
+  assert.match(context, /FASES\.md/); assert.match(context, /Abre estos archivos y declara el triplete/);
+  assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
 });
 
 test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al compactar", () => {

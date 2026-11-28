@@ -151,22 +151,26 @@ test("anchors the operation at the persistent session root", async (t) => {
   assert.equal(await delegationBlock({ cwd: root, session_id: otherId, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), null);
 });
 
-test("area operation governs a project only when its scope names that project", async (t) => {
-  for (const [scope, expected] of [["projects/leaf", /falta un encargo/], ["projects/other", null]]) {
-    const area = fixture(); t.after(() => rmSync(area, { recursive: true, force: true }));
-    const state = join(area, "FASES.md");
-    const text = readFileSync(state, "utf8");
-    const artifact = JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1]);
-    artifact.scope = scope;
-    writeFileSync(state, text.replace(/```json\n[\s\S]*?\n```/, "```json\n" + JSON.stringify(artifact) + "\n```"), "utf8");
-    const project = join(area, "projects", "leaf");
-    mkdirSync(join(project, "lore"), { recursive: true });
-    writeFileSync(join(project, "AGENTS.md"), "# Project\n");
-    writeFileSync(join(project, "lore", "index.md"), "# Index\n");
-    writeFileSync(join(project, "FASES.md"), "# No project operation\n");
-    const result = await delegationBlock({ cwd: project, tool_name: "Agent", tool_input: { prompt: "Revisar" } });
-    if (expected) assert.match(result, expected); else assert.equal(result, null);
-  }
+test("area operation does not govern a project without its own operation", async (t) => {
+  const area = fixture(); t.after(() => rmSync(area, { recursive: true, force: true }));
+  const project = join(area, "projects", "leaf");
+  mkdirSync(join(project, "lore"), { recursive: true });
+  writeFileSync(join(project, "AGENTS.md"), "# Project\n");
+  writeFileSync(join(project, "lore", "index.md"), "# Index\n");
+  writeFileSync(join(project, "FASES.md"), "# No project operation\n");
+  const result = await delegationBlock({ cwd: project, tool_name: "Agent", tool_input: { prompt: "Revisar" } });
+  assert.equal(result, null);
+});
+
+test("opening and the gate select the same regular state file and report its real path", async (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "CLAUDE.md"), "# Test tree\n- `notas/estado.md`\n- `FASES.md`\n");
+  mkdirSync(join(root, "notas", "estado.md"), { recursive: true });
+  const state = join(root, "FASES.md");
+  assert.equal(operationEntry({ root }).file_to_open, state);
+  assert.match(await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), /falta un encargo/);
+  writeFileSync(state, "## Operaciones\n\n<!-- vespi:operacion op-rota -->\n\n```json\n{ estado roto\n```\n<!-- /vespi:operacion op-rota -->\n");
+  assert.match(await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
 test("detects direct launches and Bash/sh wrappers used by the garden", (t) => {
@@ -194,6 +198,14 @@ test("detects direct launches and Bash/sh wrappers used by the garden", (t) => {
   assert.match(sibling.hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
   const two = call(root, "Bash", { command: "codex exec brief source.md && codex exec without-it" });
   assert.match(two.hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
+});
+
+test("POSIX backslash escapes retain their shell meaning while Windows paths stay literal", async (t) => {
+  const root = fixture({ taskState: "running" }); t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "lexico.sh"), 'c\\odex exec "Fixture"\n', "utf8");
+  assert.match(await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command: "bash ./lexico.sh" } }), /falta un encargo/);
+  const windows = await delegationBlock({ cwd: root, tool_name: "PowerShell", tool_input: { command: 'pwsh -NoProfile -Command \'CODEX.EXE exec "Revisa C:\\jardin\\proyecto"\'' } });
+  assert.match(windows, /falta un encargo/);
 });
 
 test("requires a regular exact brief file, not a directory or suffix lookalike", (t) => {

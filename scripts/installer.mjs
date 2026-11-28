@@ -796,35 +796,6 @@ const OPENCODE_PLUGIN = [
 const OPENCODE_TUI_PLUGIN = "opencode-statusline.tui.tsx";
 const OPENCODE_TUI_ENTRY = `./plugins/${OPENCODE_TUI_PLUGIN}`;
 
-// Copia Lore suelta en plugins/ (la disposición que dejó el instalador de E22b): OpenCode carga
-// plugin/ y plugins/ del primer nivel, así que quedaba importada dos veces. Se reconoce por contenido
-// (la firma LorePlugin en opencode-plugin.js), nunca por nombre, y solo se tocan los archivos de Lore.
-function duplicateOpenCodeInventory(pluralRoot) {
-  const entry = join(pluralRoot, "opencode-plugin.js");
-  if (!existsSync(entry) || lstatSync(entry).isSymbolicLink() || !lstatSync(entry).isFile()) return null;
-  if (!readFileSync(entry, "utf8").includes("LorePlugin")) return null;
-  return OPENCODE_PLUGIN.filter((name) => existsSync(join(pluralRoot, name))).sort().map((name) => {
-    const path = join(pluralRoot, name);
-    if (lstatSync(path).isSymbolicLink() || !lstatSync(path).isFile()) throw new Error(`Refusing to back up a non-regular file: ${path}`);
-    return { path: name, type: "file", sha256: createHash("sha256").update(readFileSync(path)).digest("hex") };
-  });
-}
-
-function retireDuplicateOpenCodePlugin({ home, pluralRoot, inventory }) {
-  const backupRoot = join(physicalHome(home), LOCAL_HOME_DIR, "backups");
-  const backup = join(backupRoot, `opencode-duplicate-${Date.now()}-${randomBytes(4).toString("hex")}`);
-  mkdirSync(backup, { recursive: true });
-  const moved = [];
-  try {
-    for (const { path } of inventory) { renameSync(join(pluralRoot, path), join(backup, path)); moved.push(path); }
-    writeFileSync(`${backup}.inventory.json`, JSON.stringify({ source: pluralRoot, files: inventory }, null, 2) + "\n", "utf8");
-  } catch (error) {
-    for (const path of moved) renameSync(join(backup, path), join(pluralRoot, path));
-    throw error;
-  }
-  return { path: backup, inventory: `${backup}.inventory.json` };
-}
-
 export function installOpenCode({ home, packageRoot }) {
   // Preflight: el bundle y TODOS los destinos, antes de la primera escritura. Antes se
   // copiaban skills y plugins y solo al final se descubría un problema.
@@ -895,11 +866,6 @@ export function installOpenCode({ home, packageRoot }) {
   if (existsSync(tuiDestination) && !sameTree(tuiSource, tuiDestination)) {
     throw new Error(`Refusing to replace a different TUI plugin at ${tuiDestination}`);
   }
-  const duplicateInventory = existsSync(tuiRoot) && !lstatSync(tuiRoot).isSymbolicLink() ? duplicateOpenCodeInventory(tuiRoot) : null;
-  if (duplicateInventory) {
-    assertInsidePerimeter({ home, target: tuiRoot, label: "OpenCode duplicate plugin" });
-    assertInsidePerimeter({ home, target: join(physicalHome(home), LOCAL_HOME_DIR, "backups"), label: "OpenCode duplicate backup" });
-  }
 
   mkdirSync(skillsRoot, { recursive: true });
   // Igual que npm y Codex: las pruebas bajo skills/ no viajan a la instalación.
@@ -940,8 +906,6 @@ export function installOpenCode({ home, packageRoot }) {
 
   const cli = installLocalEntry({ home, packageRoot, host: "opencode" });
 
-  const retiredDuplicate = duplicateInventory ? retireDuplicateOpenCodePlugin({ home, pluralRoot: tuiRoot, inventory: duplicateInventory }) : null;
-
   // OpenCode stores individual skills and hooks, not the package manifest. Keep a small
   // Lore-owned version receipt beside them so a read-only host audit can report exactly
   // which package version the copied skills came from.
@@ -955,7 +919,6 @@ export function installOpenCode({ home, packageRoot }) {
   return {
     skillsRoot,
     pluginRoot,
-    retiredDuplicate,
     tuiRoot,
     tuiConfigPath,
     versionReceiptPath,

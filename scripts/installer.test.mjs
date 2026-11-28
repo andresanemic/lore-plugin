@@ -230,29 +230,18 @@ test("OpenCode, como npm y Codex, no instala las pruebas que viven bajo skills/"
   assert.equal(existsSync(join(result.skillsRoot, "use-lore", "scripts", "secreto.test.mjs")), false);
 });
 
-test("OpenCode retira con inventario y respaldo solo la copia Lore plural y permite restaurarla", (t) => {
+test("OpenCode conserva la copia plural y sus auxiliares al instalar la copia singular", (t) => {
   const home = mkdtempSync(join(tmpdir(), "lore-opencode-duplicate-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const configRoot = join(home, ".config", "opencode");
-  // Disposición real que dejó el instalador de E22b: los archivos de Lore sueltos en plugins/, junto al TUI.
-  // OpenCode 2.2.5 carga plugins/*.{ts,js} del primer nivel, así que esa copia se importaba dos veces.
-  const plural = join(configRoot, "plugins");
-  const packageRoot = makePackage();
+  const plural = join(home, ".config", "opencode", "plugins");
   mkdirSync(plural, { recursive: true });
   writeFileSync(join(plural, "opencode-plugin.js"), "const LorePlugin = async () => ({});\nexport default { server: LorePlugin };\n");
   writeFileSync(join(plural, "lore-state.mjs"), "export const old = true;\n");
-  writeFileSync(join(plural, "opencode-statusline.tui.tsx"), readFileSync(join(packageRoot, "hooks", "opencode-statusline.tui.tsx")));
-  writeFileSync(join(plural, "otro.js"), "ajeno\n");
-  const result = installOpenCode({ home, packageRoot });
-  assert.ok(result.retiredDuplicate, "la copia Lore suelta en plugins/ se retira");
-  assert.equal(existsSync(join(plural, "opencode-plugin.js")), false);
-  assert.equal(existsSync(join(plural, "lore-state.mjs")), false);
-  const inventory = JSON.parse(readFileSync(result.retiredDuplicate.inventory, "utf8"));
-  assert.deepEqual(inventory.files.map(({ path }) => path), ["lore-state.mjs", "opencode-plugin.js"]);
-  assert.equal(existsSync(join(plural, "opencode-statusline.tui.tsx")), true, "el TUI se conserva");
-  assert.equal(existsSync(join(plural, "otro.js")), true, "lo ajeno se conserva");
-  for (const { path } of inventory.files) renameSync(join(result.retiredDuplicate.path, path), join(plural, path));
-  assert.equal(existsSync(join(plural, "opencode-plugin.js")), true, "el respaldo permite restaurar");
+  const result = installOpenCode({ home, packageRoot: makePackage() });
+  assert.equal(result.verified, true);
+  assert.equal(readFileSync(join(plural, "opencode-plugin.js"), "utf8"), "const LorePlugin = async () => ({});\nexport default { server: LorePlugin };\n");
+  assert.equal(readFileSync(join(plural, "lore-state.mjs"), "utf8"), "export const old = true;\n");
+  assert.equal(existsSync(join(result.pluginRoot, "opencode-plugin.js")), true);
 });
 
 test("OpenCode no retira de plugins/ un opencode-plugin.js que no es de Lore", (t) => {
@@ -261,8 +250,7 @@ test("OpenCode no retira de plugins/ un opencode-plugin.js que no es de Lore", (
   const plural = join(home, ".config", "opencode", "plugins");
   mkdirSync(plural, { recursive: true });
   writeFileSync(join(plural, "opencode-plugin.js"), "export default {};\n");
-  const result = installOpenCode({ home, packageRoot: makePackage() });
-  assert.equal(result.retiredDuplicate, null);
+  installOpenCode({ home, packageRoot: makePackage() });
   assert.equal(existsSync(join(plural, "opencode-plugin.js")), true);
 });
 

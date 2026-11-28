@@ -36,8 +36,8 @@ function parseOpenCodeConfig(text) {
     if (blockComment) { if (c === "*" && next === "/") { blockComment = false; i += 1; } continue; }
     if (quote) { clean += c; if (escaped) escaped = false; else if (c === "\\") escaped = true; else if (c === '"') quote = false; continue; }
     if (c === '"') { quote = true; clean += c; continue; }
-    if (c === "/" && next === "/") { lineComment = true; i += 1; continue; }
-    if (c === "/" && next === "*") { blockComment = true; i += 1; continue; }
+    if (c === "/" && next === "/") { clean += " "; lineComment = true; i += 1; continue; }
+    if (c === "/" && next === "*") { clean += " "; blockComment = true; i += 1; continue; }
     clean += c;
   }
   if (quote || blockComment) throw new Error("invalid JSONC");
@@ -118,12 +118,17 @@ export function diagnoseOpenCode({ home = homedir(), root = packageRoot } = {}) 
     try { return { ...item, value: parseOpenCodeConfig(item.text) }; }
     catch { return { ...item, state: "invalid" }; }
   });
-  const key = parsed.flatMap((item) => ["plugin", "plugins"].filter((name) => Object.hasOwn(item.value ?? {}, name)).map((name) => ({ name, value: item.value[name] }))).at(0);
+  const valid = parsed.filter((item) => item.state === "read");
+  const configKeys = (value) => Object.fromEntries(["plugin", "plugins"].filter((name) => Object.hasOwn(value, name)).map((name) => [name, value[name]]));
+  const ambiguous = valid.length > 1 && JSON.stringify(configKeys(valid[0].value)) !== JSON.stringify(configKeys(valid[1].value));
+  const key = ambiguous ? null : parsed.flatMap((item) => ["plugin", "plugins"].filter((name) => Object.hasOwn(item.value ?? {}, name)).map((name) => ({ name, value: item.value[name] }))).at(0);
   const invalid = parsed.some((item) => item.state === "invalid");
-  const configLine = key
-    ? `Configuración OpenCode: clave ${key.name} presente; entrada Lore ${/lore/i.test(JSON.stringify(key.value)) ? "presente" : "no detectable"}.`
+  const configLine = ambiguous
+    ? "Configuración OpenCode: ambigüedad entre opencode.json y opencode.jsonc."
     : invalid || parsed.some((item) => item.state === "unknown")
       ? "Configuración OpenCode: lectura no concluyente (opencode.json y opencode.jsonc)."
+      : key
+        ? `Configuración OpenCode: clave ${key.name} presente; entrada Lore ${/lore/i.test(JSON.stringify(key.value)) ? "presente" : "no detectable"}.`
       : readable.length && configs.every((item) => ["read", "absent"].includes(item.state))
       ? "Configuración OpenCode: claves plugin y plugins comprobadas ausentes."
       : configs.every((item) => item.state === "absent")

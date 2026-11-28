@@ -12,7 +12,7 @@ export const OPERATIONS_HEADING = "## Operaciones";
 
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -423,7 +423,10 @@ export function fasesFileOf(root) {
         .filter((pointer) => !pointer.includes("..") && !pointer.includes(":") && !pointer.startsWith("/")));
     } catch {}
   }
-  for (const name of [...new Set([...named, FASES_FILE, "PHASES.md"])]) if (existsSync(join(base, name))) return join(base, name);
+  for (const name of [...new Set([...named, FASES_FILE, "PHASES.md"])]) {
+    const path = join(base, name);
+    try { if (lstatSync(path).isFile()) return path; } catch {}
+  }
   return join(base, FASES_FILE);
 }
 

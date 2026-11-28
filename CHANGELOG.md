@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- La puerta aplica solo la operación del árbol dueño de la sesión: ya no hereda la del área por texto de alcance; E28 2a queda en silencio a propósito. OpenCode resuelve lanzadores desde `args.workdir` y conserva el ancla de sesión para la operación.
+- El instalador de OpenCode deja intactas las copias y los auxiliares de `plugins/`; `doctor opencode` mantiene el aviso «Lore duplicado». La vuelta limpia a 2.5.3 conserva su instalación singular en `plugin/`.
+- Los escapes del analizador siguen la familia del intérprete: Bash/sh conserva los escapes POSIX; PowerShell, `cmd` y argumentos de rutas Windows conservan la barra literal. Apertura y puerta comparten la selección de estado regular y los errores nombran su ruta.
+- La apertura deduplica archivos por ruta absoluta, agrupa rutas por árbol, reserva el pie y mide el texto final y la envoltura JSON de Claude Code y Codex bajo 1 KB.
+- El lector JSONC conserva separadores entre tokens y `doctor opencode` declara ambigüedad cuando `opencode.json` y `opencode.jsonc` discrepan.
+- OpenCode no registra entregas de agentes en los callbacks actuales; la paridad del observador queda declarada como límite.
 - La puerta y el observador leen `message` en `spawn_agent` y `Agent`, resuelven el árbol desde la raíz de sesión y cubren Bash, PowerShell y `cmd` en Claude Code, Codex y OpenCode. `node *.mjs` sigue fuera del matcher. El prefiltro compara sin distinguir mayúsculas con `nocasematch`, que también corre en el bash 3.2 de macOS.
 - La compactación nombra rutas absolutas del árbol marcado; la apertura conserva contrato, índice y estado, recorta referencias opcionales e incluye `projects/` y `PHASES.md`. `LORE_NIVEL=off` desactiva el recordatorio por turno; apertura y puerta siguen activas en los tres hosts.
 - OpenCode recalcula la apertura al preparar cada petición y registra en stderr si el arreglo de sistema no admite escritura. El doctor lee `opencode.json` y `opencode.jsonc` y distingue ausencia de archivos, ausencia de claves y lectura no concluyente.

@@ -121,7 +121,7 @@ test("OpenCode reads opencode.json and distinguishes missing file from missing k
   writeFileSync(join(root, "opencode.jsonc"), '{\n  // "plugin": ["lore"],\n  "model": "local"\n}\n');
   assert.match(diagnoseOpenCode({ home }).join("\n"), /claves plugin y plugins comprobadas ausentes/);
   writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": ["lore",], }\n');
-  assert.match(diagnoseOpenCode({ home }).join("\n"), /clave plugin presente; entrada Lore presente/);
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /ambigüedad entre opencode\.json y opencode\.jsonc/);
   writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": [\n');
   assert.match(diagnoseOpenCode({ home }).join("\n"), /lectura no concluyente/);
   rmSync(join(root, "opencode.jsonc"));
@@ -130,4 +130,15 @@ test("OpenCode reads opencode.json and distinguishes missing file from missing k
   rmSync(join(root, "opencode.jsonc"), { recursive: true });
   rmSync(join(root, "opencode.json"));
   assert.match(diagnoseOpenCode({ home }).join("\n"), /no existe opencode\.json ni opencode\.jsonc/);
+});
+
+test("OpenCode mantiene separadores JSONC y declara archivos de configuración discrepantes", (t) => {
+  mkdirSync(fixtures, { recursive: true });
+  const home = mkdtempSync(join(fixtures, "opencode-jsonc-boundaries-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const root = join(home, ".config", "opencode"); mkdirSync(root, { recursive: true });
+  writeFileSync(join(root, "opencode.json"), '{ "plugin": ["lore"] }\n');
+  writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": tr/* separador */ue }\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /lectura no concluyente/);
+  writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": ["otro"] }\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /ambigüedad entre opencode\.json y opencode\.jsonc/);
 });

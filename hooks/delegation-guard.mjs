@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
-import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
+import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fasesFileOf, operationEntry } from "../skills/vespi/core/operation-state.mjs";
 import { taskPrompt } from "../skills/vespi/core/coordinator.mjs";
@@ -10,22 +10,24 @@ import { resolveLoreRoot } from "./session-opening-context.mjs";
 
 const MAX_SCRIPT_BYTES = 256 * 1024;
 const sha256 = (value) => createHash("sha256").update(value).digest("hex");
+const windowsPathSlash = (text, index) => text[index - 1] === "." || text[index - 1] === ":" && /[A-Za-z]/.test(text[index - 2] ?? "");
 
 // Small shell lexer: keep quoted paths together and split only command boundaries.
-function tokenize(text) {
+function tokenize(text, posix = true) {
   const result = [];
-  let word = "", quote = "", escaped = false;
-  const push = () => { if (word) result.push(word); word = ""; };
+  let word = "", quote = "", escaped = false, windowsPath = false;
+  const push = () => { if (word) result.push(word); word = ""; windowsPath = false; };
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (escaped) { word += c; escaped = false; continue; }
     if (c === "\\" && quote !== "'") {
-      if (/[\s;&|()'"\\]/.test(text[i + 1] ?? "")) escaped = true;
+      if (!posix || windowsPath || windowsPathSlash(text, i)) { word += c; windowsPath = true; }
+      else if (text[i + 1] !== "\n") escaped = true;
       else word += c;
       continue;
     }
-    if (quote) { if (c === quote) quote = ""; else word += c; continue; }
-    if (c === "'" || c === '"') { quote = c; continue; }
+    if (quote) { if (c === quote) { quote = ""; windowsPath = false; } else word += c; continue; }
+    if (c === "'" || c === '"') { quote = c; windowsPath = /^(?:\.|[A-Za-z]:)\\/.test(text.slice(i + 1)); continue; }
     if (/[;&|\n()]/.test(c)) { push(); result.push(c); continue; }
     if (/\s/.test(c)) { push(); continue; }
     word += c;
@@ -49,14 +51,15 @@ function localScriptIndex(part, at, name) {
   return -1;
 }
 
-function commandParts(text) {
+function commandParts(text, posix = true) {
   const parts = [];
   let start = 0, quote = "", escaped = false;
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (escaped) { escaped = false; continue; }
     if (c === "\\" && quote !== "'") {
-      if (/[;&|()'"\\]/.test(text[i + 1] ?? "")) escaped = true;
+      if (!posix || windowsPathSlash(text, i)) continue;
+      if (text[i + 1] !== "\n") escaped = true;
       continue;
     }
     if (quote) { if (c === quote) quote = ""; continue; }
@@ -67,11 +70,11 @@ function commandParts(text) {
   return parts;
 }
 
-function invocationSegments(command, depth = 0, cwd = process.cwd()) {
+function invocationSegments(command, depth = 0, cwd = process.cwd(), posix = true) {
   if (depth > 5 || typeof command !== "string") return [];
   const segments = [];
-  for (const raw of commandParts(command)) {
-    const part = tokenize(raw);
+  for (const raw of commandParts(command, posix)) {
+    const part = tokenize(raw, posix);
     let at = 0;
     if (executable(part[at]) === "cd" && part[at + 1]) { cwd = resolve(cwd, part[at + 1]); continue; }
     while (["call", "command", "env", "nohup", "time", "timeout"].includes(executable(part[at]))) {
@@ -85,7 +88,7 @@ function invocationSegments(command, depth = 0, cwd = process.cwd()) {
       const index = part.findIndex((item, i) => i > at && (name === "cmd"
         ? item.toLowerCase() === "/c"
         : name === "bash" || name === "sh" ? /^-[a-z]*c$/i.test(item) : ["-command", "-c"].includes(item.toLowerCase())));
-      if (index >= 0 && part[index + 1]) segments.push(...invocationSegments(part.slice(index + 1).join(" "), depth + 1, cwd));
+      if (index >= 0 && part[index + 1]) segments.push(...invocationSegments(part.slice(index + 1).join(" "), depth + 1, cwd, name === "bash" || name === "sh"));
     }
     const cmdAt = ["codex", "opencode", "claude"].includes(name) ? at
       : name === "npx" ? part.findIndex((item, i) => i > at && ["codex", "opencode", "claude"].includes(executable(item))) : -1;
@@ -117,7 +120,7 @@ function toolPayload(data) {
   }
   if (!["bash", "shell", "exec_command", "powershell"].includes(tool)) return [];
   const command = typeof input.command === "string" ? input.command : typeof input.cmd === "string" ? input.cmd : "";
-  return invocationSegments(command, 0, data?.cwd || process.cwd()).map((segment) => ({ ...segment, native: false, authorizationPayload: segment.command }));
+  return invocationSegments(command, 0, data?.cwd || process.cwd(), !["powershell", "cmd"].includes(tool)).map((segment) => ({ ...segment, native: false, authorizationPayload: segment.command }));
 }
 
 function taskPaths(task) {
@@ -192,33 +195,16 @@ export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
   if (!actions.length) return null;
   let jurisdiction = resolveLoreRoot(readSessionRoot(data?.session_id) ?? root);
   if (!jurisdiction) return null;
-  if (!existsSync(fasesFileOf(jurisdiction))) return null;
+  const statePath = fasesFileOf(jurisdiction);
+  try { if (!lstatSync(statePath).isFile()) return null; } catch { return null; }
   let entry;
   try { entry = operationEntry({ root: jurisdiction }); }
-  catch { return "Lore Plugin: delegación bloqueada: no se puede leer la operación en FASES.md; corrige su estado antes de delegar."; }
-  if (!entry.open) {
-    const projects = dirname(jurisdiction);
-    const area = resolveLoreRoot(dirname(projects));
-    if (["projects", "proyectos"].includes(basename(projects)) && area && area === dirname(projects)) {
-      try {
-        const areaEntry = operationEntry({ root: area });
-        if (areaEntry.open) {
-          const areaArtifacts = await Promise.all([areaEntry.id, ...(areaEntry.also_open ?? [])].map((id) => readOperation({ root: area, id })));
-          const relativeProject = relative(area, jurisdiction).replaceAll("\\", "/");
-          const projectPattern = new RegExp(`(?:^|[^a-z0-9_-])${relativeProject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9_-])`, "i");
-          if (areaArtifacts.some((artifact) => typeof artifact.scope === "string" && projectPattern.test(artifact.scope.replaceAll("\\", "/")))) {
-            jurisdiction = area;
-            entry = areaEntry;
-          }
-        }
-      } catch {}
-    }
-  }
+  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${statePath}; corrige su estado antes de delegar.`; }
   if (!entry.open) return null;
   const ids = [entry.id, ...(entry.also_open ?? [])].filter(Boolean);
   let artifacts;
   try { artifacts = await Promise.all(ids.map((id) => readOperation({ root: jurisdiction, id }))); }
-  catch { return "Lore Plugin: delegación bloqueada: no se puede leer la operación en FASES.md; corrige su estado antes de delegar."; }
+  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${statePath}; corrige su estado antes de delegar.`; }
   const candidates = artifacts.flatMap((artifact) => (artifact.tasks ?? [])
     .filter((task) => ["proposed", "running"].includes(task.state) && typeof task.output?.path === "string" && task.output.path.trim())
     .flatMap((task) => taskPaths(task).map((path) => ({ artifact, task, path }))));
@@ -237,7 +223,7 @@ export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
         if (error?.code !== "ENOENT") return "Lore Plugin: delegación bloqueada: no se puede inspeccionar el lanzador local; corrige el acceso antes de delegar.";
         continue;
       }
-      if (invocationSegments(scriptText).length || /\b(?:codex|opencode|claude)\b/i.test(scriptText)) {
+      if (invocationSegments(scriptText, 0, action.cwd, !/\.ps1$/i.test(scriptPath)).length || /\b(?:codex|opencode|claude)\b/i.test(scriptText)) {
         const resolvedBrief = action.args.length >= 2 ? resolve(scriptPath, "..", action.args[0], action.args[1]) : null;
         invocations = [{ ...action, payload: action.args.join(" "), resolvedBrief }];
       }

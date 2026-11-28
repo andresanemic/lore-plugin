@@ -68,7 +68,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
     const tool = ["task", "subagent"].includes(event?.tool) ? "Agent" : ["bash", "shell"].includes(event?.tool) ? "Bash" : "";
     if (!tool) return;
     const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command };
-    const reason = await delegationBlock({ cwd: directorio, session_id: event?.sessionID, tool_name: tool, tool_input: input });
+    const reason = await delegationBlock({ cwd: args?.workdir || directorio, session_id: event?.sessionID, tool_name: tool, tool_input: input });
     if (reason) throw new Error(reason);
   };
 
