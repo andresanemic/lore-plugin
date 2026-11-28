@@ -20,7 +20,7 @@ test("el diagnóstico Claude enumera hooks instalados y remite la carga a /plugi
   const before = readFileSync(join(root, "hooks", "hooks.json"));
   const report = diagnoseClaude({ home }).join("\n");
   assert.match(report, /handlers declarados en .*hooks[\\/]hooks\.json/);
-  assert.match(report, /Declarado: PreToolUse \[Bash\|PowerShell\|Agent\|Task\|spawn_agent\]/);
+  assert.match(report, /Declarado: PreToolUse \[Bash\|PowerShell\|exec_command\|Agent\|Task\|spawn_agent\]/);
   assert.match(report, /hooks\/delegation-guard\.mjs comprobado presente/);
   assert.match(report, /\/plugin, \/hooks y \/doctor/);
   assert.deepEqual(readFileSync(join(root, "hooks", "hooks.json")), before);
