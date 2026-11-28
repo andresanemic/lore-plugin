@@ -384,6 +384,7 @@ test("el fallo cerrado que sí exige el acuerdo es el del instalador: digest dis
   writeFileSync(join(packageRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), "Fixed copy of the Vespi kernel **0.1.4** inside Lore Plugin **2.0.0**.\n");
   writeFileSync(join(packageRoot, "skills", "use-lore", "SKILL.md"), "---\nname: use-lore\n---\n");
   writeFileSync(join(packageRoot, "hooks", "opencode-plugin.js"), "export const P = async () => ({})\n");
+  writeFileSync(join(packageRoot, "hooks", "session-opening-context.mjs"), "export const contextFor = () => '';\n");
   writeFileSync(join(packageRoot, "hooks", "opencode-input.mjs"), "export const input = true;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-guard.mjs"), "export const x = 1;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-state.mjs"), "export const y = 1;\n");

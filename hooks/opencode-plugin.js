@@ -58,9 +58,11 @@ import {
 } from "./lore-state.mjs";
 import { inyeccion, nivel, semillaDePuerta } from "./lore-turno.mjs";
 import { alVocabularioDelKit } from "./opencode-input.mjs";
+import { contextFor } from "./session-opening-context.mjs";
 
 const LorePlugin = async ({ directory, worktree } = {}) => {
   const raiz = typeof directory === "string" && directory ? directory : process.cwd();
+  const contextoDeApertura = contextFor(raiz);
 
   // SessionStart: la fábrica del plugin es lo más cerca de una apertura que la v1 ofrece.
   // Se fija en silencio y no se evalúa nada — nadie revisa si algo está roto en el primer
@@ -264,6 +266,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
 
     "experimental.chat.system.transform"(input, output) {
       if (!output || !Array.isArray(output.system)) return;
+      if (contextoDeApertura) output.system.push(contextoDeApertura);
       const sessionID = input?.sessionID;
       let aviso = pendientes.get(sessionID) ?? null;
       pendientes.delete(sessionID);

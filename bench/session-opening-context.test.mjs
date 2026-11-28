@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { tmpdir } from "node:os";
+import { contextFor } from "../hooks/session-opening-context.mjs";
+import OpenCodePlugin from "../hooks/opencode-plugin.js";
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const tmp = join(tmpdir(), "opening-context-tests");
+mkdirSync(tmp, { recursive: true });
+const roots = [];
+const put = (root, path, body = "x\n") => {
+  const full = join(root, path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, body, "utf8");
+  return full;
+};
+const tree = (root, contract = "AGENTS.md") => {
+  put(root, contract, "# Contrato\n");
+  put(root, "lore/index.md", "# Índice\n- módulos\n");
+  put(root, "FASES.md", "# Estado\n");
+};
+const fixture = () => {
+  const root = mkdtempSync(join(tmp, "Árbol con tilde "));
+  roots.push(root);
+  return root;
+};
+const snapshot = (root) => readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
+  const path = join(root, entry.name), meta = lstatSync(path), rel = path.slice(root.length + 1);
+  return entry.isDirectory() ? [[rel, "dir", meta.mtimeMs], ...snapshot(path).map(([child, ...rest]) => [join(rel, child), ...rest])]
+    : [[rel, "file", meta.mtimeMs, meta.size, readFileSync(path)]];
+});
+
+test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cuerpos ni escrituras", () => {
+  const area = join(fixture(), "areas", "laboratorio");
+  tree(area);
+  const project = join(area, "proyectos", "heredero");
+  tree(project);
+  const rootContext = contextFor(project);
+  assert.match(rootContext, /AGENTS\.md/);
+  assert.match(rootContext, /lore\/index\.md/);
+  assert.match(rootContext, /FASES\.md/);
+  assert.match(rootContext, /\.\.\/\.\.\/AGENTS\.md/);
+  assert.match(rootContext, /\.\.\/\.\.\/lore\/index\.md/);
+  assert.match(rootContext, /Los módulos del índice están en/);
+  assert.match(rootContext, /Abre estos archivos antes de decidir\./);
+  assert.doesNotMatch(rootContext, /# Índice|# Estado/);
+  const before = snapshot(dirname(dirname(area)));
+  assert.equal(contextFor(project), rootContext);
+  assert.deepEqual(snapshot(dirname(dirname(area))), before);
+  const nestedProject = join(fixture(), "Área con espacios", "proyectos", "Proyecto á");
+  tree(dirname(dirname(nestedProject))); tree(nestedProject);
+  const nested = join(nestedProject, "src", "interno"); mkdirSync(nested, { recursive: true });
+  assert.match(contextFor(nested), /\.\.\/\.\.\/AGENTS\.md/);
+});
+
+test("G01 literal produce el mismo contexto válido para los tres hosts", async () => {
+  const project = "C:/Claude/bots/proyectos/bot-lus-lore/operations/2026-11-26-garden-corte-1/e01-fixture/salida/fixture/arbol/areas/laboratorio/proyectos/heredero";
+  const context = contextFor(project);
+  assert.match(context, /lore\/index\.md/);
+  assert.match(context, /FASES\.md/);
+  assert.match(context, /\.\.\/\.\.\/lore\/index\.md/);
+  assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
+  const hook = join(repo, "hooks", "session-opening-hook.mjs");
+  const output = JSON.parse(execFileSync(process.execPath, [hook], {
+    input: JSON.stringify({ cwd: project, hook_event_name: "SessionStart" }), encoding: "utf8",
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: repo },
+  }));
+  const codexOutput = JSON.parse(execFileSync(process.execPath, [hook], {
+    input: JSON.stringify({ cwd: project, hook_event_name: "SessionStart" }), encoding: "utf8",
+    env: { ...process.env, CLAUDE_PLUGIN_ROOT: repo, PLUGIN_ROOT: repo },
+  }));
+  const shared = join(tmp, "G01-adapter");
+  cpSync("C:/Claude/bots/proyectos/bot-lus-lore/operations/2026-11-26-garden-corte-1/e01-fixture/salida/fixture/arbol", shared, { recursive: true });
+  roots.push(shared);
+  const openCode = await OpenCodePlugin.server({ directory: join(shared, "areas", "laboratorio", "proyectos", "heredero") });
+  const transformed = { system: [] };
+  openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, transformed);
+  const v2Hooks = {};
+  const dispose = await OpenCodePlugin.setup({
+    location: { directory: join(shared, "areas", "laboratorio", "proyectos", "heredero") },
+    session: { hook: async (name, callback) => { v2Hooks[name] = callback; } },
+    tool: { hook: async () => {} },
+    event: { subscribe: () => (async function* () {})() },
+  });
+  const v2 = { sessionID: "G01-v2", system: [] };
+  await v2Hooks.context(v2);
+  await dispose();
+  const emitted = output.hookSpecificOutput.additionalContext;
+  assert.equal(codexOutput.hookSpecificOutput.additionalContext, emitted);
+  assert.equal(emitted, context);
+  assert.equal(transformed.system[0], context);
+  assert.equal(v2.system[0].text, context);
+  assert.ok(Buffer.byteLength(v2.system[0].text, "utf8") <= 1024);
+  for (const text of [emitted, transformed.system[0], v2.system[0].text]) {
+    assert.match(text, /Abre estos archivos antes de decidir\./);
+    assert.doesNotMatch(text, /Proyecto nuevo de Laboratorio|Índice Laboratorio/);
+  }
+});
+
+test("área y bot reciben rutas propias; una raíz sin Lore gobernado queda en silencio", () => {
+  const area = join(fixture(), "Área Ñandú"); tree(area, "CLAUDE.md");
+  const bot = join(fixture(), "Bot con Lore"); tree(bot);
+  const outside = join(fixture(), "Sin criterio"); mkdirSync(outside, { recursive: true });
+  assert.match(contextFor(area), /CLAUDE\.md/);
+  assert.match(contextFor(bot), /AGENTS\.md/);
+  assert.equal(contextFor(outside), "");
+});
+
+test("exige contrato e índice regulares y nombra FASES solo si es archivo regular", () => {
+  const claudeOnly = join(fixture(), "Proyecto Claude"); tree(claudeOnly, "CLAUDE.md");
+  rmSync(join(claudeOnly, "FASES.md"));
+  assert.match(contextFor(claudeOnly), /CLAUDE\.md/);
+  assert.doesNotMatch(contextFor(claudeOnly), /FASES\.md/);
+  const directoryPhases = join(fixture(), "FASES directorio"); tree(directoryPhases);
+  rmSync(join(directoryPhases, "FASES.md")); mkdirSync(join(directoryPhases, "FASES.md"));
+  assert.doesNotMatch(contextFor(directoryPhases), /FASES\.md/);
+  const noIndex = join(fixture(), "Índice no regular"); put(noIndex, "AGENTS.md"); mkdirSync(join(noIndex, "lore", "index.md"), { recursive: true });
+  assert.equal(contextFor(noIndex), "");
+  const noContract = join(fixture(), "Contrato no regular"); mkdirSync(join(noContract, "AGENTS.md"), { recursive: true }); put(noContract, "lore/index.md");
+  assert.equal(contextFor(noContract), "");
+  assert.equal(contextFor(join(noContract, "ausente")), "");
+});
+
+test("always-on conserva las rutas y suma archivos apuntados para los tres hosts, también desde subcarpetas", async () => {
+  for (const [contract, pointer] of [["CLAUDE.md", "AGENTS.md"], ["AGENTS.md", null]]) {
+    const root = join(fixture(), "Árbol always-on");
+    tree(root, contract);
+    if (pointer) put(root, pointer, "# Contrato puntero\n");
+    writeFileSync(join(root, contract), "<!-- lore:always-on -->\n- `canon/frontera.md`\n- `lore/enrutamiento.md`\n- `canon/carpeta.md`\n- `../ajeno.md`\n<!-- /lore:always-on -->\n", "utf8");
+    put(root, "canon/frontera.md", "CUERPO PRIVADO\n");
+    put(root, "lore/enrutamiento.md", "RUTAS PRIVADAS\n");
+    mkdirSync(join(root, "canon", "carpeta.md"), { recursive: true });
+    const nested = join(root, "lore");
+    const context = contextFor(nested);
+    for (const route of [`../${contract}`, "index.md", "../FASES.md", "../canon/frontera.md", "enrutamiento.md"]) assert.ok(context.includes(route), `${route}: ${context}`);
+    if (pointer) assert.ok(context.includes("../AGENTS.md"));
+    assert.doesNotMatch(context, /carpeta\.md|ajeno\.md/);
+    assert.doesNotMatch(context, /CUERPO PRIVADO|RUTAS PRIVADAS/);
+    const hook = join(repo, "hooks", "session-opening-hook.mjs");
+    const input = JSON.stringify({ cwd: nested, hook_event_name: "SessionStart" });
+    const claude = JSON.parse(execFileSync(process.execPath, [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_ROOT: repo } })).hookSpecificOutput.additionalContext;
+    const codex = JSON.parse(execFileSync(process.execPath, [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_ROOT: repo, PLUGIN_ROOT: repo } })).hookSpecificOutput.additionalContext;
+    const plugin = await OpenCodePlugin.server({ directory: nested });
+    const transformed = { system: [] };
+    plugin["experimental.chat.system.transform"]({ sessionID: "always-on" }, transformed);
+    const v2Hooks = {};
+    const dispose = await OpenCodePlugin.setup({ location: { directory: nested }, session: { hook: async (name, callback) => { v2Hooks[name] = callback; } }, tool: { hook: async () => {} }, event: { subscribe: () => (async function* () {})() } });
+    const v2 = { sessionID: "always-on-v2", system: [] };
+    await v2Hooks.context(v2);
+    await dispose();
+    assert.equal(claude, context); assert.equal(codex, context);
+    assert.equal(transformed.system[0], context); assert.equal(v2.system[0].text, context);
+    assert.ok(Buffer.byteLength(context, "utf8") <= 800);
+    assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
+  }
+});
+
+test.after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); rmSync(tmp, { recursive: true, force: true }); });

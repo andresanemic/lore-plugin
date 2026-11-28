@@ -10,6 +10,16 @@
             "async": false
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/session-opening-hook.mjs\"",
+            "shell": "bash",
+            "async": false
+          }
+        ]
       }
     ],
     "PreToolUse": [

@@ -34,5 +34,5 @@
     ],
     "brandColor": "#00D9FF"
   },
-  "hooks": ["./hooks/hooks.json", "./hooks/codex-area-heritage.json"]
+  "hooks": ["./hooks/hooks.json"]
 }

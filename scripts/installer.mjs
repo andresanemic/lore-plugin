@@ -769,6 +769,7 @@ export function installCodex({ home, packageRoot }) {
 // el test del plugin de una sola función.
 const OPENCODE_PLUGIN = [
   "opencode-plugin.js",
+  "session-opening-context.mjs",
   "opencode-input.mjs",
   "lore-guard.mjs",
   "lore-state.mjs",

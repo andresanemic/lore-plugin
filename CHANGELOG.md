@@ -2,12 +2,12 @@
 
 ## Unreleased
 
+- Al abrir un árbol Lore, Claude Code, Codex y OpenCode reciben las rutas de sus tripletes aunque el contrato declare `lore:always-on`; también se enumeran los archivos Markdown regulares que ese bloque apunta. El cálculo común resuelve desde subcarpetas y limita el contexto a 1 KB. OpenCode 1.18.33 no tiene hook de inicio: su transformación V1 actúa al preparar el primer mensaje al modelo; el adaptador V2 usa `session.context`.
 - `receive` conserva la detección de mojibake en cadenas y comentarios de código, reconoce XML y consultas de URL válidas y revisa cada línea física. Los diagnósticos basados en posiciones de texto cuentan sobre el texto decodificado; `FASES.md` mantiene pendientes cuya aprobación venció.
 - `receive` valida archivos de texto, registra los binarios como binarios y comprueba UTF-8, caracteres de reemplazo, BOM, mojibake y JSON; los fallos quedan bloqueados y recuperables, y las exenciones por archivo se conservan. `FASES.md` genera una tabla legible de tareas, decisiones atestadas y solicitudes de efecto pendientes desde el estado persistido, también al cerrar la operación.
 - Las nueve descripciones de skills ponen su situación de activación en los primeros 40 caracteres y quedan bajo 500 caracteres; las rutas entre skills hermanas se reducen a las necesarias.
 - `PreToolUse` en Claude Code y Codex bloquea comandos Bash que lanzan Codex/OpenCode/Claude y subagentes de Claude Code durante una operación abierta si falta el encargo existente de una tarea planificada con salida declarada; OpenCode tiene un hook equivalente, pero su integración nativa requiere actualizar la lista cerrada del instalador.
 - `operation attest` conserva citas literales del dueño como testimonio del coordinador, visible al leer la operación y separado de `self-report`; no concede permisos de efectos externos.
-- Codex hereda los punteros del área al abrir proyectos en `área/proyectos/<proyecto>`; quedan fuera los subproyectos en categorías intermedias.
 - La recepción coteja rutas resueltas sin perder la contención de la raíz; distingue barras inversas literales en POSIX y pliega mayúsculas en Windows. `dispatch` registra una ejecución externa declarada con etiqueta y evidencia de lanzamiento; la declaración no cuenta como ejecución de la ruta del host: debes recibir, revisar y verificar antes de integrar. La CLI no serializa de forma segura las mutaciones entre procesos: un comando puede guardar una carta cargada antes de otro cambio, y un `receive` lento puede guardar una carta anterior a un cambio concurrente. Esa limitación de concurrencia entre procesos ya existía en 2.5.3.
 
 ## 2.5.3 — Revisar el resultado final
