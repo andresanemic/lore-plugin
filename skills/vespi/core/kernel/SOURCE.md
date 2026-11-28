@@ -1,6 +1,6 @@
 # Vespi kernel copy provenance
 
-Fixed copy of the Vespi kernel **0.1.8** in Lore Plugin **2.6.0-rc.1**; Vespi kernel published on 2026-10-25. Canonical source: `founder/proyectos/vespi/kernel/src/`, branch `master`, commit `77bceb0582aa021320c4632bee590a76ef7a6646`.
+Fixed copy of the Vespi kernel **0.1.8** in Lore Plugin **2.6.0-rc.2**; Vespi kernel published on 2026-10-25. Canonical source: `founder/proyectos/vespi/kernel/src/`, branch `master`, commit `77bceb0582aa021320c4632bee590a76ef7a6646`.
 
 Each module carries a three-line provenance header followed by the exact committed source bytes. The table below does not verify itself: `bench/vespi-kernel-provenance.test.mjs` compares the body with `git show 77bceb0582aa021320c4632bee590a76ef7a6646:src/<file>`.
 

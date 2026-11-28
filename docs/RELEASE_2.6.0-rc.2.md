@@ -1,6 +1,6 @@
 <a id="english"></a>
 
-# Lore Plugin 2.6.0-rc.1 — Keep the garden open across hosts
+# Lore Plugin 2.6.0-rc.2 — Keep the garden open across hosts
 
 > [README](../README.md) · [Español](#español)
 
@@ -14,7 +14,7 @@ Regression behavior is tested in the three adapters with local fixtures; existin
 
 <a id="español"></a>
 
-# Lore Plugin 2.6.0-rc.1 — Mantener abierto el jardín entre hosts
+# Lore Plugin 2.6.0-rc.2 — Mantener abierto el jardín entre hosts
 
 > [README](../README.md) · [English](#english)
 

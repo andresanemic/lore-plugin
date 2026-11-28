@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `2.6.0-rc.2`: Codex guarda su copia del plugin por versión y no la refresca si el número no cambia; la candidata sube de número para que tome los hooks con `commandWindows`.
 - La puerta aplica solo la operación del árbol dueño de la sesión: ya no hereda la del área por texto de alcance; E28 2a queda en silencio a propósito. OpenCode resuelve lanzadores desde `args.workdir` y conserva el ancla de sesión para la operación.
 - El instalador de OpenCode deja intactas las copias y los auxiliares de `plugins/`; `doctor opencode` mantiene el aviso «Lore duplicado». La vuelta limpia a 2.5.3 conserva su instalación singular en `plugin/`.
 - Los escapes del analizador siguen la familia del intérprete: Bash/sh conserva los escapes POSIX; PowerShell, `cmd` y argumentos de rutas Windows conservan la barra literal. Apertura y puerta comparten la selección de estado regular y los errores nombran su ruta.
@@ -12,7 +13,7 @@
 - La compactación nombra rutas absolutas del árbol marcado; la apertura conserva contrato, índice y estado, recorta referencias opcionales e incluye `projects/` y `PHASES.md`. `LORE_NIVEL=off` desactiva el recordatorio por turno; apertura y puerta siguen activas en los tres hosts.
 - OpenCode recalcula la apertura al preparar cada petición y registra en stderr si el arreglo de sistema no admite escritura. El doctor lee `opencode.json` y `opencode.jsonc` y distingue ausencia de archivos, ausencia de claves y lectura no concluyente.
 - `doctor codex` informa un cotejo local de definiciones y recibo; `/hooks` es la autoridad de Codex para confianza y carga.
-- El paquete y sus manifiestos declaran `2.6.0-rc.1`; el encabezado registra la publicación del kernel del 2026-10-25 sin cambiar su pin ni los bytes vendorizados. El paquete npm y las instalaciones de Codex y OpenCode omiten pruebas bajo `skills/`. Desde `lore/`, la apertura nombra la carpeta de módulos como `./`.
+- El paquete y sus manifiestos declaran `2.6.0-rc.2`; el encabezado registra la publicación del kernel del 2026-10-25 sin cambiar su pin ni los bytes vendorizados. El paquete npm y las instalaciones de Codex y OpenCode omiten pruebas bajo `skills/`. Desde `lore/`, la apertura nombra la carpeta de módulos como `./`.
 - Tras compactar, Claude Code y Codex reemiten el contexto de apertura desde la misma función y la raíz de la sesión, junto al aviso para reabrir y declarar el triplete; OpenCode rearma su prompt de sistema en cada petición y el adaptador agrega la apertura en cada una, así que sobrevive a la compactación. Desde `lore/`, el índice nombra correctamente `./`.
 - Al abrir un árbol Lore, Claude Code, Codex y OpenCode reciben las rutas de sus tripletes aunque el contrato declare `lore:always-on`; también se enumeran los archivos Markdown regulares que ese bloque apunta. El cálculo común reserva el pie dentro del límite de 1 KB y agrupa rutas largas bajo bases explícitas. OpenCode resuelve la apertura por el ancla de sesión en V1 y V2.
 - Las operaciones nuevas registran la versión del paquete y la del kernel vendorizado; RC8 compara contra las versiones leídas del kit. `stale-lore` reconoce checkpoints Vespi en `FASES.md` y no propone retirar Vespi sin evidencia.
