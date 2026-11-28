@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { createHash } from "node:crypto";
 import { closeSync, constants, existsSync, lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
-import { operationEntry } from "../skills/vespi/core/operation-state.mjs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fasesFileOf, operationEntry } from "../skills/vespi/core/operation-state.mjs";
 import { taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
 import { readSessionRoot } from "./lore-state.mjs";
@@ -19,7 +19,11 @@ function tokenize(text) {
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (escaped) { word += c; escaped = false; continue; }
-    if (c === "\\" && quote !== "'") { escaped = true; continue; }
+    if (c === "\\" && quote !== "'") {
+      if (/[\s;&|()'"\\]/.test(text[i + 1] ?? "")) escaped = true;
+      else word += c;
+      continue;
+    }
     if (quote) { if (c === quote) quote = ""; else word += c; continue; }
     if (c === "'" || c === '"') { quote = c; continue; }
     if (/[;&|\n()]/.test(c)) { push(); result.push(c); continue; }
@@ -51,7 +55,10 @@ function commandParts(text) {
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i];
     if (escaped) { escaped = false; continue; }
-    if (c === "\\" && quote !== "'") { escaped = true; continue; }
+    if (c === "\\" && quote !== "'") {
+      if (/[;&|()'"\\]/.test(text[i + 1] ?? "")) escaped = true;
+      continue;
+    }
     if (quote) { if (c === quote) quote = ""; continue; }
     if (c === "'" || c === '"') { quote = c; continue; }
     if (/[;&|\n()]/.test(c)) { if (text.slice(start, i).trim()) parts.push(text.slice(start, i).trim()); start = i + 1; }
@@ -183,12 +190,30 @@ function nativeTask(payload, artifacts) {
 export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
   const actions = toolPayload(data);
   if (!actions.length) return null;
-  const jurisdiction = resolveLoreRoot(readSessionRoot(data?.session_id) ?? root);
+  let jurisdiction = resolveLoreRoot(readSessionRoot(data?.session_id) ?? root);
   if (!jurisdiction) return null;
-  if (!existsSync(resolve(jurisdiction, "FASES.md"))) return null;
+  if (!existsSync(fasesFileOf(jurisdiction))) return null;
   let entry;
   try { entry = operationEntry({ root: jurisdiction }); }
   catch { return "Lore Plugin: delegación bloqueada: no se puede leer la operación en FASES.md; corrige su estado antes de delegar."; }
+  if (!entry.open) {
+    const projects = dirname(jurisdiction);
+    const area = resolveLoreRoot(dirname(projects));
+    if (["projects", "proyectos"].includes(basename(projects)) && area && area === dirname(projects)) {
+      try {
+        const areaEntry = operationEntry({ root: area });
+        if (areaEntry.open) {
+          const areaArtifacts = await Promise.all([areaEntry.id, ...(areaEntry.also_open ?? [])].map((id) => readOperation({ root: area, id })));
+          const relativeProject = relative(area, jurisdiction).replaceAll("\\", "/");
+          const projectPattern = new RegExp(`(?:^|[^a-z0-9_-])${relativeProject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:$|[^a-z0-9_-])`, "i");
+          if (areaArtifacts.some((artifact) => typeof artifact.scope === "string" && projectPattern.test(artifact.scope.replaceAll("\\", "/")))) {
+            jurisdiction = area;
+            entry = areaEntry;
+          }
+        }
+      } catch {}
+    }
+  }
   if (!entry.open) return null;
   const ids = [entry.id, ...(entry.also_open ?? [])].filter(Boolean);
   let artifacts;

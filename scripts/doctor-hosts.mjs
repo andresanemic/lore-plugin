@@ -28,6 +28,34 @@ function versionState(path, state, version) {
   return major < 2 || major === 2 && minor < 6 ? `versión instalada anterior (${version}; archivo desde 2.6.0)` : state;
 }
 
+function parseOpenCodeConfig(text) {
+  let clean = "", quote = false, escaped = false, lineComment = false, blockComment = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i], next = text[i + 1];
+    if (lineComment) { if (c === "\n") { lineComment = false; clean += c; } continue; }
+    if (blockComment) { if (c === "*" && next === "/") { blockComment = false; i += 1; } continue; }
+    if (quote) { clean += c; if (escaped) escaped = false; else if (c === "\\") escaped = true; else if (c === '"') quote = false; continue; }
+    if (c === '"') { quote = true; clean += c; continue; }
+    if (c === "/" && next === "/") { lineComment = true; i += 1; continue; }
+    if (c === "/" && next === "*") { blockComment = true; i += 1; continue; }
+    clean += c;
+  }
+  if (quote || blockComment) throw new Error("invalid JSONC");
+  let json = "", inString = false, slash = false;
+  for (let i = 0; i < clean.length; i += 1) {
+    const c = clean[i];
+    if (inString) { json += c; if (slash) slash = false; else if (c === "\\") slash = true; else if (c === '"') inString = false; continue; }
+    if (c === '"') { inString = true; json += c; continue; }
+    if (c === ",") {
+      let next = i + 1;
+      while (/\s/.test(clean[next] ?? "")) next += 1;
+      if (["}", "]"].includes(clean[next])) continue;
+    }
+    json += c;
+  }
+  return JSON.parse(json);
+}
+
 function manifestHandlers(path) {
   try {
     const manifest = JSON.parse(readFileSync(path, "utf8"));
@@ -86,10 +114,17 @@ export function diagnoseOpenCode({ home = homedir(), root = packageRoot } = {}) 
     catch (error) { return { state: ["ENOENT", "ENOTDIR"].includes(error.code) ? "absent" : "unknown" }; }
   });
   const readable = configs.filter((item) => item.state === "read");
-  const key = readable.flatMap(({ text }) => [...text.matchAll(/(?:^|[,{\s])(?:"(plugins?)"|(plugins?))\s*:\s*([^\r\n]*)/g)]).at(0);
+  const parsed = readable.map((item) => {
+    try { return { ...item, value: parseOpenCodeConfig(item.text) }; }
+    catch { return { ...item, state: "invalid" }; }
+  });
+  const key = parsed.flatMap((item) => ["plugin", "plugins"].filter((name) => Object.hasOwn(item.value ?? {}, name)).map((name) => ({ name, value: item.value[name] }))).at(0);
+  const invalid = parsed.some((item) => item.state === "invalid");
   const configLine = key
-    ? `Configuración OpenCode: clave ${key[1] ?? key[2]} presente; entrada Lore ${/lore/i.test(key[3]) ? "presente" : "no detectable"}.`
-    : readable.length && configs.every((item) => ["read", "absent"].includes(item.state))
+    ? `Configuración OpenCode: clave ${key.name} presente; entrada Lore ${/lore/i.test(JSON.stringify(key.value)) ? "presente" : "no detectable"}.`
+    : invalid || parsed.some((item) => item.state === "unknown")
+      ? "Configuración OpenCode: lectura no concluyente (opencode.json y opencode.jsonc)."
+      : readable.length && configs.every((item) => ["read", "absent"].includes(item.state))
       ? "Configuración OpenCode: claves plugin y plugins comprobadas ausentes."
       : configs.every((item) => item.state === "absent")
         ? "Configuración OpenCode: no existe opencode.json ni opencode.jsonc."

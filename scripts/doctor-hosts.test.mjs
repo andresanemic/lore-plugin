@@ -116,6 +116,15 @@ test("OpenCode reads opencode.json and distinguishes missing file from missing k
   assert.match(diagnoseOpenCode({ home }).join("\n"), /clave plugin presente; entrada Lore presente/);
   writeFileSync(join(root, "opencode.json"), "{}\n");
   assert.match(diagnoseOpenCode({ home }).join("\n"), /claves plugin y plugins comprobadas ausentes/);
+  writeFileSync(join(root, "opencode.json"), '{"otro":{"plugin":["lore"]}}\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /claves plugin y plugins comprobadas ausentes/);
+  writeFileSync(join(root, "opencode.jsonc"), '{\n  // "plugin": ["lore"],\n  "model": "local"\n}\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /claves plugin y plugins comprobadas ausentes/);
+  writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": ["lore",], }\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /clave plugin presente; entrada Lore presente/);
+  writeFileSync(join(root, "opencode.jsonc"), '{ "plugin": [\n');
+  assert.match(diagnoseOpenCode({ home }).join("\n"), /lectura no concluyente/);
+  rmSync(join(root, "opencode.jsonc"));
   mkdirSync(join(root, "opencode.jsonc"));
   assert.match(diagnoseOpenCode({ home }).join("\n"), /lectura no concluyente/);
   rmSync(join(root, "opencode.jsonc"), { recursive: true });

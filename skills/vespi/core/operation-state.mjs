@@ -405,7 +405,7 @@ export function operationStatePath(root, id) {
     file: fasesFileOf(root),
     // POSIX separators on purpose: this string travels in a receipt, and a Windows path is not what
     // the person who reads it can click.
-    relative: `${FASES_FILE}#${id}`,
+    relative: `${fasesFileOf(root).split(/[\\/]/).at(-1)}#${id}`,
   };
 }
 
@@ -413,7 +413,18 @@ export function operationStatePath(root, id) {
 // operaciones a la vez. Vive aqui para que la puerta no tenga que componer una ruta propia y acabe
 // nombrando otro lugar que el de los recibos.
 export function fasesFileOf(root) {
-  return join(resolve(root), FASES_FILE);
+  const base = resolve(root);
+  const named = [];
+  for (const contract of ["AGENTS.md", "CLAUDE.md"]) {
+    try {
+      const text = readFileSync(join(base, contract), "utf8");
+      named.push(...[...text.matchAll(/`([^`]+\.md)`/g)].map(([, pointer]) => pointer)
+        .filter((pointer) => /^(?:FASES|PHASES)\.md$/i.test(pointer.split(/[\\/]/).at(-1)) || /(?:estado|state)/i.test(pointer.split(/[\\/]/).at(-1)))
+        .filter((pointer) => !pointer.includes("..") && !pointer.includes(":") && !pointer.startsWith("/")));
+    } catch {}
+  }
+  for (const name of [...new Set([...named, FASES_FILE, "PHASES.md"])]) if (existsSync(join(base, name))) return join(base, name);
+  return join(base, FASES_FILE);
 }
 
 // statePath: the shortest legal walk from one state to another, or null when there is none.

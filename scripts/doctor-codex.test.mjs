@@ -43,6 +43,18 @@ test("todos los hooks declarados tienen confianza vigente", (t) => {
   assert.doesNotMatch(reportCodexHooks(result), /confianza vigente/);
 });
 
+test("doctor codex sale con 0 cuando coinciden las definiciones y el recibo local", (t) => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  const hooks = expectedCodexHooks(f.pluginRoot);
+  writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
+  writeFileSync(join(f.pluginRoot, CONTENT_RECEIPT), `${pluginContentHash(f.pluginRoot)}\n`);
+  const output = execFileSync(process.execPath, [cli, "doctor", "codex", "--plugin-root", f.pluginRoot], {
+    encoding: "utf8", env: { ...process.env, CODEX_HOME: f.codexHome },
+  });
+  assert.match(output, /coincide con la config local/);
+  assert.match(output, /\/hooks en Codex es la autoridad para confianza y carga/);
+});
+
 test("Codex descubre hooks/hooks.json por defecto si el manifiesto no declara hooks", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   writeFileSync(join(f.pluginRoot, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "lore", version: "2.5.3" }));

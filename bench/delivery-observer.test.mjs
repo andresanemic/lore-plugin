@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile, appendFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile, appendFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -161,6 +161,30 @@ test("the observer expands Codex spawn_agent message without renaming its field"
   const r = hook("pre", { cwd: root, tool_name: "spawn_agent", tool_input: { message: reference } });
   assert.equal(r.status, 0);
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.updatedInput.message, prompt);
+});
+
+test("the observer follows the session owner when cwd moves and matches spawn_agent pre/post", async (t) => {
+  const { root, id, promptSha } = await operacionConTrabajador(t);
+  const other = await mkdtemp(join(tmpdir(), "delivery-observer-other-"));
+  t.after(() => rm(other, { recursive: true, force: true }));
+  await mkdir(join(root, "lore"), { recursive: true });
+  await writeFile(join(root, "AGENTS.md"), "# A\n");
+  await writeFile(join(root, "lore", "index.md"), "# A\n");
+  const session = `e29-${process.pid}-${Date.now()}`;
+  const state = await mkdtemp(join(tmpdir(), "delivery-observer-state-"));
+  t.after(() => rm(state, { recursive: true, force: true }));
+  const { writeSessionRoot } = await import("../hooks/lore-state.mjs");
+  const prior = process.env.LORE_ESTADO_DIR;
+  t.after(() => { if (prior === undefined) delete process.env.LORE_ESTADO_DIR; else process.env.LORE_ESTADO_DIR = prior; });
+  process.env.LORE_ESTADO_DIR = state;
+  writeSessionRoot(session, root);
+  const input = { session_id: session, cwd: other, tool_use_id: "e29", tool_name: "spawn_agent", tool_input: { message: `@lore-task ${id} t1 sha256:${promptSha}` } };
+  assert.equal(hook("pre", input).status, 0);
+  assert.equal(hook("post", { ...input, tool_response: { agent_id: "worker" } }).status, 0);
+  const log = (await readFile(join(root, REGISTRO), "utf8")).trim().split("\n").map(JSON.parse);
+  assert.deepEqual(log.map((line) => line.event), ["pre", "post"]);
+  assert.equal(log[0].expanded, true);
+  assert.equal(existsSync(join(other, REGISTRO)), false);
 });
 
 test("a reference to another fingerprint is not expanded", async (t) => {

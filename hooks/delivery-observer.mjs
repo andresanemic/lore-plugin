@@ -23,6 +23,8 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, writeSync } fr
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
+import { readSessionRoot } from "./lore-state.mjs";
+import { resolveLoreRoot } from "./session-opening-context.mjs";
 
 const AGENT_TOOLS = new Set(["Agent", "Task", "spawn_agent"]);
 const TASK_HEADER = /^# Task (\S+) of operation (\S+)$/m;
@@ -67,6 +69,7 @@ async function main() {
   const prompt = data.tool_input?.[field];
   if (typeof prompt !== "string") return;
   const cwd = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
+  const root = resolveLoreRoot(readSessionRoot(data?.session_id) ?? cwd) ?? cwd;
   const base = {
     event,
     tool_use_id: typeof data.tool_use_id === "string" ? data.tool_use_id : null,
@@ -78,8 +81,8 @@ async function main() {
     ? { agent_id: data.tool_response?.agentId ?? data.tool_response?.agent_id ?? null, response_sha256: sha256(JSON.stringify(data.tool_response ?? null)) }
     : {};
   const write = (line) => {
-    excludeDeliveryLog(cwd);
-    appendLocal(join(cwd, ".lore-deliveries.jsonl"), `${JSON.stringify({ ...line, at: new Date().toISOString() })}\n`);
+    excludeDeliveryLog(root);
+    appendLocal(join(root, ".lore-deliveries.jsonl"), `${JSON.stringify({ ...line, at: new Date().toISOString() })}\n`);
   };
 
   const reference = prompt.trim().match(TASK_REFERENCE);
@@ -91,7 +94,7 @@ async function main() {
     try {
       const { readOperation } = await import("../skills/vespi/core/vespi.mjs");
       const { taskPrompt } = await import("../skills/vespi/core/coordinator.mjs");
-      const artifact = await readOperation({ root: cwd, id: operation });
+      const artifact = await readOperation({ root, id: operation });
       commission = taskPrompt(artifact, task);
     } catch (error) {
       return write({ ...line, expanded: false, refused: `commission not found: ${error?.message ?? String(error)}` });

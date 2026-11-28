@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { tmpdir } from "node:os";
 import { contextFor } from "../hooks/session-opening-context.mjs";
+import { writeSessionRoot } from "../hooks/lore-state.mjs";
 import OpenCodePlugin from "../hooks/opencode-plugin.js";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -122,18 +123,41 @@ test("OpenCode V2 mantiene el contexto común en cada petición, también tras s
     tool: { hook: async () => {} },
     event: { subscribe: () => ({ async *[Symbol.asyncIterator]() { yield await new Promise(resolve => { entregar = resolve; }); } }) },
   });
-  const apertura = { sessionID: "compact-v2", system: [] };
+  const v2Session = `compact-v2-${process.pid}-${Date.now()}-${Math.random()}`;
+  const apertura = { sessionID: v2Session, system: [] };
   await v2Hooks.context(apertura);
   const expected = contextFor(project);
   assert.equal(apertura.system[0].text, expected);
-  entregar({ type: "session.compaction.ended", data: { sessionID: "compact-v2" } });
+  entregar({ type: "session.compaction.ended", data: { sessionID: v2Session } });
   await new Promise(resolve => setImmediate(resolve));
-  const compactada = { sessionID: "compact-v2", system: [] };
+  const compactada = { sessionID: v2Session, system: [] };
   await v2Hooks.context(compactada);
   assert.equal(compactada.system[0].text, expected);
-  const siguiente = { sessionID: "compact-v2", system: [] };
+  const siguiente = { sessionID: compactada.sessionID, system: [] };
   await v2Hooks.context(siguiente);
   assert.equal(siguiente.system[0].text, expected);
+  await dispose();
+});
+
+test("OpenCode V1 y V2 abren el árbol persistido cuando la instancia cambia de directorio", async () => {
+  const a = join(fixture(), "Árbol A"); tree(a); put(a, "lore/solo-a.md", "A"); put(a, "AGENTS.md", "<!-- lore:always-on -->\n- `lore/solo-a.md`\n<!-- /lore:always-on -->\n");
+  const b = join(fixture(), "Árbol B"); tree(b); put(b, "lore/solo-b.md", "B"); put(b, "AGENTS.md", "<!-- lore:always-on -->\n- `lore/solo-b.md`\n<!-- /lore:always-on -->\n");
+  const sessionID = `e29-anchor-${process.pid}-${Date.now()}-${Math.random()}`;
+  writeSessionRoot(sessionID, a);
+  const v1 = await OpenCodePlugin.server({ directory: b });
+  const output = { system: [] };
+  v1["experimental.chat.system.transform"]({ sessionID }, output);
+  assert.ok(output.system[0].includes(`Base: ${a.replaceAll("\\", "/")}`));
+  assert.match(output.system[0], /solo-a\.md/);
+  assert.doesNotMatch(output.system[0], /solo-b\.md/);
+  const callbacks = {};
+  const dispose = await OpenCodePlugin.setup({ location: { directory: b },
+    session: { hook: async (name, callback) => { callbacks[name] = callback; } },
+    tool: { hook: async () => {} }, event: { subscribe: () => (async function* () {})() },
+  });
+  const v2 = { sessionID, system: [] };
+  await callbacks.context(v2);
+  assert.equal(v2.system[0].text, output.system[0]);
   await dispose();
 });
 
@@ -180,7 +204,8 @@ test("compactación usa rutas absolutas del árbol anclado aunque cambie cwd", (
   const b = join(fixture(), "Árbol B"); tree(b); put(b, "AGENTS.md", "# B\n<!-- lore:always-on -->\n- `canon/frontera.md`\n<!-- /lore:always-on -->\n"); put(b, "canon/frontera.md", "B");
   const nested = join(a, "lore");
   const context = contextFor(nested, { absolute: true });
-  assert.ok(context.includes(`${a.replaceAll("\\", "/")}/CLAUDE.md`));
+  assert.ok(context.includes(`Base: ${a.replaceAll("\\", "/")}`));
+  assert.match(context, /\nCLAUDE\.md\n/);
   assert.match(context, /FASES\.md/);
   assert.doesNotMatch(context, new RegExp(b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
@@ -202,15 +227,16 @@ test("OpenCode recalcula la apertura por petición y no rompe con system congela
   const project = join(fixture(), "Proyecto vivo"); tree(project);
   put(project, "CLAUDE.md", "<!-- lore:always-on -->\n- `lore/new.md`\n<!-- /lore:always-on -->\n");
   const plugin = await OpenCodePlugin.server({ directory: project });
-  const first = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: "refresh" }, first);
+  const refreshId = `refresh-${process.pid}-${Date.now()}-${Math.random()}`;
+  const first = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: refreshId }, first);
   put(project, "lore/new.md", "nuevo\n");
-  const second = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: "refresh" }, second);
+  const second = { system: [] }; plugin["experimental.chat.system.transform"]({ sessionID: refreshId }, second);
   assert.doesNotMatch(first.system[0], /new\.md/); assert.match(second.system[0], /new\.md/);
   const frozen = { system: Object.freeze([]) };
   const writes = [];
   const stderrWrite = process.stderr.write;
   process.stderr.write = (text) => { writes.push(String(text)); return true; };
-  try { assert.doesNotThrow(() => plugin["experimental.chat.system.transform"]({ sessionID: "frozen" }, frozen)); }
+  try { assert.doesNotThrow(() => plugin["experimental.chat.system.transform"]({ sessionID: `${refreshId}-frozen` }, frozen)); }
   finally { process.stderr.write = stderrWrite; }
   assert.match(writes.join(""), /no se pudo añadir la apertura/);
 });
@@ -225,7 +251,7 @@ test("LORE_NIVEL=off leaves opening context active in the shared hook and OpenCo
   assert.match(output, /additionalContext/);
   const plugin = await OpenCodePlugin.server({ directory: project });
   const transformed = { system: [] };
-  plugin["experimental.chat.system.transform"]({ sessionID: "off" }, transformed);
+  plugin["experimental.chat.system.transform"]({ sessionID: `off-${process.pid}-${Date.now()}-${Math.random()}` }, transformed);
   assert.ok(transformed.system[0].includes("lore/index.md"));
 });
 
@@ -265,10 +291,11 @@ test("always-on conserva las rutas y suma archivos apuntados para los tres hosts
     const codex = JSON.parse(execFileSync(process.execPath, [hook], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PLUGIN_ROOT: repo, PLUGIN_ROOT: repo } })).hookSpecificOutput.additionalContext;
     const plugin = await OpenCodePlugin.server({ directory: nested });
     const transformed = { system: [] };
-    plugin["experimental.chat.system.transform"]({ sessionID: "always-on" }, transformed);
+    const openSession = `always-on-${process.pid}-${Date.now()}-${Math.random()}`;
+    plugin["experimental.chat.system.transform"]({ sessionID: openSession }, transformed);
     const v2Hooks = {};
     const dispose = await OpenCodePlugin.setup({ location: { directory: nested }, session: { hook: async (name, callback) => { v2Hooks[name] = callback; } }, tool: { hook: async () => {} }, event: { subscribe: () => (async function* () {})() } });
-    const v2 = { sessionID: "always-on-v2", system: [] };
+    const v2 = { sessionID: `${openSession}-v2`, system: [] };
     await v2Hooks.context(v2);
     await dispose();
     assert.equal(claude, context); assert.equal(codex, context);

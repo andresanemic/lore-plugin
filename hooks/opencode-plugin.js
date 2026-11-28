@@ -68,7 +68,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
     const tool = ["task", "subagent"].includes(event?.tool) ? "Agent" : ["bash", "shell"].includes(event?.tool) ? "Bash" : "";
     if (!tool) return;
     const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command };
-    const reason = await delegationBlock({ cwd: ancla(event?.sessionID), session_id: event?.sessionID, tool_name: tool, tool_input: input });
+    const reason = await delegationBlock({ cwd: directorio, session_id: event?.sessionID, tool_name: tool, tool_input: input });
     if (reason) throw new Error(reason);
   };
 
@@ -138,8 +138,8 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
   function ancla(sessionID) {
     if (typeof sessionID !== "string" || sessionID === "") return raiz;
     const registrada = readSessionRoot(sessionID);
-    if (!registrada) writeSessionRoot(sessionID, raiz);
-    return registrada ?? raiz;
+    if (!registrada) writeSessionRoot(sessionID, directorio);
+    return registrada ?? directorio;
   }
 
   function armar(sessionID, raizSesion) {
@@ -275,7 +275,9 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
 
     "experimental.chat.system.transform"(input, output) {
       if (!output || !Array.isArray(output.system)) return;
-      const aperturaActual = contextFor(directorio);
+      const sesion = input?.sessionID;
+      const anclada = typeof sesion === "string" ? readSessionRoot(sesion) : null;
+      const aperturaActual = contextFor(ancla(sesion), { absolute: Boolean(anclada && anclada !== directorio) });
       if (aperturaActual) {
         try { output.system.push(aperturaActual); }
         catch (error) {

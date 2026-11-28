@@ -72,7 +72,7 @@ if (command === "doctor" && args[1] === "codex") {
   console.log(`Contenido instalado: ${content.actual ?? "no comprobable"} — ${content.status}; el recibo local detecta cambios, no es una firma de editor.`);
   const hooks = inspectCodexHooks({ pluginRoot });
   console.log(reportCodexHooks(hooks));
-  process.exit(hooks.some((hook) => hook.status !== "vigente") || content.status !== "íntegro según el recibo local" ? 1 : 0);
+  process.exit(hooks.some((hook) => hook.status !== "coincide con la config local") || content.status !== "íntegro según el recibo local" ? 1 : 0);
 }
 
 if (command === "doctor" && args[1] === "claude") {

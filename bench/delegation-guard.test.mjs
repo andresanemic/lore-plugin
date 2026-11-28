@@ -151,9 +151,31 @@ test("anchors the operation at the persistent session root", async (t) => {
   assert.equal(await delegationBlock({ cwd: root, session_id: otherId, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), null);
 });
 
+test("area operation governs a project only when its scope names that project", async (t) => {
+  for (const [scope, expected] of [["projects/leaf", /falta un encargo/], ["projects/other", null]]) {
+    const area = fixture(); t.after(() => rmSync(area, { recursive: true, force: true }));
+    const state = join(area, "FASES.md");
+    const text = readFileSync(state, "utf8");
+    const artifact = JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1]);
+    artifact.scope = scope;
+    writeFileSync(state, text.replace(/```json\n[\s\S]*?\n```/, "```json\n" + JSON.stringify(artifact) + "\n```"), "utf8");
+    const project = join(area, "projects", "leaf");
+    mkdirSync(join(project, "lore"), { recursive: true });
+    writeFileSync(join(project, "AGENTS.md"), "# Project\n");
+    writeFileSync(join(project, "lore", "index.md"), "# Index\n");
+    writeFileSync(join(project, "FASES.md"), "# No project operation\n");
+    const result = await delegationBlock({ cwd: project, tool_name: "Agent", tool_input: { prompt: "Revisar" } });
+    if (expected) assert.match(result, expected); else assert.equal(result, null);
+  }
+});
+
 test("detects direct launches and Bash/sh wrappers used by the garden", (t) => {
   const root = fixture({ taskState: "running", sources: ["brief source.md"] }); t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "brief source.md"), "brief", "utf8");
+  writeFileSync(join(root, "lanzar.ps1"), 'codex exec "sin encargo"\n', "utf8");
+  for (const path of [".\\lanzar.ps1", "./lanzar.ps1"]) {
+    assert.match(call(root, "Bash", { command: `pwsh -NoProfile -File ${path}` }).hookSpecificOutput.permissionDecisionReason, /falta un encargo/);
+  }
   for (const command of [
     `bash -c 'CoDeX exec brief source.md'`,
     `sh -c 'codex exec brief source.md'`,

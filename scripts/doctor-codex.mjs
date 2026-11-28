@@ -157,5 +157,5 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.
   const pluginRoot = process.argv[2] || join(homedir(), ".agents", "plugins", "plugins", "lore");
   const hooks = inspectCodexHooks({ pluginRoot });
   console.log(reportCodexHooks(hooks));
-  if (hooks.some((hook) => hook.status !== "vigente")) process.exitCode = 1;
+  if (hooks.some((hook) => hook.status !== "coincide con la config local")) process.exitCode = 1;
 }
