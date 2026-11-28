@@ -799,6 +799,7 @@ const OPENCODE_PLUGIN = [
   "opencode-plugin.js",
   "session-opening-context.mjs",
   "delegation-guard.mjs",
+  "delivery-observer.mjs",
   "opencode-input.mjs",
   "lore-guard.mjs",
   "lore-state.mjs",

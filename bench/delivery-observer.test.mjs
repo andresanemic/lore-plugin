@@ -347,3 +347,13 @@ test("H1: confirmation refuses a worker of another plugin even with the exact co
   assert.notEqual(r.json.task.state, "running");
   assert.match(r.json.task.blocked.cause, /agent type|kit worker/i);
 });
+
+test("the observer records a Codex spawn_agent under a namespaced name or with an items payload", async (t) => {
+  // E33 (2026-11-28): Codex real delegó con spawn_agent (namespace `collaboration`) y no quedó registro.
+  const { root, prompt } = await operacionConTrabajador(t);
+  const transcript = await transcriptCon(root, "call_1", prompt);
+  hook("pre", { ...eventoAgente(root, transcript, "call_1", prompt), tool_name: "collaboration.spawn_agent", tool_input: { message: prompt } });
+  hook("post", { ...eventoAgente(root, transcript, "call_2", prompt), tool_name: "spawn_agent", tool_input: { items: [{ type: "text", text: prompt }] } });
+  const lineas = (await readFile(join(root, REGISTRO), "utf8")).trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(lineas.map((l) => [l.event, l.task, l.prompt_sha256]), [["pre", "t1", sha(prompt)], ["post", "t1", sha(prompt)]]);
+});

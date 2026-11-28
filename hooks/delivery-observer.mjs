@@ -25,8 +25,8 @@ import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
 import { readSessionRoot } from "./lore-state.mjs";
 import { resolveLoreRoot } from "./session-opening-context.mjs";
+import { AGENT_TOOL_NAMES, agentPayload, agentToolName } from "./delegation-guard.mjs";
 
-const AGENT_TOOLS = new Set(["Agent", "Task", "spawn_agent"]);
 const TASK_HEADER = /^# Task (\S+) of operation (\S+)$/m;
 const TASK_REFERENCE = /^@lore-task (\S+) (\S+) sha256:([0-9a-f]{64})$/;
 const sha256 = (text) => createHash("sha256").update(text).digest("hex");
@@ -60,14 +60,16 @@ function kitWorkerMethodSha() {
   return sha256(text.slice(start + "\n<<<METHOD\n".length, end));
 }
 
-async function main() {
-  const event = process.argv[2];
+// La lógica, sin stdin ni stdout, para que el plugin de OpenCode la llame igual que el hook de los otros hosts.
+// Devuelve la salida del hook (expansión de una referencia) o undefined.
+export async function observeDelivery(event, data) {
   if (event !== "pre" && event !== "post") return;
-  const data = JSON.parse(readFileSync(0, "utf8") || "{}");
-  if (!AGENT_TOOLS.has(data.tool_name)) return;
-  const field = typeof data.tool_input?.prompt === "string" ? "prompt" : "message";
-  const prompt = data.tool_input?.[field];
-  if (typeof prompt !== "string") return;
+  if (!AGENT_TOOL_NAMES.includes(agentToolName(data.tool_name))) return;
+  const read = agentPayload(data.tool_input ?? {});
+  if (!read) return;
+  // `items` no se reescribe: la expansión de una referencia solo vuelve por `prompt` o `message`.
+  const field = read.field === "items" ? "message" : read.field;
+  const prompt = read.text;
   const cwd = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
   const root = resolveLoreRoot(readSessionRoot(data?.session_id) ?? cwd) ?? cwd;
   const base = {
@@ -101,8 +103,7 @@ async function main() {
     }
     if (commission.prompt_sha256 === referred) {
       write({ ...line, route: "prompt", expanded: true });
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.prompt } } }));
-      return;
+      return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.prompt } } };
     }
     if (commission.commission_sha256 === referred) {
       // El encargo sin metodo solo va al trabajador de ESTE plugin, por su identidad completa
@@ -124,8 +125,7 @@ async function main() {
         return write({ ...line, route: "kit-worker", expanded: false, worker_agent_type: requested, definition_method_sha256: definitionMethod, refused: "the kit worker definition does not carry the pinned method" });
       }
       write({ ...line, route: "kit-worker", expanded: true, worker_agent_type: requested, definition_method_sha256: definitionMethod });
-      process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.commission } } }));
-      return;
+      return { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { ...data.tool_input, [field]: commission.commission } } };
     }
     return write({ ...line, expanded: false, refused: "referenced fingerprint differs from the current commission" });
   }
@@ -140,9 +140,12 @@ async function main() {
   write({ ...base, operation: header[2], task: header[1], prompt_sha256: sha256(prompt), route, ...post });
 }
 
-try {
-  await main();
-} catch {
-  // Falla abierto: un observador que rompe la herramienta del host deja de ser observador.
+if (process.argv[1]?.toLowerCase().endsWith("delivery-observer.mjs")) {
+  try {
+    const output = await observeDelivery(process.argv[2], JSON.parse(readFileSync(0, "utf8") || "{}"));
+    if (output) process.stdout.write(JSON.stringify(output));
+  } catch {
+    // Falla abierto: un observador que rompe la herramienta del host deja de ser observador.
+  }
+  process.exit(0);
 }
-process.exit(0);

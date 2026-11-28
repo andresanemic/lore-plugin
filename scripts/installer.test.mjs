@@ -25,6 +25,7 @@ const makePackage = () => {
   writeFileSync(join(root, "hooks", "opencode-plugin.js"), "export const LorePlugin = async () => ({})\n");
   writeFileSync(join(root, "hooks", "session-opening-context.mjs"), "export const contextFor = () => '';\n");
   writeFileSync(join(root, "hooks", "delegation-guard.mjs"), "export const guard = true;\n");
+  writeFileSync(join(root, "hooks", "delivery-observer.mjs"), "export const observer = true;\n");
   writeFileSync(join(root, "hooks", "opencode-input.mjs"), "export const input = true;\n");
   writeFileSync(join(root, "hooks", "lore-guard.mjs"), "export const classifyWrite = () => \"own\";\n");
   writeFileSync(join(root, "hooks", "lore-state.mjs"), "export const snapshot = () => ({ fileCount: 0 });\n");

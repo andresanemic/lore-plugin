@@ -324,3 +324,16 @@ test("the delegation gate matcher selects Codex exec_command, and its entry poin
   assert.ok(gate.matcher.split("|").includes("exec_command"), "the gate matcher names exec_command");
   assert.equal(call(root, "exec_command", { command: 'codex exec "Resume FASES.md"' }).hookSpecificOutput.permissionDecision, "deny");
 });
+
+test("Codex native delegation is gated under a namespaced name, an items payload, or an unreadable one", (t) => {
+  // E33 (2026-11-28): en Codex real, un spawn_agent sin encargo pasó con la operación abierta; su registro de
+  // sesión lo nombra con namespace `collaboration`. Sin saber la forma exacta que llega al hook, la puerta no
+  // deja pasar en silencio una delegación nativa que no puede leer.
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const deny = (tool, input) => call(root, tool, input)?.hookSpecificOutput?.permissionDecision;
+  assert.equal(deny("collaboration.spawn_agent", { message: "Escribe hola sin encargo" }), "deny");
+  assert.equal(deny("collaboration__spawn_agent", { message: "Escribe hola sin encargo" }), "deny");
+  assert.equal(deny("spawn_agent", { items: [{ type: "text", text: "Escribe hola sin encargo" }] }), "deny");
+  assert.equal(deny("spawn_agent", { task_name: "t1_worker" }), "deny");
+  assert.equal(call(root, "spawn_agent", { items: [{ type: "text", text: "Lee encargo.md y escribe salida/result.md" }] }), null, "the brief named inside items passes");
+});

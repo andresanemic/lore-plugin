@@ -59,6 +59,7 @@ import { inyeccion, nivel, semillaDePuerta } from "./lore-turno.mjs";
 import { alVocabularioDelKit } from "./opencode-input.mjs";
 import { contextFor, resolveLoreRoot } from "./session-opening-context.mjs";
 import { delegationBlock } from "./delegation-guard.mjs";
+import { observeDelivery } from "./delivery-observer.mjs";
 
 const LorePlugin = async ({ directory, worktree } = {}) => {
   const directorio = typeof directory === "string" && directory ? directory : process.cwd();
@@ -70,6 +71,26 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
     const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command };
     const reason = await delegationBlock({ cwd: args?.workdir || directorio, session_id: event?.sessionID, tool_name: tool, tool_input: input });
     if (reason) throw new Error(reason);
+  };
+
+  // El observador de entregas, el mismo de Claude Code y Codex: deja el par pre/post en
+  // `.lore-deliveries.jsonl`. El after de OpenCode no trae los argumentos; se guardan por llamada.
+  const argsPorLlamada = new Map();
+  const observarEntrega = async (event, input, output) => {
+    if (!["task", "subagent"].includes(input?.tool)) return;
+    const clave = input?.callID ?? `${input?.sessionID}:${input?.tool}`;
+    const args = event === "pre" ? output?.args : argsPorLlamada.get(clave);
+    if (event === "pre") argsPorLlamada.set(clave, args); else argsPorLlamada.delete(clave);
+    if (!args) return;
+    try {
+      const salida = await observeDelivery(event, { tool_name: "Agent", tool_input: { prompt: args.prompt, message: args.message }, tool_use_id: input?.callID ?? null, session_id: input?.sessionID ?? null, cwd: args.workdir || directorio });
+      const nuevo = salida?.hookSpecificOutput?.updatedInput;
+      if (event === "pre" && nuevo && output?.args) {
+        if (typeof nuevo.prompt === "string") output.args.prompt = nuevo.prompt;
+        if (typeof nuevo.message === "string") output.args.message = nuevo.message;
+        argsPorLlamada.set(clave, { ...output.args });
+      }
+    } catch { /* falla abierto, como en los otros hosts */ }
   };
 
   // SessionStart: la fábrica del plugin es lo más cerca de una apertura que la v1 ofrece.
@@ -203,6 +224,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
 
     async "tool.execute.before"(input, output) {
       await puertaDeDelegacion(input, output?.args);
+      await observarEntrega("pre", input, output);
       let carga;
       let jurisdiccion;
       try {
@@ -236,7 +258,8 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
       encolar(input?.sessionID, `Lore Plugin: escritura fuera de un árbol con Lore, permitida y anotada: ${listaDeDatos(desconocidos)}`);
     },
 
-    "tool.execute.after"(input) {
+    async "tool.execute.after"(input) {
+      await observarEntrega("post", input);
       try {
         const sessionID = input && input.sessionID;
         const jurisdiccion = readSessionRoot(sessionID) ?? raiz;
@@ -382,9 +405,9 @@ export default {
       }
     });
     await ctx.tool.hook("execute.before", event => hooks["tool.execute.before"](
-      { sessionID: event.sessionID, tool: event.tool }, { args: event.input }));
+      { sessionID: event.sessionID, tool: event.tool, callID: event.callID }, { args: event.input }));
     await ctx.tool.hook("execute.after", event => hooks["tool.execute.after"](
-      { sessionID: event.sessionID, tool: event.tool }));
+      { sessionID: event.sessionID, tool: event.tool, callID: event.callID }));
     const subscription = (async () => {
       for await (const event of ctx.event.subscribe({ signal: controller.signal })) hooks.event({ event });
     })().catch(error => {

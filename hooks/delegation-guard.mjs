@@ -111,12 +111,27 @@ function invocationSegments(command, depth = 0, cwd = process.cwd(), posix = tru
   return segments;
 }
 
+// Codex puede nombrar la herramienta con su namespace (`collaboration.spawn_agent`) y pasar el texto en
+// `items`; E33 (2026-11-28) vio pasar un spawn_agent sin encargo en Codex real. Compartido con el observador.
+export const AGENT_TOOL_NAMES = ["agent", "task", "spawn_agent", "subagent"];
+export const agentToolName = (name) => String(name ?? "").split(/[.:/]|__/).pop().toLowerCase();
+export function agentPayload(input = {}) {
+  if (typeof input.prompt === "string") return { field: "prompt", text: input.prompt };
+  if (typeof input.message === "string") return { field: "message", text: input.message };
+  if (Array.isArray(input.items)) {
+    const text = input.items.map((item) => typeof item === "string" ? item : item?.text).filter((part) => typeof part === "string").join("\n");
+    if (text) return { field: "items", text };
+  }
+  return null;
+}
+
 function toolPayload(data) {
-  const tool = String(data?.tool_name ?? data?.tool ?? "").toLowerCase();
+  const tool = agentToolName(data?.tool_name ?? data?.tool);
   const input = data?.tool_input ?? data?.input ?? {};
-  if (["agent", "task", "spawn_agent", "subagent"].includes(tool)) {
-    const payload = typeof input.prompt === "string" ? input.prompt : input.message;
-    return typeof payload === "string" ? [{ native: true, payload, authorizationPayload: payload }] : [];
+  if (AGENT_TOOL_NAMES.includes(tool)) {
+    // Sin texto legible, se evalúa vacío: con una operación abierta, la puerta no deja pasar en silencio.
+    const payload = agentPayload(input)?.text ?? "";
+    return [{ native: true, payload, authorizationPayload: payload }];
   }
   if (!["bash", "shell", "exec_command", "powershell"].includes(tool)) return [];
   const command = typeof input.command === "string" ? input.command : typeof input.cmd === "string" ? input.cmd : "";

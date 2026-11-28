@@ -447,6 +447,7 @@ test("el fallo cerrado que sí exige el acuerdo es el del instalador: digest dis
   writeFileSync(join(packageRoot, "hooks", "opencode-plugin.js"), "export const P = async () => ({})\n");
   writeFileSync(join(packageRoot, "hooks", "session-opening-context.mjs"), "export const contextFor = () => '';\n");
   writeFileSync(join(packageRoot, "hooks", "delegation-guard.mjs"), "export const guard = true;\n");
+  writeFileSync(join(packageRoot, "hooks", "delivery-observer.mjs"), "export const observer = true;\n");
   writeFileSync(join(packageRoot, "hooks", "opencode-input.mjs"), "export const input = true;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-guard.mjs"), "export const x = 1;\n");
   writeFileSync(join(packageRoot, "hooks", "lore-state.mjs"), "export const y = 1;\n");
@@ -754,3 +755,22 @@ test("H10b: una ruta enorme se acota y sigue siendo legible en el aviso", async 
   assert.ok(aviso.includes("xxxx"), "la ruta sigue siendo reconocible");
 });
 
+
+test("OpenCode registra el par pre/post de un encargo delegado con su herramienta de subagentes", async (t) => {
+  // E33 (2026-11-28): OpenCode real delegó t1 con el encargo completo y no quedó recibo de entrega.
+  const montaje = montar();
+  t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
+  const root = montaje.propio;
+  writeFileSync(join(root, "lore", "index.md"), "# índice\n");
+  writeFileSync(join(root, "encargo.md"), "brief\n", "utf8");
+  let operation = createArtifact({ goal: "delivery", owner: "test", scope: "brief", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
+  operation = transitionArtifact(operation, { state: "authorized", note: "test" });
+  operation = planTask(operation, { role: "worker", question: "inspect", scope: "brief", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;
+  writeFileSync(join(root, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${operation.id} -->\n\n\`\`\`json\n${JSON.stringify(operation)}\n\`\`\`\n<!-- /vespi:operacion ${operation.id} -->\n`, "utf8");
+  const hooks = await abrir(montaje, root);
+  const { prompt, prompt_sha256 } = taskPrompt(operation, "t1");
+  await hooks["tool.execute.before"]({ tool: "task", sessionID: SESION, callID: "call-1" }, { args: { prompt } });
+  await hooks["tool.execute.after"]({ tool: "task", sessionID: SESION, callID: "call-1" }, { output: "hecho" });
+  const lineas = readFileSync(join(root, ".lore-deliveries.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(lineas.map((l) => [l.event, l.task, l.prompt_sha256, l.tool_use_id]), [["pre", "t1", prompt_sha256, "call-1"], ["post", "t1", prompt_sha256, "call-1"]]);
+});
