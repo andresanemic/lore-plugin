@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tras compactar, Claude Code y Codex reemiten el contexto de apertura desde la misma función y la raíz de la sesión, junto al aviso para reabrir y declarar el triplete; OpenCode rearma su prompt de sistema en cada petición y el adaptador agrega la apertura en cada una, así que sobrevive a la compactación. Desde `lore/`, el índice nombra correctamente `./`.
 - Al abrir un árbol Lore, Claude Code, Codex y OpenCode reciben las rutas de sus tripletes aunque el contrato declare `lore:always-on`; también se enumeran los archivos Markdown regulares que ese bloque apunta. El cálculo común resuelve desde subcarpetas y limita el contexto a 1 KB. OpenCode 1.18.33 no tiene hook de inicio: su transformación V1 actúa al preparar el primer mensaje al modelo; el adaptador V2 usa `session.context`.
 - Las operaciones nuevas registran la versión del paquete y la del kernel vendorizado; RC8 compara contra las versiones leídas del kit. `stale-lore` reconoce checkpoints Vespi en `FASES.md` y no propone retirar Vespi sin evidencia.
 - `create-project` genera `AGENTS.md` como contrato canónico compartido y un `CLAUDE.md` mínimo que importa `@AGENTS.md`; los proyectos declaran rutas relativas al triplete propio y al del área.

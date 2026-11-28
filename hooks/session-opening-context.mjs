@@ -39,10 +39,10 @@ export function contextFor(directory) {
         const path = resolve(root, name);
         if (regular(path)) lines.push(relative(cwd, path));
       }
-      if (regular(resolve(root, "lore", "index.md"))) lines.push(`Los módulos del índice están en ${relative(cwd, resolve(root, "lore"))}${sep === "\\" ? "\\" : "/"}`);
+      if (regular(resolve(root, "lore", "index.md"))) lines.push(`Los módulos del índice están en ${relative(cwd, resolve(root, "lore")) || "."}${sep === "\\" ? "\\" : "/"}`);
     }
     if (!lines.length) return "";
-    const context = [...new Set(lines), "Abre estos archivos antes de decidir."].join("\n").replaceAll("\\", "/");
+    const context = [...new Set(lines), "Abre estos archivos y declara el triplete antes de decidir."].join("\n").replaceAll("\\", "/");
     return Buffer.byteLength(context, "utf8") <= 800
       ? context
       : "Hay rutas extensas en el árbol Lore. Abre estos archivos antes de decidir.";

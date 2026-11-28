@@ -46,7 +46,7 @@ test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cu
   assert.match(rootContext, /\.\.\/\.\.\/AGENTS\.md/);
   assert.match(rootContext, /\.\.\/\.\.\/lore\/index\.md/);
   assert.match(rootContext, /Los módulos del índice están en/);
-  assert.match(rootContext, /Abre estos archivos antes de decidir\./);
+  assert.match(rootContext, /Abre estos archivos y declara el triplete antes de decidir\./);
   assert.doesNotMatch(rootContext, /# Índice|# Estado/);
   const before = snapshot(dirname(dirname(area)));
   assert.equal(contextFor(project), rootContext);
@@ -55,6 +55,7 @@ test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cu
   tree(dirname(dirname(nestedProject))); tree(nestedProject);
   const nested = join(nestedProject, "src", "interno"); mkdirSync(nested, { recursive: true });
   assert.match(contextFor(nested), /\.\.\/\.\.\/AGENTS\.md/);
+  assert.match(contextFor(join(nestedProject, "lore")), /Los módulos del índice están en \.\//);
 });
 
 test("G01 literal produce el mismo contexto válido para los tres hosts", async () => {
@@ -97,9 +98,67 @@ test("G01 literal produce el mismo contexto válido para los tres hosts", async 
   assert.equal(v2.system[0].text, context);
   assert.ok(Buffer.byteLength(v2.system[0].text, "utf8") <= 1024);
   for (const text of [emitted, transformed.system[0], v2.system[0].text]) {
-    assert.match(text, /Abre estos archivos antes de decidir\./);
+    assert.match(text, /Abre estos archivos y declara el triplete antes de decidir\./);
     assert.doesNotMatch(text, /Proyecto nuevo de Laboratorio|Índice Laboratorio/);
   }
+  const v1Compact = { system: [] };
+  openCode.event({ event: { type: "session.compacted", properties: { info: { id: "G01" } } } });
+  openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Compact);
+  assert.equal(v1Compact.system[0], emitted);
+  const v1Next = { system: [] };
+  openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Next);
+  assert.equal(v1Next.system[0], emitted, "OpenCode rearma el sistema en cada petición: la apertura sigue presente");
+});
+
+test("OpenCode V2 mantiene el contexto común en cada petición, también tras session.compaction.ended", async () => {
+  const project = join(fixture(), "Área", "proyectos", "Heredero");
+  tree(dirname(dirname(project))); tree(project);
+  let entregar;
+  const v2Hooks = {};
+  const dispose = await OpenCodePlugin.setup({
+    location: { directory: project },
+    session: { hook: async (name, callback) => { v2Hooks[name] = callback; } },
+    tool: { hook: async () => {} },
+    event: { subscribe: () => ({ async *[Symbol.asyncIterator]() { yield await new Promise(resolve => { entregar = resolve; }); } }) },
+  });
+  const apertura = { sessionID: "compact-v2", system: [] };
+  await v2Hooks.context(apertura);
+  const expected = contextFor(project);
+  assert.equal(apertura.system[0].text, expected);
+  entregar({ type: "session.compaction.ended", data: { sessionID: "compact-v2" } });
+  await new Promise(resolve => setImmediate(resolve));
+  const compactada = { sessionID: "compact-v2", system: [] };
+  await v2Hooks.context(compactada);
+  assert.equal(compactada.system[0].text, expected);
+  const siguiente = { sessionID: "compact-v2", system: [] };
+  await v2Hooks.context(siguiente);
+  assert.equal(siguiente.system[0].text, expected);
+  await dispose();
+});
+
+test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al compactar", () => {
+  const project = join(fixture(), "Área", "proyectos", "Heredero");
+  tree(dirname(dirname(project))); tree(project);
+  const nested = join(project, "lore"); mkdirSync(nested, { recursive: true });
+  const sessionId = `opening-compact-${process.pid}`;
+  const guard = join(repo, "hooks", "codex-guard.mjs");
+  execFileSync(process.execPath, [guard, "session_start"], {
+    input: JSON.stringify({ cwd: project, session_id: sessionId, source: "startup" }), encoding: "utf8",
+  });
+  execFileSync(process.execPath, [guard, "pre_compact"], {
+    input: JSON.stringify({ cwd: project, session_id: sessionId, trigger: "auto" }), encoding: "utf8",
+  });
+  const notice = JSON.parse(execFileSync(process.execPath, [guard, "session_start"], {
+    input: JSON.stringify({ cwd: nested, session_id: sessionId, source: "compact" }), encoding: "utf8",
+  }));
+  assert.match(notice.systemMessage, /Falta releer el triplete/);
+  const hook = join(repo, "hooks", "session-opening-hook.mjs");
+  const contextos = ["Claude Code", "Codex"].map((host) => JSON.parse(execFileSync(process.execPath, [hook], {
+    input: JSON.stringify({ cwd: nested, session_id: sessionId, source: "compact", hook_event_name: "SessionStart" }),
+    encoding: "utf8",
+  })).hookSpecificOutput.additionalContext);
+  assert.equal(contextos[0], contextFor(project));
+  assert.equal(contextos[1], contextos[0]);
 });
 
 test("área y bot reciben rutas propias; una raíz sin Lore gobernado queda en silencio", () => {

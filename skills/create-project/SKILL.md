@@ -13,8 +13,7 @@ description: >-
 Create a project within an existing area. Inherit its Lore; derive folders and phases from source documents, using `{area}/_starter/` when present.
 
 > **Startup golden rule:** the content of the project's `identidad.md` and `principios.md` is BORN
-> from a brainstorm + the source docs, not from a template filled in blind. The template gives the
-> *shape*; the brainstorm + the source give the *content*.
+> from a brainstorm + the source docs, not from a template filled in blind.
 
 > **Language rule:** write EVERYTHING generated — content AND artifact filenames — in the **user's
 > language**, NOT the language this skill is written in. The names used throughout this skill
@@ -64,9 +63,9 @@ canonical contract (`AGENTS.md` or `CLAUDE.md`); if neither exists, **stop** and
 | `{{INITIAL_PHASE}}` | active phase at start (derived from the source; see step 3) |
 | `{{AREA_CONTRACT_FILE}}` | the area's canonical contract: `CLAUDE.md` or `AGENTS.md` |
 
-### 2. Read context (MANDATORY before creating anything)
+### 2. Read context (MANDATORY before creation)
 
-1. Read the area's one instruction contract and its Lore: `{{AREA_PATH}}/lore/identidad.md` +
+1. Read the area's contract and Lore: `{{AREA_PATH}}/lore/identidad.md` +
    `principios.md` (+ `index.md` and any
    thematic modules that carry reusable criteria).
 2. Read the area `FASES.md` (project registry) and prior projects' Lore/docs if they offer reusable
