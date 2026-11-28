@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { claudeCommands, claudePluginInstallPath, installClaude, installCodex, installOpenCode } from "./installer.mjs";
+import { claudeCommands, claudePluginInstallPath, installClaude, installCodex, installOpenCode, refreshCodexPlugin } from "./installer.mjs";
 import { installClaudeStatuslineFromInstalledCopy, uninstallClaudeStatusline } from "./install-claude-statusline.mjs";
 import { inspectCodexContent, inspectCodexHooks, reportCodexHooks } from "./doctor-codex.mjs";
 import { diagnoseClaude, diagnoseOpenCode } from "./doctor-hosts.mjs";
@@ -347,7 +347,7 @@ if (target === "codex" || target === "all") {
   const result = installCodex({ home: homedir(), packageRoot });
   if (!result.verified) throw new Error("Codex installation digest differs from source");
   console.log(`Codex plugin prepared at ${result.pluginRoot}`);
-  console.log("Run: codex plugin add lore@personal");
+  console.log(refreshCodexPlugin().message);
   console.log(`Installed content: ${inspectCodexContent(result.pluginRoot).status}.`);
   console.log("Codex hook trust:");
   console.log(reportCodexHooks(inspectCodexHooks({ pluginRoot: result.pluginRoot })));

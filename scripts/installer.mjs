@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CONTENT_RECEIPT, pluginContentHash } from "./doctor-codex.mjs";
+import { spawnSync } from "node:child_process";
 
 const loreEntry = {
   name: "lore",
@@ -772,6 +773,16 @@ export function installCodex({ home, packageRoot }) {
     cli,
     verified: verified && cli.verified,
   };
+}
+
+// Codex guarda su propia copia del plugin por versión y no ve la nueva hasta `codex plugin add`;
+// sin ese paso, `/hooks` no pide aprobar nada (humo final de la campaña 2.6, 2026-11-28).
+const CODEX_REFRESH = ["plugin", "add", "lore@personal"];
+const defaultRun = (cmd, args) => spawnSync(cmd, args, { stdio: "inherit", shell: process.platform === "win32" });
+export function refreshCodexPlugin({ run = defaultRun } = {}) {
+  const result = run("codex", CODEX_REFRESH);
+  if (!result.error && result.status === 0) return { refreshed: true, message: "Codex plugin refreshed (codex plugin add lore@personal)." };
+  return { refreshed: false, message: "Could not refresh Codex's copy. Run: codex plugin add lore@personal" };
 }
 
 // Lo que OpenCode v1.18.33 carga de verdad: `ConfigPlugin.load` barre

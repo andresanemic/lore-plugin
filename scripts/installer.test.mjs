@@ -550,3 +550,17 @@ test("H15: un manifiesto de transacción corrupto se descarta y la instalación 
     assert.equal(instalacion.verified, true, "y la instalacion sigue su curso");
   } finally { rmSync(home, { recursive: true, force: true }); rmSync(packageRoot, { recursive: true, force: true }); }
 });
+
+test("la instalación en Codex refresca la copia que Codex guarda por versión, o dice qué correr", async () => {
+  const { refreshCodexPlugin } = await import("./installer.mjs");
+  const calls = [];
+  const ok = refreshCodexPlugin({ run: (cmd, args) => { calls.push([cmd, ...args].join(" ")); return { status: 0 }; } });
+  assert.deepEqual(calls, ["codex plugin add lore@personal"]);
+  assert.equal(ok.refreshed, true);
+  const missing = refreshCodexPlugin({ run: () => ({ error: Object.assign(new Error("spawn codex ENOENT"), { code: "ENOENT" }) }) });
+  assert.equal(missing.refreshed, false);
+  assert.match(missing.message, /codex plugin add lore@personal/);
+  const failed = refreshCodexPlugin({ run: () => ({ status: 1 }) });
+  assert.equal(failed.refreshed, false);
+  assert.match(failed.message, /codex plugin add lore@personal/);
+});
