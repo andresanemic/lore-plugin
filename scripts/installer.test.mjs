@@ -218,6 +218,18 @@ test("OpenCode reinstala las skills locales y verifica su digest", () => {
   assert.equal(sameTree(join(packageRoot, "skills"), result.skillsRoot), false);
 });
 
+test("OpenCode, como npm y Codex, no instala las pruebas que viven bajo skills/", () => {
+  const home = mkdtempSync(join(tmpdir(), "lore-opencode-"));
+  const packageRoot = makePackage();
+  mkdirSync(join(packageRoot, "skills", "use-lore", "scripts"), { recursive: true });
+  writeFileSync(join(packageRoot, "skills", "use-lore", "scripts", "secreto.test.mjs"), "no publicado\n");
+  writeFileSync(join(packageRoot, "skills", "use-lore", "scripts", "util.mjs"), "export {};\n");
+  const result = installOpenCode({ home, packageRoot });
+  assert.equal(result.verified, true);
+  assert.equal(existsSync(join(result.skillsRoot, "use-lore", "scripts", "util.mjs")), true);
+  assert.equal(existsSync(join(result.skillsRoot, "use-lore", "scripts", "secreto.test.mjs")), false);
+});
+
 test("OpenCode reinstala cuando el checkout paso de LF a CRLF y la copia instalada quedo en LF", (t) => {
   // El 2026-10-04, instalando de verdad: el arbol de trabajo en Windows quedo en CRLF y la copia
   // instalada en LF. `sameTree` comparaba bytes y el instalador se negaba a actualizar

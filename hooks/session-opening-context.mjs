@@ -46,7 +46,7 @@ export function contextFor(directory, { absolute = false } = {}) {
       const state = stateFile(root);
       if (state) essential.push(display(root, state));
       for (const name of names) optional.push(...alwaysOnPaths(root, name).map((path) => absolute ? path : relative(resolve(directory), path)));
-      optional.push(`Los módulos del índice están en ${display(root, "lore") || `.${sep}`}${sep}`);
+      optional.push(`Los módulos del índice están en ${display(root, "lore") || "."}${sep}`);
     }
     const footer = "Abre estos archivos y declara el triplete antes de decidir.";
     const lines = [...new Set(essential)];

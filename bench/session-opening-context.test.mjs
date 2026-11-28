@@ -56,7 +56,7 @@ test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cu
   tree(dirname(dirname(nestedProject))); tree(nestedProject);
   const nested = join(nestedProject, "src", "interno"); mkdirSync(nested, { recursive: true });
   assert.match(contextFor(nested), /\.\.\/\.\.\/AGENTS\.md/);
-  assert.match(contextFor(join(nestedProject, "lore")), /Los módulos del índice están en \.\//);
+  assert.match(contextFor(join(nestedProject, "lore")), /Los módulos del índice están en \.\/$/m);
 });
 
 test("G01 literal produce el mismo contexto válido para los tres hosts", async () => {

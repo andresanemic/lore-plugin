@@ -868,14 +868,19 @@ export function installOpenCode({ home, packageRoot }) {
   }
 
   mkdirSync(skillsRoot, { recursive: true });
-  for (const entry of readdirSync(sourceRoot, { withFileTypes: true }).filter((item) => item.isDirectory())) {
-    const source = join(sourceRoot, entry.name);
+  // Igual que npm y Codex: las pruebas bajo skills/ no viajan a la instalación.
+  const skillsStage = join(physicalHome(home), LOCAL_HOME_DIR, "staging", `opencode-skills-${randomBytes(6).toString("hex")}`);
+  assertInsidePerimeter({ home, target: skillsStage, label: "OpenCode skills staging" });
+  cpSync(sourceRoot, skillsStage, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
+  for (const entry of readdirSync(skillsStage, { withFileTypes: true }).filter((item) => item.isDirectory())) {
+    const source = join(skillsStage, entry.name);
     const destination = join(skillsRoot, entry.name);
     replaceManagedPath({ home, host: "opencode", source, destination, label: `OpenCode skill ${entry.name}` });
   }
-  const skillsVerificadas = readdirSync(sourceRoot, { withFileTypes: true })
+  const skillsVerificadas = readdirSync(skillsStage, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .every((entry) => sameTree(join(sourceRoot, entry.name), join(skillsRoot, entry.name)));
+    .every((entry) => sameTree(join(skillsStage, entry.name), join(skillsRoot, entry.name)));
+  rmSync(skillsStage, { recursive: true, force: true });
 
   if (existsSync(pluginRoot) && lstatSync(pluginRoot).isSymbolicLink()) {
     throw new Error(`Refusing to replace symbolic-link plugin directory: ${pluginRoot}`);
