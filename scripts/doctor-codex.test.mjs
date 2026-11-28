@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -7,7 +8,7 @@ import test from "node:test";
 import { CONTENT_RECEIPT, expectedCodexHooks, inspectCodexContent, inspectCodexHooks, pluginContentHash, reportCodexHooks } from "./doctor-codex.mjs";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixtures = join(kit, "..", "salida-e22b2", "tmp");
+const fixtures = join(tmpdir(), "lore-doctor-codex");
 const cli = join(kit, "scripts", "lore-plugin.mjs");
 
 function fixture(config = "") {
@@ -19,7 +20,8 @@ function fixture(config = "") {
   mkdirSync(join(pluginRoot, ".codex-plugin"), { recursive: true });
   mkdirSync(codexHome, { recursive: true });
   writeFileSync(join(pluginRoot, "hooks", "hooks.json"), readFileSync(join(kit, "hooks", "hooks.json")));
-  writeFileSync(join(pluginRoot, "hooks", "codex-area-heritage.json"), readFileSync(join(kit, "hooks", "codex-area-heritage.json")));
+  // Segundo manifiesto inline: prueba la enumeración de varios manifiestos sin depender de un hook retirado.
+  writeFileSync(join(pluginRoot, "hooks", "codex-area-heritage.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node \"${PLUGIN_ROOT}/hooks/session-opening-hook.mjs\"" }] }] } }, null, 2));
   writeFileSync(join(pluginRoot, ".codex-plugin", "plugin.json"), JSON.stringify({ name: "lore", hooks: ["./hooks/hooks.json", "./hooks/codex-area-heritage.json"] }));
   const configPath = join(codexHome, "config.toml");
   writeFileSync(configPath, config, "utf8");

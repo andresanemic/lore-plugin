@@ -799,7 +799,9 @@ export function installOpenCode({ home, packageRoot }) {
   const configRoot = join(home, ".config", "opencode");
   const sourceRoot = join(packageRoot, "skills");
   const skillsRoot = join(configRoot, "skills");
-  const pluginRoot = join(configRoot, "plugins");
+  // OpenCode 2.2.5 carga `{plugin,plugins}/*.{ts,js}`: Lore sigue en `plugin/`, donde vive 2.5.3,
+  // para no quedar cargado dos veces y para que volver a 2.5.3 sea simétrico.
+  const pluginRoot = join(configRoot, "plugin");
   const tuiRoot = join(configRoot, "plugins");
   const tuiConfigPath = join(configRoot, "tui.json");
   const versionReceiptPath = join(configRoot, "lore-plugin.json");

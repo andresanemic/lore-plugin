@@ -9,7 +9,7 @@
 - La skill distingue crear, conciliar material recibido en destino nuevo y comparar un destino existente sin sobrescribirlo.
 - Pruebas para contrato multihost, rutas y preservación byte a byte en conciliación/comparación.
 
-- `doctor opencode` revisa ambas carpetas globales sin confundir la barra de estado con Lore, reconoce entradas `plugin`/`plugins`, distingue presencia, ausencia comprobada e imposibilidad de lectura, y marca archivos de 2.6 ausentes en 2.5.3 como versión anterior. `doctor codex` descubre `hooks/hooks.json` por defecto si el manifiesto no declara `hooks` y respeta las rutas declaradas.
+- `doctor opencode` revisa ambas carpetas globales sin confundir la barra de estado con Lore, reconoce entradas `plugin`/`plugins`, distingue presencia, ausencia comprobada e imposibilidad de lectura, y marca archivos de 2.6 ausentes en 2.5.3 como versión anterior. OpenCode 2.2.5 carga `plugin/` y `plugins/`: el instalador mantiene Lore en `plugin/`, donde vive 2.5.3, y el doctor avisa si quedó en ambas. `doctor codex` descubre `hooks/hooks.json` por defecto si el manifiesto no declara `hooks` y respeta las rutas declaradas.
 - `lore-plugin doctor codex` enumera los dos manifiestos y coteja confianza y hash del contenido contra el recibo local de instalación; `doctor claude|opencode` enumera lo declarable en disco y deja la comprobación de carga a la interfaz nativa del host.
 - La puerta de delegación usa el mismo veredicto en las herramientas nativas de OpenCode: `task` y `bash` (binario 2.2.5) o `subagent` y `shell` (documentación vigente).
 - Las nueve descripciones de skills ponen su situación de activación en los primeros 40 caracteres y quedan bajo 500 caracteres; las rutas entre skills hermanas se reducen a las necesarias.

@@ -88,14 +88,16 @@ export function diagnoseOpenCode({ home = homedir(), root = packageRoot } = {}) 
   } catch (error) {
     if (["ENOENT", "ENOTDIR"].includes(error.code)) configLine = "Configuración OpenCode: claves plugin y plugins comprobadas ausentes.";
   }
-  const routeLabel = pluginRoot === standardRoot ? "global plugins/ (descubrimiento documentado)" : pluginRoot === legacyRoot ? "global plugin/ singular observado; la ruta documentada es plugins/" : "sin carpeta global comprobable";
+  const duplicated = [standardRoot, legacyRoot].every((path) => diskState(join(path, "opencode-plugin.js")) === "comprobado presente");
+  const routeLabel = pluginRoot === standardRoot ? "global plugins/ (descubrimiento documentado)" : pluginRoot === legacyRoot ? "global plugin/ (OpenCode carga plugin/ y plugins/)" : "sin carpeta global comprobable";
   return [
     ...opencodeHooks.map((hook) => `Declarado: ${hook}; ${adapterPresent ? "adaptador comprobado presente; carga no comprobable" : "hook no comprobable desde disco"}.`),
     `OpenCode: ${opencodeFiles.map((file, index) => `${file} ${states[index]}`).join("; ")}; origen integrado ${root}.`,
     `Ruta de instalación observada: ${pluginRoot ?? "no comprobable desde disco"} (${routeLabel})${version ? `; versión ${version}` : ""}.`,
     `Carpetas globales: plugins/ ${standardState === "present" ? "comprobada presente" : standardState === "absent" ? "comprobada ausente" : "no comprobable desde disco"}; plugin/ ${legacyState === "present" ? "comprobada presente" : legacyState === "absent" ? "comprobada ausente" : "no comprobable desde disco"}.`,
+    ...(duplicated ? ["Lore duplicado: opencode-plugin.js está en plugin/ y en plugins/, y OpenCode carga ambas carpetas; deja una sola copia."] : []),
     configLine,
-    "Descubrimiento documentado: global plugins/ o entrada plugins en opencode.json(c); habilitación y carga efectiva requieren el host.",
+    "Descubrimiento: OpenCode 2.2.5 carga plugin/*.{ts,js} y plugins/*.{ts,js} globales, o entradas plugin en opencode.json(c); habilitación y carga efectiva requieren el host.",
     "Habilitación y carga efectiva: no comprobables solo en disco; consulta la lista de plugins y los logs nativos del servidor.",
   ];
 }

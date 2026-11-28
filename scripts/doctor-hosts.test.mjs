@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { diagnoseClaude, diagnoseOpenCode } from "./doctor-hosts.mjs";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixtures = join(kit, "..", "salida-e22b2", "tmp");
+const fixtures = join(tmpdir(), "lore-doctor-hosts");
 
 test("el diagnóstico Claude enumera hooks instalados y remite la carga a /plugin y /hooks", (t) => {
   mkdirSync(fixtures, { recursive: true });
@@ -47,7 +48,7 @@ test("el diagnóstico OpenCode enumera lo instalado y no afirma carga efectiva",
   assert.match(report, /opencode-plugin\.js comprobado presente/);
   assert.match(report, /Declarado: server: tool\.execute\.before; adaptador comprobado presente/);
   assert.match(report, /no comprobables solo en disco/);
-  assert.match(report, /descubrimiento documentado/i);
+  assert.match(report, /Descubrimiento: OpenCode 2.2.5 carga plugin/);
 });
 
 test("OpenCode informa archivos ausentes y deja habilitación/deshabilitación a la vía nativa", (t) => {
@@ -59,7 +60,7 @@ test("OpenCode informa archivos ausentes y deja habilitación/deshabilitación a
   const report = diagnoseOpenCode({ home }).join("\n");
   assert.match(report, /no comprobable desde disco/);
   assert.match(report, /Habilitación y carga efectiva: no comprobables solo en disco/);
-  assert.match(report, /descubrimiento documentado/i);
+  assert.match(report, /Descubrimiento: OpenCode 2.2.5 carga plugin/);
   assert.deepEqual(readFileSync(config), before);
 });
 
@@ -87,5 +88,22 @@ test("OpenCode reconoce la instalación singular 2.5.3 sin marcar el hook nuevo 
   assert.match(report, /opencode-plugin\.js comprobado presente/);
   assert.match(report, /delegation-guard\.mjs.*versión instalada anterior.*2\.5\.3/);
   assert.match(report, /configuración OpenCode.*clave plugin.*Lore/i);
-  assert.match(report, /descubrimiento documentado.*plugins/i);
+  assert.match(report, /Descubrimiento: OpenCode 2\.2\.5 carga plugin\/\*\.\{ts,js\} y plugins\//);
+});
+
+test("doctor opencode avisa si Lore quedó en plugin/ y en plugins/, porque OpenCode carga ambas", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { diagnoseOpenCode } = await import("./doctor-hosts.mjs");
+  const home = mkdtempSync(join(tmpdir(), "doctor-dup-"));
+  try {
+    for (const dir of ["plugin", "plugins"]) {
+      mkdirSync(join(home, ".config", "opencode", dir), { recursive: true });
+      writeFileSync(join(home, ".config", "opencode", dir, "opencode-plugin.js"), "export default {};\n");
+    }
+    const lines = diagnoseOpenCode({ home }).join("\n");
+    assert.match(lines, /Lore duplicado/);
+    rmSync(join(home, ".config", "opencode", "plugins", "opencode-plugin.js"));
+    assert.doesNotMatch(diagnoseOpenCode({ home }).join("\n"), /Lore duplicado/);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

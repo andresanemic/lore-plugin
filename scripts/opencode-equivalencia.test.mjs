@@ -259,7 +259,7 @@ test("los módulos compartidos viajan como .mjs, fuera del glob, y el runtime no
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const dir = join(montaje.configDir, "plugins");
+  const dir = join(montaje.configDir, "plugin");
   assert.equal(existsSync(join(dir, "lore-guard.mjs")), true, "sin el núcleo compartido no hay clasificación");
   assert.equal(existsSync(join(dir, "lore-state.mjs")), true, "sin el estado no hay recibo ni base de sesión");
   assert.deepEqual(archivosPlugin(montaje.configDir).filter((f) => f.endsWith(".mjs")), [],
@@ -270,7 +270,7 @@ test("el núcleo que OpenCode ejecuta es el mismo, byte a byte (C1 del acuerdo R
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const dir = join(montaje.configDir, "plugins");
+  const dir = join(montaje.configDir, "plugin");
   for (const nombre of ["lore-guard.mjs", "lore-state.mjs"]) {
     assert.equal(
       sameTree(join(RAIZ_KIT, "hooks", nombre), join(dir, nombre)),
@@ -285,7 +285,7 @@ test("instalar en opencode no toca opencode.jsonc ni borra los plugins que ya es
   const montaje = montar();
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
 
-  const ajenos = join(montaje.configDir, "plugins", "otro-plugin.js");
+  const ajenos = join(montaje.configDir, "plugin", "otro-plugin.js");
   writeFileSync(ajenos, "export const Otro = async () => ({})\n");
   const config = join(montaje.configDir, "opencode.jsonc");
   writeFileSync(config, '{\n  "$schema": "https://opencode.ai/config.json"\n}\n');
@@ -306,7 +306,7 @@ test("instalar sobre un directorio de plugin que es un enlace simbólico se nieg
   mkdirSync(join(home, ".config", "opencode"), { recursive: true });
   mkdirSync(destino, { recursive: true });
   // Junction en Windows: es el enlace simbólico que un usuario real puede tener.
-  symlinkSync(destino, join(home, ".config", "opencode", "plugins"), "junction");
+  symlinkSync(destino, join(home, ".config", "opencode", "plugin"), "junction");
   assert.throws(() => installOpenCode({ home, packageRoot: RAIZ_KIT }), /symbolic-link|symbolic/);
 });
 
@@ -466,7 +466,7 @@ test("el fallo cerrado que sí exige el acuerdo es el del instalador: digest dis
 
   // C1: el instalador verifica por digest la copia que cada host ejecuta. Si alguien altera
   // lo instalado, la verificación tiene que delatarlo — no dar por buena una copia distinta.
-  const instalado = join(home, ".config", "opencode", "plugins", "lore-guard.mjs");
+  const instalado = join(home, ".config", "opencode", "plugin", "lore-guard.mjs");
   writeFileSync(instalado, "export const x = 2;\n");
   assert.equal(sameTree(join(packageRoot, "hooks", "lore-guard.mjs"), instalado), false);
 });
@@ -535,7 +535,7 @@ test("el plugin no inyecta el jardín de Andrés en un usuario general", async (
   t.after(() => rmSync(montaje.base, { recursive: true, force: true }));
   const hooks = await abrir(montaje);
 
-  const dir = join(montaje.configDir, "plugins");
+  const dir = join(montaje.configDir, "plugin");
   for (const archivo of readdirSync(dir)) {
     const texto = readFileSync(join(dir, archivo), "utf8");
     for (const prohibido of ["C:\\Claude", "andamiaje", "bot-lus-lore", "picantes", "founder/"]) {
