@@ -355,7 +355,7 @@ function declaredObligationId(artifact, obligation, role) {
 
 // planTask: la tarea nace con su encargo completo o no nace. Un encargo al que le falta el alcance,
 // el criterio de terminado o la prueba es un encargo que vuelve como opinion.
-export function planTask(artifact, spec = {}) {
+export function planTask(artifact, spec = {}, { root = null } = {}) {
   if (artifact?.state !== "prepared" && artifact?.state !== "cancelled") validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
   const role = spec.role;
   const required = Object.prototype.hasOwnProperty.call(REQUIRED_BY_ROLE, role) ? REQUIRED_BY_ROLE[role] : null;
@@ -369,6 +369,11 @@ export function planTask(artifact, spec = {}) {
     if (!present(spec[field])) throw new Error(`${role} needs ${field}`);
   }
   if (!present(spec.output?.path)) throw new Error(`${role} needs an output.path`);
+  if (typeof spec.output.path !== "string" || !spec.output.path.trim()) throw new Error("output.path must be a non-empty path");
+  if (fueraDe(root, spec.output.path)) throw new Error(`output.path must stay inside the operation root (${resolve(root)})`);
+  if (spec.commission_path !== undefined && (typeof spec.commission_path !== "string" || !spec.commission_path.trim())) {
+    throw new Error("commission_path must be a non-empty path");
+  }
   if (!(Number(spec.timeoutMs) > 0)) throw new Error(`${role} needs a timeoutMs greater than zero`);
   if (spec.kind !== undefined && (typeof spec.kind !== "string" || !["review", "build", "fix", "write"].includes(spec.kind))) {
     throw new Error(`${role} kind must be one of review, build, fix, write`);
@@ -431,6 +436,7 @@ export function planTask(artifact, spec = {}) {
     integration: null,
     blocked: null,
     planned_at: plannedAt,
+    ...(spec.commission_path !== undefined ? { commission_path: spec.commission_path.trim() } : {}),
     ...(Array.isArray(spec.sources) ? { sources: [...spec.sources] } : {}),
     ...(spec.context ? { context: spec.context } : {}),
     ...(spec.scope ? { scope: spec.scope } : {}),
@@ -633,20 +639,22 @@ const OBSERVED_OUT_OF_PROCESS = { delegate: () => { throw new Error("delegation 
 // tres pruebas del host: el tipo de agente que lanzo, el primer mensaje del subagente y la huella del metodo
 // en la definicion que el hook leyo al lanzar.
 export function confirmObservedDelivery(artifact, taskId, { observation = null, hostName = null, model = null, effort = null, process = null, now = null } = {}) {
+  const task = taskById(artifact, taskId);
+  if (task.state === "cancelled") throw new Error(`cannot confirm a cancelled task: ${taskId}`);
   const { prompt_sha256: fullSha, commission_sha256: commissionSha, method_sha256 } = taskPrompt(artifact, taskId);
   const kitWorker = observation?.route === "kit-worker";
   const prompt_sha256 = kitWorker ? commissionSha : fullSha;
-  const task = taskById(artifact, taskId);
   const base = { package_sha256: prompt_sha256, method_sha256, observed_by: "claude-code-hook", at: clockIso(now) };
-  const bloquear = (cause) => advanceTo(replaceTask(artifact, {
+  const bloquear = (cause, nextAction = `lanzar ${taskId} con la herramienta de agentes del host y el prompt de \`operation prompt\`, y confirmar de nuevo`) => advanceTo(replaceTask(artifact, {
     ...task,
     state: "blocked",
     by: "coordinador",
     executor: null,
     delivery: { ...base, host_observation: observation ? { ...observation } : null, recipient: null, delivered: false },
-    blocked: { cause, next_action: `lanzar ${taskId} con la herramienta de agentes del host y el prompt de \`operation prompt\`, y confirmar de nuevo`, owner: "coordinador", executed: false },
+    blocked: { cause, next_action: nextAction, owner: "coordinador", executed: false },
   }), "running", `tarea ${taskId} no confirmada: ${cause}`);
-  if (!observation) return bloquear("delivery not observed by the host: no Pre/Post pair carries this prompt");
+  if (!observation) return bloquear("delivery not observed by the host: no Pre/Post pair carries this prompt",
+    `Comprueba si el lanzamiento ocurrió. Si el host no expone Pre/Post para esa herramienta, pasa el encargo completo al agente y registra el lanzamiento constatado con operation dispatch --task ${taskId}, externalExecutor y launchEvidence. Si el host sí expone los eventos, comprueba el hook y confirma solo después de observarlos.`);
   if ((task.consumed_tool_use_ids ?? []).includes(observation.tool_use_id)) return bloquear(`delivery already consumed: tool_use ${observation.tool_use_id} launched this task before; launch the worker again`);
   if (!present(observation.tool_use_id)) return bloquear("delivery not observed by the host: the observation names no tool_use");
   if (observation.prompt_sha256 !== prompt_sha256) return bloquear("delivery not observed by the host for this prompt: the observed fingerprint differs");
@@ -658,7 +666,10 @@ export function confirmObservedDelivery(artifact, taskId, { observation = null, 
   if (kitWorker) {
     const expectedType = kitWorkerAgentType();
     if (observation.worker_agent_type !== expectedType) return bloquear(`the commission reached an agent type other than this plugin's kit worker (${observation.worker_agent_type ?? "unknown"}, expected ${expectedType}): without its definition the method did not arrive`);
-    if (observation.definition_method_sha256 !== method_sha256) return bloquear("the kit worker definition did not carry the method pinned in the operation");
+    if (observation.definition_method_sha256 !== method_sha256) {
+      return bloquear(`the kit worker definition did not carry the method pinned in the operation (pinned: ${method_sha256}; observed: ${observation.definition_method_sha256 ?? "unavailable"})`,
+        "Usa la CLI y el plugin instalado cuya definición de lore-worker coincide con la huella fijada en la operación antes de volver a lanzar.");
+    }
     if (observation.worker_received !== "matched") return bloquear(`the kit worker's own transcript does not show the commission (${observation.worker_received ?? "unknown"})`);
   }
   return launchTask(artifact, taskId, { host: OBSERVED_OUT_OF_PROCESS, hostName, model, effort, process, now }, {
@@ -726,7 +737,12 @@ export async function deliverTask(artifact, taskId, { host = {}, hostName = null
 // "lo intente tres veces y fallo las tres".
 export function observeTask(artifact, taskId, { text = null, alive = null, at, signature = null, outcome = null } = {}) {
   const task = taskById(artifact, taskId);
-  if (task.state !== "running" && !(task.state === "blocked" && present(task.blocked?.cause))) {
+  const cancelled = outcome === "cancelled";
+  if (cancelled && (artifact.state !== "paused" || !["proposed", "running", "received"].includes(task.state)
+    || typeof text !== "string" || !text.trim())) {
+    throw new Error("cancelling a pending task requires a paused operation and the reason observed by the coordinator");
+  }
+  if (!cancelled && task.state !== "running" && !(task.state === "blocked" && present(task.blocked?.cause))) {
     throw new Error(`observeTask needs a running task, or one declared and not executed: ${taskId} is ${task.state}`);
   }
   if (signature !== null && signature !== undefined && typeof signature !== "string") {
@@ -738,6 +754,12 @@ export function observeTask(artifact, taskId, { text = null, alive = null, at, s
   const when = at === undefined ? new Date().toISOString() : at;
   const observedAt = typeof when === "number" ? when : Date.parse(when);
   if (observedAt > Date.now()) throw new Error("observe cannot claim a future observation");
+  if (cancelled) return replaceTask(artifact, {
+    ...task,
+    state: "cancelled",
+    overdue: false,
+    observations: [...(task.observations ?? []), { at: when, text, outcome, previous_state: task.state }],
+  });
   const overdue = present(task.deadline) ? observedAt > Date.parse(task.deadline) : task.overdue === true;
   const updated = replaceTask(artifact, {
     ...task,
@@ -825,9 +847,7 @@ function validObservationTime(at) {
 // mano y la barra ajena) y la FISICA (la junction o el enlace en un directorio intermedio): las
 // dos, porque una comparacion de cadenas no ve un enlace y un enlace si se ve.
 //
-// `output.path` y la ruta que se lee se comprueban las dos, para que el encargo no seDeclare fuera
-// y luego se lea un archivo de dentro: el bloqueo tiene que caer en el encargo, no solo en la
-// entrega.
+// `plan` comprueba el destino declarado y `receive` vuelve a comprobar el que efectivamente lee.
 function fueraDe(root, candidate) {
   if (!present(root) || !present(candidate)) return false;
   const base = resolve(root);
@@ -935,8 +955,11 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
     throw new Error(`receiveTask needs a running task: ${taskId} is ${task.state}`);
   }
   if (!present(root)) throw new Error(`receiveTask needs the operation root to check the delivered path stays inside it: ${taskId} has none`);
-  const escapada = [task.output?.path, file].find((candidate) => fueraDe(root, candidate));
-  if (present(escapada)) {
+  const plannedFile = task.output?.path;
+  const base = resolve(root);
+  const legacyCopy = path !== null && task.state === "blocked" && task.blocked?.cause === "out-of-root"
+    && present(plannedFile) && !contiene(base, resolve(base, plannedFile));
+  if (fueraDe(root, file) || (!legacyCopy && fueraDe(root, plannedFile))) {
     return replaceTask(artifact, {
       ...task,
       state: "blocked",
@@ -944,11 +967,13 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
       executor: task.executor ?? null,
       blocked: {
         cause: "out-of-root",
-        next_action: `copia la entrega dentro de ${resolve(root)} y vuelve a receive: una huella de fuera del proyecto no se sella en su FASES.md`,
+        next_action: `restaura el destino planificado dentro de ${base}. Si el plan anterior declaró una ruta externa, copia la entrega dentro de la raíz y pasa esa ruta a receive como path`,
         owner: "coordinador",
       },
     });
   }
+  // Una tarea anterior a la validación de plan conserva su destino original, incluso al recibir una copia local.
+  const expectedFile = legacyCopy ? file : plannedFile ?? file;
   // Se lee exactamente la ruta que fueraDe valido, resuelta contra el root de la operacion: una ruta
   // relativa cruda se resolveria contra el cwd del proceso y sellaria los bytes de un arbol ajeno.
   const archivo = resolve(root, String(file));
@@ -990,7 +1015,7 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
   const delivery = classifyDelegateOutput({
     exitCode,
     text,
-    expectedArtifacts: [task.output?.path ?? file],
+    expectedArtifacts: [expectedFile],
     artifactsPresent: [file],
     root,
   });
@@ -1512,11 +1537,13 @@ export function closeOperation(artifact, { verification, root = null } = {}) {
   assertObligationsMet(artifact, root);
   validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
   const abiertas = (artifact?.tasks ?? []).filter(
-    (task) => task.state !== "integrated" && !(task.state === "blocked" && present(task.blocked?.cause)),
+    (task) => task.state !== "integrated"
+      && !(task.state === "cancelled" && task.observations?.some(({ outcome, text }) => outcome === "cancelled" && present(text)))
+      && !(task.state === "blocked" && present(task.blocked?.cause)),
   );
   if (abiertas.length > 0) {
     throw new Error(
-      `closeOperation needs every task integrated or blocked with a reason: ${abiertas.map((task) => `${task.id} (${task.state})`).join(", ")}`,
+      `closeOperation needs every task integrated, cancelled or blocked with a reason: ${abiertas.map((task) => `${task.id} (${task.state})`).join(", ")}`,
     );
   }
   if (!(artifact?.tasks ?? []).some((task) => task.state === "integrated")) {

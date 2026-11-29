@@ -108,7 +108,7 @@ test("G01 literal produce el mismo contexto válido para los tres hosts", async 
   const v1Compact = { system: [] };
   openCode.event({ event: { type: "session.compacted", properties: { info: { id: "G01" } } } });
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Compact);
-  assert.equal(v1Compact.system[0], emitted);
+  assert.match(v1Compact.system[0], /tripletes enrutados para la tarea/);
   const v1Next = { system: [] };
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Next);
   assert.equal(v1Next.system[0], emitted, "OpenCode rearma el sistema en cada petición: la apertura sigue presente");
@@ -134,7 +134,7 @@ test("OpenCode V2 mantiene el contexto común en cada petición, también tras s
   await new Promise(resolve => setImmediate(resolve));
   const compactada = { sessionID: v2Session, system: [] };
   await v2Hooks.context(compactada);
-  assert.equal(compactada.system[0].text, expected);
+  assert.match(compactada.system[0].text, /tripletes enrutados para la tarea/);
   const siguiente = { sessionID: compactada.sessionID, system: [] };
   await v2Hooks.context(siguiente);
   assert.equal(siguiente.system[0].text, expected);
@@ -183,9 +183,13 @@ test("compactación reserva el pie y mide el envoltorio JSON con esenciales pres
   const names = Array.from({ length: 80 }, (_, i) => `canon/modulo-${i}-${"x".repeat(30)}.md`);
   put(root, "AGENTS.md", `<!-- lore:always-on -->\n${names.map((name) => `- \`${name}\``).join("\n")}\n<!-- /lore:always-on -->\n`);
   names.forEach((name) => put(root, name));
-  const context = contextFor(root, { absolute: true });
+  put(root, "lore/enrutamiento.md", "# Rutas de los árboles hermanos\n");
+  const context = contextFor(root, { absolute: true, compacted: true });
   assert.match(context, /Base: /); assert.match(context, /AGENTS\.md/); assert.match(context, /lore\/index\.md/);
   assert.match(context, /FASES\.md/); assert.match(context, /Abre estos archivos y declara el triplete/);
+  assert.match(context, /^lore\/enrutamiento\.md$/m);
+  assert.match(context, /Aunque el resumen indique seguir sin recapitular/);
+  assert.match(context, /tripletes enrutados para la tarea/);
   assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
 });
 
@@ -214,7 +218,7 @@ test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al 
     input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "compact", hook_event_name: "SessionStart" }),
     encoding: "utf8",
   })).hookSpecificOutput.additionalContext);
-  assert.equal(contextos[0], contextFor(project, { absolute: true }));
+  assert.equal(contextos[0], contextFor(project, { absolute: true, compacted: true }));
   assert.equal(contextos[1], contextos[0]);
 });
 

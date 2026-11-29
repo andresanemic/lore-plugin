@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { createArtifact, operationEntry, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
 import { planTask, taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 import { writeSessionRoot } from "../hooks/lore-state.mjs";
+import { observeDelivery } from "../hooks/delivery-observer.mjs";
 const guard = await import("../hooks/delegation-guard.mjs").catch(() => null);
 const delegationBlock = guard?.delegationBlock ?? (async () => null);
 
@@ -16,7 +17,7 @@ const HOOK = fileURLToPath(new URL("../hooks/delegation-guard.mjs", import.meta.
 const E26 = JSON.parse(readFileSync(new URL("./fixtures/e27-e26-probes.json", import.meta.url), "utf8"));
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
-function fixture({ operation = true, exception = null, taskState = "proposed", sources = ["encargo.md"] } = {}) {
+function fixture({ operation = true, operationState, exception = null, taskState = "proposed", sources = ["encargo.md"] } = {}) {
   const root = mkdtempSync(join(tmpdir(), "lore-delegation-"));
   mkdirSync(join(root, "lore"), { recursive: true });
   writeFileSync(join(root, "CLAUDE.md"), "# Test tree\n");
@@ -25,6 +26,7 @@ function fixture({ operation = true, exception = null, taskState = "proposed", s
   writeFileSync(join(root, "encargo.md"), "# Encargo\n", "utf8");
   if (operation) {
     const artifact = createArtifact({ goal: "test delegation gate", owner: "test" });
+    if (operationState) artifact.state = operationState;
     artifact.tasks = [{ id: "t1", state: taskState, output: { path: "salida/result.md" }, sources, observations: exception ? [{ text: exception }] : [] }];
     writeFileSync(join(root, "FASES.md"), `# FASES\n\n## Operaciones\n\n<!-- vespi:operacion ${artifact.id} -->\n\n\`\`\`json\n${JSON.stringify(artifact)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`, "utf8");
   }
@@ -67,6 +69,92 @@ test("does not trigger on grep text or version checks", (t) => {
   assert.equal(call(root, "Bash", { command: 'grep "codex exec" archivo' }), null);
   assert.equal(call(root, "Bash", { command: "codex --version" }), null);
   assert.equal(call(root, "Bash", { command: "codex debug prompt-input" }), null);
+});
+
+test("distinguishes launch help, script mentions and PowerShell file writes from delegation", async (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "report.sh"), "# Mention codex exec in the report\nprintf '%s\\n' 'codex exec and opencode run'\n");
+  for (const command of ["codex exec --help", "opencode run --help", "./report.sh"]) {
+    assert.equal(await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command } }), null, command);
+  }
+  const command = "@'\ncodex exec is the name of the CLI command\n'@ | Set-Content note.txt";
+  const shell = { cwd: root, tool_name: "exec_command", tool_input: { cmd: command, shell: "powershell" } };
+  assert.equal(await delegationBlock(shell), null);
+  shell.tool_input.cmd += "\ncodex exec unplanned";
+  assert.match(await delegationBlock(shell), /falta un encargo/);
+});
+
+test("reports which root and open operation were checked", async (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const reason = await delegationBlock({ cwd: root, tool_name: "Agent", tool_input: { prompt: "" } });
+  assert.ok(reason.includes(root));
+  assert.ok(reason.includes(operationEntry({ root }).id));
+});
+
+test("paused operations do not require a brief and cannot authorize another operation's launch", async (t) => {
+  const root = fixture({ operationState: "paused" }); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const data = { cwd: root, tool_name: "Bash", tool_input: { command: "codex exec unplanned" } };
+  assert.equal(await delegationBlock(data), null);
+  const busy = fixture({ sources: [] }); t.after(() => rmSync(busy, { recursive: true, force: true }));
+  const session_id = `delegation-paused-${Date.now()}-${Math.random()}`;
+  writeSessionRoot(session_id, busy);
+  data.session_id = session_id;
+  data.tool_input.command = `codex exec "Lee ${join(root, "encargo.md")}"`;
+  assert.match(await delegationBlock(data), /falta un encargo/);
+});
+
+test("a terminal workdir can select a distinct active operation only with its planned brief", async (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const workdir = fixture({ operationState: "authorized" }); t.after(() => rmSync(workdir, { recursive: true, force: true }));
+  rmSync(join(workdir, "CLAUDE.md"));
+  const session_id = `delegation-workdir-${Date.now()}-${Math.random()}`;
+  writeSessionRoot(session_id, root);
+  const data = { cwd: workdir, session_id, tool_name: "Bash", tool_input: { workdir, command: `codex exec "Lee ${join(workdir, "encargo.md")}"` } };
+  assert.equal(await delegationBlock(data), null);
+  data.tool_input.command = `codex exec "Lee ${join(root, "encargo.md")}"`;
+  assert.equal(await delegationBlock(data), null, "the worker can run elsewhere while using the session's explicit brief");
+  data.tool_input.command = `codex exec "Lee ${join(workdir, "unplanned", "encargo.md")}"`;
+  assert.match(await delegationBlock(data), /falta un encargo/);
+  data.tool_input.command = "codex exec unplanned";
+  assert.match(await delegationBlock(data), /falta un encargo/);
+});
+
+test("native guard and observer agree on the explicit operation in a distinct cwd", async (t) => {
+  const root = fixture(); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = fixture(); t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const session_id = `delegation-native-root-${Date.now()}-${Math.random()}`;
+  writeSessionRoot(session_id, root);
+  let artifact = createArtifact({ goal: "native delegation", owner: "test", scope: "scope", expected_effect: { kind: "none" }, done: "done", roles: ["worker"], verifier: "verify" });
+  artifact = transitionArtifact(artifact, { state: "authorized", note: "test" });
+  artifact = planTask(artifact, { role: "worker", question: "inspect the brief", scope: "scope", done_criterion: "done", proof: "proof", output: { path: "salida/result.md" }, sources: ["encargo.md"], timeoutMs: 60000, nextCheckAt: new Date(Date.now() + 60000).toISOString() }).artifact;
+  writeFileSync(join(cwd, "FASES.md"), `## Operaciones\n\n<!-- vespi:operacion ${artifact.id} -->\n\n\`\`\`json\n${JSON.stringify(artifact)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`);
+  const task = taskPrompt(artifact, "t1");
+  const data = { cwd, session_id, tool_name: "Agent", tool_input: { prompt: task.reference } };
+  assert.equal(await delegationBlock(data), null);
+  const pre = await observeDelivery("pre", data);
+  assert.equal(pre.hookSpecificOutput.updatedInput.prompt, task.prompt);
+  await observeDelivery("post", { ...data, tool_input: { prompt: task.prompt } });
+  assert.equal(readFileSync(join(cwd, ".lore-deliveries.jsonl"), "utf8").trim().split("\n").length, 2);
+  assert.equal(existsSync(join(root, ".lore-deliveries.jsonl")), false);
+  const wrong = { ...data, tool_input: { prompt: task.reference.replace(/[0-9a-f]{64}$/, "f".repeat(64)) } };
+  assert.match(await delegationBlock(wrong), /falta un encargo/);
+  writeFileSync(join(root, "FASES.md"), readFileSync(join(cwd, "FASES.md")));
+  assert.match(await delegationBlock(data), /dos raíces/);
+});
+
+test("a launcher's positional identifier resolves the exact planned path in its prompt", async (t) => {
+  const root = fixture({ sources: ["docs/encargos/999-prueba.md"] }); t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, "docs", "encargos");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "999-prueba.md"), "# Planned brief\n");
+  writeFileSync(join(root, "lanzar-encargo-codex.sh"), `#!/bin/bash\nE="$1"; M="$2"\nnohup codex exec -m "$M" "Lee ${dir.replaceAll("\\", "/")}/$E.md y ejecuta"\n`);
+  const data = { cwd: root, tool_name: "Bash", tool_input: { command: "bash ./lanzar-encargo-codex.sh 999-prueba sol medium" } };
+  assert.equal(await delegationBlock(data), null);
+  data.tool_input.command = "bash ./lanzar-encargo-codex.sh 998-distinto sol medium";
+  assert.match(await delegationBlock(data), /falta un encargo/);
+  writeFileSync(join(root, "lanzar-encargo-codex.sh"), `#!/bin/bash\nE="$1"\nnohup codex exec "Lee ${dir.replaceAll("\\", "/")}/$E.md"\ncodex exec "segundo trabajo sin encargo"\n`);
+  data.tool_input.command = "bash ./lanzar-encargo-codex.sh 999-prueba";
+  assert.match(await delegationBlock(data), /falta un encargo/);
 });
 
 test("blocks Claude Code Agent without a commission in the prompt", (t) => {

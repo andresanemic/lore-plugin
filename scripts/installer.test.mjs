@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 
@@ -507,8 +507,8 @@ test("la entrada local de Claude se instala dos veces en un HOME vacío sin sali
   assert.equal(first.cli.verified, true);
   assert.equal(second.cli.verified, true);
   assert.equal(existsSync(join(home, ".lore-plugin", "entry", "claude", "scripts", "lore-cli.mjs")), true);
-  assert.equal(first.cli.cliRoot.startsWith(home), true);
-  assert.equal(second.cli.cliRoot.startsWith(home), true);
+  assert.equal(relative(home, first.cli.cliRoot), ".lore-plugin");
+  assert.equal(relative(home, second.cli.cliRoot), ".lore-plugin");
 });
 
 // H15: un `transaction.json` truncado lanzaba `SyntaxError` fuera de todo `try`, dejaba el
@@ -564,4 +564,20 @@ test("la instalación en Codex refresca la copia que Codex guarda por versión, 
   const failed = refreshCodexPlugin({ run: () => ({ status: 1 }) });
   assert.equal(failed.refreshed, false);
   assert.match(failed.message, /codex plugin add lore@personal/);
+});
+
+test("el instalador ejecuta el shim de Codex en Windows sin DEP0190", { skip: process.platform !== "win32" }, () => {
+  const bin = mkdtempSync(join(tmpdir(), "lore-codex-shim-"));
+  try {
+    writeFileSync(join(bin, "codex.cmd"), "@echo SHIM: %*\r\n");
+    const env = { ...process.env };
+    const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "Path";
+    env[pathKey] = bin + ";" + (env[pathKey] ?? "");
+    const result = spawnSync(process.execPath, ["--trace-deprecation", "--input-type=module", "-e",
+      "import { refreshCodexPlugin } from './installer.mjs'; if (!refreshCodexPlugin().refreshed) process.exitCode = 1;",
+    ], { cwd: new URL(".", import.meta.url), env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /SHIM: plugin add lore@personal/);
+    assert.doesNotMatch(result.stderr, /DEP0190/);
+  } finally { rmSync(bin, { recursive: true, force: true }); }
 });

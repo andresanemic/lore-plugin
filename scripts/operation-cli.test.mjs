@@ -6,7 +6,7 @@ import { proofAt } from "../bench/verification-fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFile, spawnSync } from "node:child_process";
-import { access, cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -257,6 +257,104 @@ test("plan rechaza el encargo incompleto y no escribe nada", async (t) => {
   assert.equal(p.code, 1);
   assert.equal(p.json.ok, false);
   assert.equal(await readFile(join(root, "FASES.md"), "utf8"), antes);
+});
+
+test("RC4 B06: plan rechaza una salida ajena y conserva la operación sin tarea", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const outside = await proyecto(t);
+  const p = run(["plan", "--root", root, "--id", id, "--json", j(encargoDaimon(outside))]);
+  assert.equal(p.code, 1);
+  assert.match(p.json.error, /output\.path.*inside.*root/);
+  assert.deepEqual(loadOperationStateSync(root, id).tasks ?? [], []);
+});
+
+test("RC4 B16: plan persiste la ruta explícita del encargo", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const file = "encargo con espacios.md";
+  await writeFile(join(root, file), "Encargo local\n");
+  const p = run(["plan", "--root", root, "--id", id, "--json", j({ ...encargoDaimon(root), commission_path: file })]);
+  assert.equal(p.code, 0, p.err);
+  assert.equal(p.json.taskRecord.commission_path, file);
+  assert.equal(loadOperationStateSync(root, id).tasks[0].commission_path, file);
+});
+
+test("RC4 B05: entry de worker deriva a prompt y confirmación del host, sin fingir despacho", async (t) => {
+  const { root, id } = await conOperacion(t);
+  run(["plan", "--root", root, "--id", id, "--json", j({ ...encargoDaimon(root), role: "worker", scope: "este proyecto", done_criterion: "archivo presente", proof: "leer el archivo" })]);
+  const entry = run(["entry", "--root", root]).json;
+  assert.equal(entry.next_step, "prompt t1");
+  assert.match(entry.instruction, /confirm-delivery/);
+  assert.equal(loadOperationStateSync(root, id).tasks[0].state, "proposed");
+});
+
+test("RC4 Tellus: Codex sin observación ofrece despacho externo y no certifica entrega", async (t) => {
+  const { root, id } = await conOperacion(t);
+  run(["plan", "--root", root, "--id", id, "--json", j({ ...encargoDaimon(root), role: "worker", scope: "este proyecto", done_criterion: "archivo presente", proof: "leer el archivo" })]);
+  const taskArgs = ["--root", root, "--id", id, "--task", "t1"];
+  const confirmation = run(["confirm-delivery", ...taskArgs, "--json", j({ hostName: "codex" })]);
+  assert.equal(confirmation.json.task.state, "blocked");
+  assert.equal(confirmation.json.task.delivery.delivered, false);
+  assert.match(confirmation.json.task.blocked.next_action, /encargo completo.*externalExecutor.*launchEvidence/);
+
+  const dispatch = run(["dispatch", ...taskArgs, "--json", j({ hostName: "codex", externalExecutor: "observador", launchEvidence: "envío seguido por el coordinador" })]);
+  assert.equal(dispatch.json.task.state, "running");
+  assert.equal(dispatch.json.task.executor.declared, true);
+  assert.equal(dispatch.json.task.delivery.host_observation, null);
+  await writeFile(join(root, "daimon.md"), "entrega comprobada\n");
+  assert.equal(run(["receive", ...taskArgs]).json.task.state, "received");
+});
+
+test("RC4 Tellus: entry de pausa conserva los recibos e indica la retoma de la operación", async (t) => {
+  const { root, id } = await conOperacion(t);
+  await readyToReceive(root, id);
+  const received = run(["receive", "--root", root, "--id", id, "--task", "t1"]);
+  assert.equal(received.json.task.state, "received");
+  run(["pause", "--root", root, "--id", id, "--json", j({ note: "El corte fue descartado" })]);
+  const entry = run(["entry", "--root", root]).json;
+  assert.equal(entry.state, "paused");
+  assert.equal(entry.next_step, "resume");
+  assert.equal(entry.declared_next_action, "resume");
+  const task = loadOperationStateSync(root, id).tasks[0];
+  assert.equal(task.received.sha256, received.json.task.received.sha256);
+});
+
+test("RC4 Tellus: observe retira encargos vencidos y conserva el recibo del corte descartado", async (t) => {
+  const { root, id } = await conOperacion(t);
+  const op = ["--root", root, "--id", id];
+  await readyToReceive(root, id);
+  const received = run(["receive", ...op, "--task", "t1"]).json.task.received;
+  run(["plan", ...op, "--json", j(encargoDaimon(root))]);
+  for (const task of ["t3", "t4"]) {
+    run(["plan", ...op, "--json", j(encargoDaimon(root))]);
+    run(["dispatch", ...op, "--task", task, "--json", j({ externalExecutor: "lector", launchEvidence: "ejecución seguida por el coordinador" })]);
+  }
+  run(["pause", ...op, "--json", j({ note: "Volver al primer borrador" })]);
+  const retire = (task, text) => run(["observe", ...op, "--task", task, "--json", j({ outcome: "cancelled", text })]);
+  assert.equal(retire("t2", "").code, 1, "una cancelación requiere una razón");
+  for (const [task, reason] of [
+    ["t1", "El dueño descartó este corte"],
+    ["t2", "El insumo cambió antes del lanzamiento"],
+    ["t3", "El host interrumpió al lector"],
+    ["t4", "El host interrumpió al lector"],
+  ]) {
+    const result = retire(task, reason);
+    assert.equal(result.code, 0, result.err);
+    assert.equal(result.json.task.state, "cancelled");
+    assert.equal(result.json.task.observations.at(-1).text, reason);
+  }
+  const status = run(["status", ...op]).json;
+  assert.equal(status.state, "paused");
+  assert.deepEqual(status.tasks.map(({ state, overdue }) => [state, overdue]), Array(4).fill(["cancelled", false]));
+  assert.deepEqual(run(["entry", "--root", root]).json.pending_by_role, []);
+  const stored = loadOperationStateSync(root, id);
+  assert.deepEqual(stored.tasks[0].received, received);
+  assert.equal(stored.tasks[2].executor.by, "lector");
+  assert.deepEqual(stored.tasks.map(task => task.observations.at(-1).previous_state), ["received", "proposed", "running", "running"]);
+  assert.match(run(["confirm-delivery", ...op, "--task", "t3"]).err, /cancelled/);
+  assert.equal(run(["status", ...op]).json.state, "paused");
+  assert.equal(run(["resume", ...op]).json.state, "running");
+  assert.equal(run(["plan", ...op, "--json", j(encargoDaimon(root))]).json.task, "t5");
+  assert.equal(run(["entry", "--root", root]).json.next_step, "dispatch t5");
 });
 
 // La ruta no se abre por escribir un nombre. Este proceso no expone `execute` —no tiene con quien
@@ -542,7 +640,7 @@ test("consult conecta lectura LUS situada con decisión y conserva procedencia",
   assert.equal(entry.transport, "local");
   assert.equal(entry.status, "consulted");
   assert.equal(entry.requested_source, "lus-fixture.md");
-  assert.equal(entry.source, source);
+  assert.equal(entry.source, await realpath(source));
   assert.equal(entry.decision.after, "read evidence");
   assert.match(entry.digest, /^[a-f0-9]{64}$/);
   assert.match(entry.transport_limit, /MCP.*unavailable/i);

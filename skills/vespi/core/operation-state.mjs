@@ -880,7 +880,7 @@ const NEXT_FOR_TASK = {
 function pendingByRole(artifact) {
   const porRol = new Map();
   for (const task of artifact?.tasks ?? []) {
-    if (task.state === "integrated") continue;
+    if (["integrated", "cancelled"].includes(task.state)) continue;
     const role = task.role ?? "unknown";
     if (!porRol.has(role)) porRol.set(role, []);
     porRol.get(role).push({
@@ -897,7 +897,9 @@ function nextStep(artifact, pending) {
   // Nadie autorizo a correr: lo primero sigue siendo la autorizacion, y ningun comando de tarea
   // puede adelantarla (la misma razon por la que `prepared` no es despachable en el coordinador).
   if (artifact.state === "prepared") return "authorize";
+  if (artifact.state === "paused") return nextLegitimateAction(artifact);
   const first = pending[0]?.tasks?.[0];
+  if (first?.state === "proposed" && pending[0].role === "worker") return `prompt ${first.id}`;
   if (first) return `${NEXT_FOR_TASK[first.state] ?? "decide"} ${first.id}`;
   // Nada pendiente y tampoco nada que cerrar: la operacion esta esperando una decision de quien
   // coordina, y nombrarla asi es mas honesto que inventar un paso.
@@ -910,9 +912,11 @@ export function nextLegitimateAction(artifact) {
   if (artifact?.state === "prepared") return "authorize";
   const retry = retryGate(artifact);
   if (retry.blocked) return retry.stop.status === "requires_arbitration" ? "arbitrate_retry_search" : "stop_and_search";
+  if (artifact?.state === "paused") return "resume";
   const pending = pendingByRole(artifact);
   const first = pending[0]?.tasks?.[0];
   if (first?.blocked?.cause === "retry-ready" && artifact.retry_stop?.status === "resolved") return `dispatch ${first.id}`;
+  if (first?.state === "proposed" && pending[0].role === "worker") return `prompt ${first.id}`;
   if (first) return `${NEXT_FOR_TASK[first.state] ?? "decide"} ${first.id}`;
   if (artifact?.state === "unknown") return "reconcile";
   if (artifact?.state === "blocked") return "decide";

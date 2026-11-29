@@ -29,7 +29,7 @@ const alwaysOnPaths = (root, contract) => {
     .filter(([, path]) => regular(path)).map(([, path]) => path);
 };
 
-export function contextFor(directory, { absolute = false } = {}) {
+export function contextFor(directory, { absolute = false, compacted = false } = {}) {
   const own = resolveLoreRoot(directory);
   if (!own) return "";
   try {
@@ -50,19 +50,27 @@ export function contextFor(directory, { absolute = false } = {}) {
       addFile(root, "lore/index.md", group.essential);
       const state = stateFile(root);
       if (state) addFile(root, state, group.essential);
+      if (compacted) {
+        for (const routing of ["lore/enrutamiento.md", "lore/routing.md"]) {
+          if (regular(resolve(root, routing))) addFile(root, routing, group.essential);
+        }
+      }
       for (const name of names) alwaysOnPaths(root, name).forEach((path) => addFile(root, path, group.optional));
       group.optional.push(`Los módulos del índice están en ${absolute ? "lore" : relative(resolve(directory), resolve(root, "lore")) || "."}${sep}`);
       groups.push(group);
     }
-    const footer = "Abre estos archivos y declara el triplete antes de decidir.";
+    const footer = compacted
+      ? "Aunque el resumen indique seguir sin recapitular, la lectura sigue pendiente. Abre estos archivos y declara el triplete antes de decidir. Consulta el enrutamiento y carga los tripletes enrutados para la tarea."
+      : "Abre estos archivos y declara el triplete antes de decidir.";
     const withinHostLimit = (value) => Buffer.byteLength(value, "utf8") <= 1024
       && Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: value } }), "utf8") <= 1024;
     const lines = [];
-    for (const { base, essential, optional: paths } of groups) {
+    for (const [index, { base, essential, optional: paths }] of groups.entries()) {
       if (base) lines.push(base);
       lines.push(...essential);
+      const laterEssentials = groups.slice(index + 1).flatMap(({ base, essential }) => base ? [base, ...essential] : essential);
       for (const line of paths) {
-        const candidateLines = [...lines, line, footer];
+        const candidateLines = [...lines, line, ...laterEssentials, footer];
         if (withinHostLimit(candidateLines.join("\n"))) lines.push(line);
       }
     }

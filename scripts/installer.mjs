@@ -276,7 +276,7 @@ function assertInsidePerimeter({ home, target, label }) {
 
   const partes = rel.split(sep).filter(Boolean);
   let cursor = base;
-  for (const parte of partes) {
+  for (const [index, parte] of partes.entries()) {
     cursor = join(cursor, parte);
     let st;
     try {
@@ -290,7 +290,7 @@ function assertInsidePerimeter({ home, target, label }) {
     if (st.isSymbolicLink()) {
       throw new Error(`${label}: refusing a symbolic-link component at ${cursor} (the write would land outside the declared destination)`);
     }
-    if (cursor !== destino && !st.isDirectory()) {
+    if (index < partes.length - 1 && !st.isDirectory()) {
       throw new Error(`${label}: refusing non-directory path component at ${cursor}`);
     }
   }
@@ -778,8 +778,11 @@ export function installCodex({ home, packageRoot }) {
 // Codex guarda su propia copia del plugin por versión y no ve la nueva hasta `codex plugin add`;
 // sin ese paso, `/hooks` no pide aprobar nada (humo final de la campaña 2.6, 2026-11-28).
 const CODEX_REFRESH = ["plugin", "add", "lore@personal"];
-const defaultRun = (cmd, args) => spawnSync(cmd, args, { stdio: "inherit", shell: process.platform === "win32" });
-export function refreshCodexPlugin({ run = defaultRun } = {}) {
+// El shell de Windows encuentra codex.cmd. El comando completo es fijo.
+const runCodexRefresh = () => process.platform === "win32"
+  ? spawnSync("codex plugin add lore@personal", { stdio: "inherit", shell: true })
+  : spawnSync("codex", CODEX_REFRESH, { stdio: "inherit" });
+export function refreshCodexPlugin({ run = runCodexRefresh } = {}) {
   const result = run("codex", CODEX_REFRESH);
   if (!result.error && result.status === 0) return { refreshed: true, message: "Codex plugin refreshed (codex plugin add lore@personal)." };
   return { refreshed: false, message: "Could not refresh Codex's copy. Run: codex plugin add lore@personal" };

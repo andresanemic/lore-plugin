@@ -229,8 +229,8 @@ function puertaDeOperacion(raiz) {
   const idOperacion = idSeguro(entrada.id);
   const estadoSeguro = (state) => estadosValidos.has(state) ? state : "estado";
   const siguienteSeguro = (step) => {
-    if (["authorize", "close", "decide"].includes(step)) return step;
-    const match = typeof step === "string" && /^(dispatch|receive|resolve|review|verify|integrate) (t[1-9][0-9]{0,2})$/.exec(step);
+    if (["authorize", "close", "decide", "resume"].includes(step)) return step;
+    const match = typeof step === "string" && /^(dispatch|prompt|receive|resolve|review|verify|integrate) (t[1-9][0-9]{0,2})$/.exec(step);
     return match ? `${match[1]} ${match[2]}` : "paso";
   };
   const pendiente = (entrada.pending_by_role ?? [])

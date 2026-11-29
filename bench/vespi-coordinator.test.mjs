@@ -336,6 +336,45 @@ test("receive compara identidad de ruta normalizada y sigue rechazando una entre
   assert.equal(rejected.tasks[0].blocked.cause, "out-of-root");
 });
 
+test("RC4 B07: una tarea anterior con salida ajena admite la copia explícita dentro del proyecto", async (t) => {
+  const root = await proyecto(t);
+  const outside = await proyecto(t);
+  const oldOutput = join(outside, "daimon.md");
+  const { f, a } = await autorizada();
+  const planned = f.planTask(a, daimon(root, { output: { path: oldOutput } })).artifact;
+  const running = f.dispatchTask(planned, "t1", { host: HOST_CON_EJECUTOR });
+  const blocked = await f.receiveTask(running, "t1", { root });
+  assert.equal(blocked.tasks[0].blocked.cause, "out-of-root");
+  const content = "copia local y revisable\n";
+  await writeFile(join(root, "copia.md"), content);
+  const premature = await f.receiveTask(running, "t1", { root, path: "copia.md" });
+  assert.equal(premature.tasks[0].blocked.cause, "out-of-root");
+  const received = await f.receiveTask(blocked, "t1", { root, path: "copia.md" });
+  assert.equal(received.tasks[0].state, "received");
+  assert.equal(received.tasks[0].output.path, oldOutput);
+  assert.equal(received.tasks[0].received.sha256, createHash("sha256").update(content).digest("hex"));
+  assert.equal(received.tasks[0].received.path, join(root, "copia.md"));
+});
+
+test("RC4 B12: una definición de worker de otra versión se bloquea con ambas huellas", async (t) => {
+  const root = await proyecto(t);
+  const { f, a } = await autorizada();
+  const { taskPrompt, confirmObservedDelivery } = await import("../skills/vespi/core/coordinator.mjs");
+  const planned = f.planTask(a, { ...daimon(root), role: "worker", scope: "fixture", done_criterion: "leer", proof: "local" }).artifact;
+  const prompt = taskPrompt(planned, "t1");
+  const installed = "a".repeat(64);
+  const result = confirmObservedDelivery(planned, "t1", {
+    hostName: "claude-code",
+    observation: { route: "kit-worker", transcript: "matched", tool_use_id: "fixture-worker", prompt_sha256: prompt.commission_sha256,
+      worker_agent_type: "lore:lore-worker", definition_method_sha256: installed, worker_received: "matched" },
+  });
+  assert.equal(result.tasks[0].state, "blocked");
+  assert.equal(result.tasks[0].delivery.delivered, false);
+  assert.ok(result.tasks[0].blocked.cause.includes(installed));
+  assert.ok(result.tasks[0].blocked.cause.includes(prompt.method_sha256));
+  assert.match(result.tasks[0].blocked.next_action, /CLI.*plugin instalado/);
+});
+
 test("despacho externo declarado queda en curso, pero requiere receive y mantiene verificacion independiente", async (t) => {
   const root = await proyecto(t);
   const { f, a } = await autorizada();

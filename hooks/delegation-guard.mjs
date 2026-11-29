@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fasesFileOf, operationEntry } from "../skills/vespi/core/operation-state.mjs";
+import { fasesFileOf, operationEntry, resumeArtifact } from "../skills/vespi/core/operation-state.mjs";
 import { taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
 import { readSessionRoot } from "./lore-state.mjs";
@@ -63,6 +63,11 @@ function commandParts(text, posix = true) {
       continue;
     }
     if (quote) { if (c === quote) quote = ""; continue; }
+    if (!posix && c === "@" && ["'", '"'].includes(text[i + 1])) {
+      const quoteMark = text[i + 1];
+      const hereString = new RegExp("^@" + quoteMark + "[ \\t]*\\r?\\n[\\s\\S]*?^" + quoteMark + "@", "m").exec(text.slice(i));
+      if (hereString?.index === 0) { i += hereString[0].length - 1; continue; }
+    }
     if (c === "'" || c === '"') { quote = c; continue; }
     if (/[;&|\n()]/.test(c)) { if (text.slice(start, i).trim()) parts.push(text.slice(start, i).trim()); start = i + 1; }
   }
@@ -95,6 +100,8 @@ function invocationSegments(command, depth = 0, cwd = process.cwd(), posix = tru
     if (cmdAt >= 0) {
       const cli = executable(part[cmdAt]);
       const args = part.slice(cmdAt + 1);
+      if (args.length === 2 && args[1] === "--help"
+        && (cli === "codex" && args[0] === "exec" || cli === "opencode" && args[0] === "run")) continue;
       if ((cli === "codex" && args.some((arg, i) => arg.toLowerCase() === "exec" && i < 4))
           || (cli === "opencode" && args.some((arg, i) => arg.toLowerCase() === "run" && i < 4))
           || (cli === "claude" && args.some((arg) => ["-p", "--print"].includes(arg.toLowerCase())))) {
@@ -135,7 +142,26 @@ function toolPayload(data) {
   }
   if (!["bash", "shell", "exec_command", "powershell"].includes(tool)) return [];
   const command = typeof input.command === "string" ? input.command : typeof input.cmd === "string" ? input.cmd : "";
-  return invocationSegments(command, 0, data?.cwd || process.cwd(), !["powershell", "cmd"].includes(tool)).map((segment) => ({ ...segment, native: false, authorizationPayload: segment.command }));
+  const shell = executable(typeof input.shell === "string" ? input.shell : tool === "exec_command" && process.platform === "win32" ? "powershell" : tool);
+  const cwd = typeof input.workdir === "string" && input.workdir ? input.workdir : data?.cwd || process.cwd();
+  return invocationSegments(command, 0, cwd, !["powershell", "pwsh", "cmd"].includes(shell)).map((segment) => ({ ...segment, native: false, authorizationPayload: segment.command }));
+}
+
+function scriptInvocations(action, scriptPath, text) {
+  const body = text.replace(/^[ \t]*#.*$/gm, "").replace(/\\\r?\n/g, " ");
+  const posix = !/\.ps1$/i.test(scriptPath);
+  const launches = invocationSegments(body, 0, action.cwd, posix).filter((part) => !part.script);
+  const mayLaunch = commandParts(body, posix).some((part) => !/^(?:echo|printf|grep|rg|Write-Output)(?:\s|$)/i.test(part)
+    && /\b(?:codex|opencode|claude)\b/i.test(part));
+  if (!launches.length && !mayLaunch) return [];
+  const resolvedBrief = action.args.length >= 2 ? resolve(scriptPath, "..", action.args[0], action.args[1]) : null;
+  const positional = new Map([...body.matchAll(/\b([A-Za-z_]\w*)="\$(\d+)"(?=[\s;]|$)/g)]
+    .map(([, name, position]) => [name, action.args[Number(position) - 1]]));
+  const prompts = launches.flatMap(({ args }) => args.filter((arg) => /\$[A-Za-z_]\w*\.md\b/.test(arg))
+    .map((arg) => arg.replace(/\$([A-Za-z_]\w*)/g, (token, name) => positional.get(name) ?? token)));
+  if (prompts.length === 1 && launches.length === 1) return [{ ...action, payload: prompts[0] }];
+  if (launches.length > 1) return launches.map((launch) => ({ ...action, payload: launch.command }));
+  return [{ ...action, payload: action.args.join(" "), resolvedBrief }];
 }
 
 function taskPaths(task) {
@@ -149,16 +175,22 @@ function fileExists(path, root) {
   catch { return false; }
 }
 
-function mentions(payload, path, root) {
-  const forms = [path, relative(root, resolve(root, path)), resolve(root, path)].filter(Boolean);
-  const normalized = String(payload).replaceAll("\\", "/").toLowerCase();
+function mentions(payload, path, root, absoluteOnly) {
+  const absolute = resolve(root, path);
+  const local = relative(root, absolute);
+  const forms = absoluteOnly ? [absolute] : [path, local, `./${local}`, absolute].filter(Boolean);
+  const normalize = (value) => {
+    const slashes = value.replace(/[\\/]+/g, "/");
+    return process.platform === "win32" ? slashes.toLowerCase() : slashes;
+  };
+  const normalized = normalize(String(payload));
   return forms.some((form) => {
-    const needle = form.replaceAll("\\", "/").toLowerCase();
+    const needle = normalize(form);
     let index = normalized.indexOf(needle);
     while (index >= 0) {
       const before = normalized[index - 1] ?? " ";
       const after = normalized[index + needle.length] ?? " ";
-      if (!/[a-z0-9_.-]/i.test(before) && !/[a-z0-9_.-]/i.test(after)) return true;
+      if (!/[a-z0-9_./-]/i.test(before) && !/[a-z0-9_./-]/i.test(after)) return true;
       index = normalized.indexOf(needle, index + 1);
     }
     return false;
@@ -205,26 +237,66 @@ function nativeTask(payload, artifacts) {
   } catch { return false; }
 }
 
+async function activeState(jurisdiction) {
+  const statePath = fasesFileOf(jurisdiction);
+  try { if (!lstatSync(statePath).isFile()) return []; } catch { return []; }
+  const entry = operationEntry({ root: jurisdiction });
+  if (!entry.open) return [];
+  const ids = [entry.id, ...(entry.also_open ?? [])].filter(Boolean);
+  const artifacts = await Promise.all(ids.map((id) => readOperation({ root: jurisdiction, id })));
+  return artifacts.filter((artifact) => artifact.state !== "paused");
+}
+
+const canDelegate = (artifact) => artifact.state !== "prepared" && resumeArtifact(artifact).allowed;
+const exactRoot = (cwd) => typeof cwd === "string" && cwd ? resolve(cwd) : null;
+const sessionRoot = (data, cwd) => resolveLoreRoot(readSessionRoot(data?.session_id) ?? cwd) ?? exactRoot(cwd);
+
+export async function nativeOperationRoot(data, cwd, payload) {
+  const root = sessionRoot(data, cwd);
+  const explicit = exactRoot(cwd);
+  if (!explicit || explicit === root || !/^@lore-task |^# Task \S+ of operation /m.test(payload)) return root;
+  const alternate = await activeState(explicit);
+  if (!nativeTask(payload, alternate.filter(canDelegate))) return root;
+  if (nativeTask(payload, await activeState(root))) throw new Error("la referencia coincide en dos raíces");
+  return explicit;
+}
+
+function matchingPaths(artifacts, root, payload, resolvedBrief, absoluteOnly) {
+  const paths = artifacts.flatMap((artifact) => (artifact.tasks ?? [])
+    .filter((task) => ["proposed", "running"].includes(task.state) && typeof task.output?.path === "string" && task.output.path.trim())
+    .flatMap(taskPaths));
+  const matched = [...new Set(paths)].filter((path) => resolvedBrief
+    ? resolve(root, path) === resolvedBrief
+    : mentions(payload, path, root, absoluteOnly));
+  return matched.filter((path) => !matched.some((other) => other.length > path.length && other.toLowerCase().includes(path.toLowerCase())));
+}
+
 export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
   const actions = toolPayload(data);
   if (!actions.length) return null;
-  let jurisdiction = resolveLoreRoot(readSessionRoot(data?.session_id) ?? root);
-  if (!jurisdiction) return null;
-  const statePath = fasesFileOf(jurisdiction);
-  try { if (!lstatSync(statePath).isFile()) return null; } catch { return null; }
-  let entry;
-  try { entry = operationEntry({ root: jurisdiction }); }
-  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${statePath}; corrige su estado antes de delegar.`; }
-  if (!entry.open) return null;
-  const ids = [entry.id, ...(entry.also_open ?? [])].filter(Boolean);
-  let artifacts;
-  try { artifacts = await Promise.all(ids.map((id) => readOperation({ root: jurisdiction, id }))); }
-  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${statePath}; corrige su estado antes de delegar.`; }
-  const candidates = artifacts.flatMap((artifact) => (artifact.tasks ?? [])
-    .filter((task) => ["proposed", "running"].includes(task.state) && typeof task.output?.path === "string" && task.output.path.trim())
-    .flatMap((task) => taskPaths(task).map((path) => ({ artifact, task, path }))));
-  const allPaths = [...new Set(candidates.map((candidate) => candidate.path))];
+  const session = sessionRoot(data, root);
+  let state;
+  try { state = await activeState(session); }
+  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${fasesFileOf(session)}; corrige su estado antes de delegar.`; }
   for (const action of actions) {
+    let jurisdiction = session, artifacts = state;
+    const explicit = exactRoot(data?.tool_input?.workdir ?? data?.input?.workdir);
+    try {
+      if (action.native) {
+        jurisdiction = await nativeOperationRoot(data, root, action.payload);
+        if (jurisdiction !== session) artifacts = (await activeState(jurisdiction)).filter(canDelegate);
+      } else if (explicit && explicit !== session) {
+        const alternate = await activeState(explicit);
+        if (alternate.length) {
+          jurisdiction = explicit;
+          artifacts = alternate.filter(canDelegate);
+        }
+      }
+    } catch (error) {
+      return `Lore Plugin: delegación bloqueada: ${error.message}; comprueba la raíz de la operación (${explicit ?? root}).`;
+    }
+    if (!artifacts.length && jurisdiction === session) continue;
+    const context = `Raíz consultada: ${jurisdiction}. Operaciones: ${artifacts.map(({ id }) => id).join(", ") || "ninguna autorizada"}.`;
     if (action.native && nativeTask(action.payload, artifacts)) continue;
     let invocations = [action];
     if (action.script) {
@@ -238,28 +310,20 @@ export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
         if (error?.code !== "ENOENT") return "Lore Plugin: delegación bloqueada: no se puede inspeccionar el lanzador local; corrige el acceso antes de delegar.";
         continue;
       }
-      if (invocationSegments(scriptText, 0, action.cwd, !/\.ps1$/i.test(scriptPath)).length || /\b(?:codex|opencode|claude)\b/i.test(scriptText)) {
-        const resolvedBrief = action.args.length >= 2 ? resolve(scriptPath, "..", action.args[0], action.args[1]) : null;
-        invocations = [{ ...action, payload: action.args.join(" "), resolvedBrief }];
-      }
-      else continue;
+      invocations = scriptInvocations(action, scriptPath, scriptText);
     }
     for (const invocation of invocations) {
       const payload = invocation.payload ?? invocation.command ?? "";
-      const matched = candidates.filter(({ path }) => invocation.resolvedBrief
-        ? resolve(jurisdiction, path) === invocation.resolvedBrief
-        : mentions(payload, path, jurisdiction));
-      const specific = matched.filter(({ path }) => !matched.some((other) => other.path.length > path.length
-        && other.path.toLowerCase().includes(path.toLowerCase())));
-      const viable = specific.filter(({ path }) => fileExists(path, jurisdiction));
-      if (viable.length) continue;
-      const namedMatches = allPaths.filter((path) => mentions(payload, path, jurisdiction));
-      const named = namedMatches.filter((path) => !namedMatches.some((other) => other.length > path.length
-        && other.toLowerCase().includes(path.toLowerCase())));
-      if (named.length) return `Lore Plugin: delegación bloqueada: no existe un encargo regular ${named[0]}; corrige la ruta con operation plan/dispatch.`;
+      const specific = matchingPaths(artifacts, jurisdiction, payload, invocation.resolvedBrief, false);
+      if (specific.some((path) => fileExists(path, jurisdiction))) continue;
+      if (!action.native && jurisdiction !== session) {
+        const anchored = matchingPaths(state, session, payload, invocation.resolvedBrief, true);
+        if (anchored.some((path) => fileExists(path, session))) continue;
+      }
+      if (specific.length) return `Lore Plugin: delegación bloqueada: no existe un encargo regular ${specific[0]}; corrige la ruta con operation plan. ${context}`;
       const exactCommand = invocation.authorizationPayload ?? payload;
       const available = artifacts.some((artifact) => (artifact.tasks ?? []).some((task) => consumeException(artifact, task, exactCommand, jurisdiction)));
-      if (!available) return "Lore Plugin: delegación bloqueada: falta un encargo existente de una tarea planificada con salida; corrige con operation plan/dispatch y la ruta del encargo.";
+      if (!available) return `Lore Plugin: delegación bloqueada: falta un encargo existente de una tarea planificada con salida; registra el encargo con operation plan en una llamada separada y luego lanza. ${context}`;
     }
   }
   return null;

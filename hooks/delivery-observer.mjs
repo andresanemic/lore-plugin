@@ -23,9 +23,7 @@ import { closeSync, constants, lstatSync, openSync, readFileSync, writeSync } fr
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { join, resolve } from "node:path";
-import { readSessionRoot } from "./lore-state.mjs";
-import { resolveLoreRoot } from "./session-opening-context.mjs";
-import { AGENT_TOOL_NAMES, agentPayload, agentToolName } from "./delegation-guard.mjs";
+import { AGENT_TOOL_NAMES, agentPayload, agentToolName, nativeOperationRoot } from "./delegation-guard.mjs";
 
 const TASK_HEADER = /^# Task (\S+) of operation (\S+)$/m;
 const TASK_REFERENCE = /^@lore-task (\S+) (\S+) sha256:([0-9a-f]{64})$/;
@@ -71,7 +69,7 @@ export async function observeDelivery(event, data) {
   const field = read.field === "items" ? "message" : read.field;
   const prompt = read.text;
   const cwd = typeof data.cwd === "string" && data.cwd ? data.cwd : process.cwd();
-  const root = resolveLoreRoot(readSessionRoot(data?.session_id) ?? cwd) ?? cwd;
+  const root = await nativeOperationRoot(data, cwd, prompt);
   const base = {
     event,
     tool_use_id: typeof data.tool_use_id === "string" ? data.tool_use_id : null,

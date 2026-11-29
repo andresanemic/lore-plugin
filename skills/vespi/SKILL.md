@@ -12,11 +12,11 @@ Invoke `vespi` with the Skill tool. Human phrases route through `use-lore`. An o
 
 ## Recommending the work mode
 
-Keep saved mode and explicit choices. Direct work: exact allowed edit, no `fuentes`/`entregables`/`acciones` fields or effects, and at most one relevant Pista. Fields give context, not simplicity. Else use Acompañada with final review; roles alone never select Party. No verifier: review pending, no conformity. On material changes, revalidate before dispatch. Explain reason/cost in Spanish tú. No TDD/SDD question before approved work. A critical question after failure diagnoses only. A correction adds a new task and keeps the prior task. Exploration yields candidates, never approval or execution.
+Keep saved choices. Direct: exact allowed edit, no `fuentes`/`entregables`/`acciones` or effects, at most one relevant Pista. Else Acompañada with final review. Roles alone never select Party. No verifier: review pending. Revalidate before dispatch. Explain reason/cost in Spanish tú. No TDD/SDD question before approval. A critical question after failure diagnoses only. A correction adds a new task and keeps the prior task. Exploration yields candidates, never approval or execution.
 
-Run `operation-cli.mjs recommend` read-only with instruction, Pistas (or why none), catalog/source, skill IDs/purposes and known `fuentes`/`entregables`/`acciones` in context. Never claim unread criteria or invent skills. CLI checks IDs, hashes context/effects/passages/catalog for continuity, not host authenticity.
+Run `operation-cli.mjs recommend` with instruction, Pistas (or why none), catalog/source, skill IDs/purposes and known context fields. Verify criteria and skills.
 
-Suggest fitting skills; reading siblings grants no write authority. LUS: [`lus-method.md`](./lus-method.md). Cards: [`cards-method.md`](./cards-method.md).
+On task changes, apply project criteria first. Choose an available practice (typo: read-back; defect: regression plus minimal fix). Explain conflicts; record the practice, criterion and check. Reading siblings grants no write authority. LUS: [`lus-method.md`](./lus-method.md). Cards: [`cards-method.md`](./cards-method.md).
 
 ## Coordination when the work already has a shape
 

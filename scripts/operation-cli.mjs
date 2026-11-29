@@ -83,6 +83,7 @@ function usage() {
     "  pause      {note}                    deja el checkpoint durable en pausa",
     "  plan       <spec de tarea>           agrega version nueva y conserva la tarea anterior",
     "  dispatch   --task <t> --tools <a,b>  declara la ruta observada; este proceso no ejecuta",
+    "  dispatch   {externalExecutor, launchEvidence}  registra un lanzamiento externo ya constatado",
     "  observe    {text, alive, at}         deja escrito que se vio",
     "  retry-search <recibo>                registra búsqueda del host o su ausencia; no busca",
     "  consult    <fuente/decisión>         lee criterio situado; MCP solo mediante host real",
@@ -382,6 +383,7 @@ async function execute(sub, flags, stdout) {
     const muros = murosDeVencimiento((entrada.pending_by_role ?? []).flatMap(({ tasks }) => tasks ?? []));
     const instruction = `operation entry: hay una operacion abierta y su entrada sigue sin leerse. `
       + `Abre ${entrada.file} (${entrada.file_to_open}) antes de coordinar nada; siguiente: ${entrada.next_step}.`
+      + (entrada.next_step.startsWith("prompt ") ? " Lanza con la herramienta del host y registra con confirm-delivery si el host lo observa. Para un lanzamiento externo constatado, registra dispatch con externalExecutor y launchEvidence." : "")
       + (entrada.also_open.length > 0 ? ` Tambien abiertas: ${entrada.also_open.join(", ")}.` : "")
       + fraseDelMuro(muros);
     emit(stdout, { ok: false, gate: "operation_entry", ...entrada, ...(muros.length > 0 ? { muro: muros } : {}), instruction });
@@ -464,7 +466,7 @@ async function execute(sub, flags, stdout) {
   }
 
   if (sub === "plan") {
-    const { artifact, task } = planTask(context.artifact, payload);
+    const { artifact, task } = planTask(context.artifact, payload, { root: context.root });
     await persist(context, artifact);
     return emit(stdout, { ok: true, task: task.id, taskRecord: task });
   }

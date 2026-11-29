@@ -8,11 +8,12 @@ for await (const chunk of process.stdin) {
 }
 try {
   const { cwd, session_id: sessionId, source } = JSON.parse(input || "{}");
-  const root = source === "compact"
+  const compacted = source === "compact";
+  const root = compacted
     ? readCompactMark(sessionId)?.raiz ?? readSessionRoot(sessionId) ?? cwd
     : cwd;
   const owner = resolveLoreRoot(root) ?? root;
-  const additionalContext = contextFor(source === "compact" ? owner : root, { absolute: source === "compact" });
+  const additionalContext = contextFor(compacted ? owner : root, { absolute: compacted, compacted });
   if (additionalContext) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } }));
 } catch {
   // Un hook de apertura no bloquea la sesión si la entrada está dañada.

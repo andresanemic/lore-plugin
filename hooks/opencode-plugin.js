@@ -68,7 +68,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
     // OpenCode 2.2.5 instalado nombra sus herramientas `task` y `bash`; la documentación vigente dice `subagent` y `shell`.
     const tool = ["task", "subagent"].includes(event?.tool) ? "Agent" : ["bash", "shell"].includes(event?.tool) ? "Bash" : "";
     if (!tool) return;
-    const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command };
+    const input = tool === "Agent" ? { prompt: args?.prompt, message: args?.message } : { command: args?.command, workdir: args?.workdir || directorio };
     const reason = await delegationBlock({ cwd: args?.workdir || directorio, session_id: event?.sessionID, tool_name: tool, tool_input: input });
     if (reason) throw new Error(reason);
   };
@@ -111,6 +111,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
   // canal propio en la v1, y el prompt es el que el modelo lee de verdad.
   const pendientes = new Map();
   const semillasConsumidas = new Set();
+  const compactadas = new Set();
   const encolar = (sessionID, texto) => {
     if (typeof sessionID !== "string" || !sessionID) return;
     if (typeof texto !== "string" || texto === "") return;
@@ -203,10 +204,15 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
     event(carga) {
       try {
         const ev = carga && carga.event;
-        if (!ev || !["session.created", "session.deleted"].includes(ev.type)) return;
-        const id = ev.properties && ev.properties.info && ev.properties.info.id;
+        if (!ev || !["session.created", "session.deleted", "session.compacted", "session.compaction.ended"].includes(ev.type)) return;
+        const id = ev.properties?.info?.id ?? ev.properties?.sessionID ?? ev.data?.sessionID;
         if (typeof id !== "string" || id === "") return;
+        if (ev.type === "session.compacted" || ev.type === "session.compaction.ended") {
+          compactadas.add(id);
+          return;
+        }
         if (ev.type === "session.deleted") {
+          compactadas.delete(id);
           pendientes.delete(id);
           semillasConsumidas.delete(id);
           turnosHumanos.delete(id);
@@ -220,7 +226,7 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
       }
     },
 
-    dispose() { pendientes.clear(); semillasConsumidas.clear(); turnosHumanos.clear(); },
+    dispose() { pendientes.clear(); semillasConsumidas.clear(); turnosHumanos.clear(); compactadas.clear(); },
 
     async "tool.execute.before"(input, output) {
       await puertaDeDelegacion(input, output?.args);
@@ -300,9 +306,13 @@ const LorePlugin = async ({ directory, worktree } = {}) => {
       if (!output || !Array.isArray(output.system)) return;
       const sesion = input?.sessionID;
       const anclada = typeof sesion === "string" ? readSessionRoot(sesion) : null;
-      const aperturaActual = contextFor(ancla(sesion), { absolute: Boolean(anclada && anclada !== directorio) });
+      const compacted = compactadas.has(sesion);
+      const aperturaActual = contextFor(ancla(sesion), { absolute: compacted || Boolean(anclada && anclada !== directorio), compacted });
       if (aperturaActual) {
-        try { output.system.push(aperturaActual); }
+        try {
+          output.system.push(aperturaActual);
+          compactadas.delete(sesion);
+        }
         catch (error) {
           try { process.stderr.write(`Lore Plugin: no se pudo añadir la apertura al sistema de OpenCode (${motivoDe(error)}).\n`); }
           catch { /* el hook permanece abierto si también falla stderr */ }
