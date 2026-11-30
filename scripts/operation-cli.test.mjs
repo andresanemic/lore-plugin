@@ -1826,7 +1826,7 @@ test("recommend decide una ruta viable para el recorrido ya autorizado sin pregu
   assert.deepEqual(await import("node:fs/promises").then(({ readdir }) => readdir(root)), []);
 });
 
-test("NC1: una mutación CLI concurrente conserva receive y self-report bajo un cerrojo compartido", { todo: "Camino B conserva la limitación entre procesos de 2.5.3" }, async (t) => {
+test("NC1: una mutación CLI concurrente conserva receive y self-report bajo un cerrojo compartido", async (t) => {
   const { root, id } = await conOperacion(t);
   const output = await readyToReceive(root, id);
   const signal = join(root, "receive.ready");
@@ -1851,16 +1851,30 @@ test("NC1: una mutación CLI concurrente conserva receive y self-report bajo un 
   ].join("\n"));
   const pending = command(root, "receive", { path: output }, id, "t1", { TEST_PATH: output, TEST_SIGNAL: signal, TEST_RESUME: resume }, probe);
   pending.catch(() => {});
+  const annotationSignal = join(root, "annotation.ready");
+  const annotationProbe = join(root, "signal-lock.cjs");
+  await writeFile(annotationProbe, [
+    'const { promises: fs } = require("node:fs");',
+    'const open = fs.open;',
+    'fs.open = async function(file, ...options) {',
+    '  if (file === process.env.TEST_PATH) await fs.writeFile(process.env.TEST_SIGNAL, "lock attempted");',
+    '  return open.call(fs, file, ...options);',
+    '};',
+    'require("node:module").syncBuiltinESMExports();',
+  ].join("\n"));
   let annotation;
   try {
     await waitForFile(signal);
-    annotation = await command(root, "self-report", { report: { reported_by: "user", raw_quote: "informe declarado por la persona" } }, id);
+    annotation = command(root, "self-report", { report: { reported_by: "user", raw_quote: "informe declarado por la persona" } }, id, null,
+      { TEST_PATH: join(root, "FASES.md.lock"), TEST_SIGNAL: annotationSignal }, annotationProbe);
+    annotation.catch(() => {});
+    await waitForFile(annotationSignal);
   } finally {
     await writeFile(resume, "");
-    await Promise.allSettled([pending]);
+    await Promise.allSettled([pending, annotation]);
   }
   const receipt = JSON.parse((await pending).stdout);
-  const report = JSON.parse(annotation.stdout);
+  const report = JSON.parse((await annotation).stdout);
   const saved = await readOperation({ root, id });
   assert.equal(receipt.task.state, "received");
   assert.equal(report.ok, true);
@@ -1868,18 +1882,24 @@ test("NC1: una mutación CLI concurrente conserva receive y self-report bajo un 
   assert.equal(saved.tasks[0].state, "received", "self-report persistio la copia anterior de la tarea");
 });
 
-test("NC2: receive no confirma después de perder un cerrojo envejecido", { todo: "Camino B conserva la limitación entre procesos de 2.5.3" }, async (t) => {
+test("NC2: un receive conserva su cerrojo envejecido mientras su proceso sigue vivo", async (t) => {
   const { root, id } = await conOperacion(t);
   const output = await readyToReceive(root, id);
   const lock = join(root, "FASES.md.lock");
   const fases = join(root, "FASES.md");
   const signal = join(root, "save.ready");
   const resume = join(root, "save.go");
+  const contended = join(root, "lock.contended");
   const probe = join(root, "pause-save.cjs");
   await writeFile(probe, [
     'const { promises: fs } = require("node:fs");',
-    'const rename = fs.rename;',
-    'const { TEST_PATH, TEST_SIGNAL, TEST_RESUME } = process.env;',
+    'const { open, rename } = fs;',
+    'const { TEST_PATH, TEST_SIGNAL, TEST_RESUME, TEST_LOCK, TEST_CONTENDED } = process.env;',
+    'let attempts = 0;',
+    'fs.open = async function(file, ...options) {',
+    '  if (file === TEST_LOCK && ++attempts === 2) await fs.writeFile(TEST_CONTENDED, "waiting");',
+    '  return open.call(fs, file, ...options);',
+    '};',
     'fs.rename = async function(from, to, ...options) {',
     '  if (to === TEST_PATH) {',
     '    await fs.writeFile(TEST_SIGNAL, "save");',
@@ -1898,16 +1918,23 @@ test("NC2: receive no confirma después de perder un cerrojo envejecido", { todo
   let second;
   try {
     await waitForFile(signal);
+    const owner = JSON.parse(await readFile(lock, "utf8"));
     const old = new Date(Date.now() - OPERATION_LOCK_LIMITS.staleMs - 1_000);
     await utimes(lock, old, old);
-    second = await command(root, "receive", { path: output }, id, "t1");
+    second = command(root, "receive", { path: output }, id, "t1", { TEST_LOCK: lock, TEST_CONTENDED: contended }, probe);
+    const settled = second.then(() => "finished", () => "rejected");
+    assert.equal(await Promise.race([waitForFile(contended).then(() => "waiting"), settled]), "waiting");
+    assert.equal(JSON.parse(await readFile(lock, "utf8")).token, owner.token);
   } finally {
     await writeFile(resume, "");
-    await Promise.allSettled([first]);
+    await Promise.allSettled([first, second]);
   }
   const results = await Promise.allSettled([first, Promise.resolve(second)]);
-  const receipts = results.filter(result => result.status === "fulfilled" && JSON.parse(result.value.stdout).task.state === "received");
-  assert.equal(receipts.length, 1, "un receive confirmo despues de perder la titularidad del cerrojo");
+  assert.equal(results[0].status, "fulfilled");
+  assert.equal(JSON.parse(results[0].value.stdout).task.state, "received");
+  assert.equal(results[1].status, "rejected");
+  assert.match(results[1].reason.stderr, /needs a running task/);
+  assert.equal((await readOperation({ root, id })).tasks[0].state, "received");
 });
 
 test("plan conserva el encargo anterior al añadir una version corregida a la misma operacion", async (t) => {

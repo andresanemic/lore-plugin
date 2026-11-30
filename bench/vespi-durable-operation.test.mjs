@@ -815,7 +815,8 @@ test("liberar el cerrojo no borra uno que ya es de otro", async (t) => {
   assert.equal(await readFile(cerrojo, "utf8"), '{"token":"de-otro"}');
 });
 
-test("la espera por el cerrojo es mayor que el umbral de huerfano", async () => {
+test("el cerrojo permite esperar la comprobación Node y el verificador nativo", async () => {
   const { OPERATION_LOCK_LIMITS } = await import(S);
   assert.ok(OPERATION_LOCK_LIMITS.timeoutMs > OPERATION_LOCK_LIMITS.staleMs);
+  assert.ok(OPERATION_LOCK_LIMITS.timeoutMs > 30_000 + 180_000);
 });

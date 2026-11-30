@@ -4,6 +4,7 @@
 
 - `2.6.0-rc.5`: el diagnóstico de Codex comprueba también el contenido aprobado del plugin y avisa cuando una actualización necesita revisión en `/hooks`.
 - La reapertura de una sesión conserva la raíz guardada aunque cambie el directorio actual y vuelve a emitir rutas absolutas y la instrucción de relectura tras un resumen. Claude Code comprueba tras compactar las lecturas locales del proyecto y del área al cerrar el turno; si faltan, solicita una corrección una vez y deja constancia si persiste. El comportamiento real de ese Stop quedó sin acreditar por agotamiento del presupuesto de la prueba; los árboles federados elegidos por tarea y las lecturas truncadas no quedan certificados.
+- La CLI conserva un cerrojo durante toda la lectura, modificación y escritura de una operación. Un cerrojo envejecido no se retira si su proceso dueño sigue vivo. Las dos regresiones de concurrencia que antes eran TODO ya pasan; la espera cubre los verificadores consecutivos de hasta 210 segundos.
 
 - `2.6.0-rc.4`: corrige el guardrail de delegación, las rutas de encargos y entregas, la retoma de operaciones pausadas y el refresco del instalador de Codex. La retoma tras compactar vuelve a indicar qué criterio abrir.
 - `2.6.0-rc.3`: el instalador de Codex refresca su copia (`codex plugin add lore@personal`); el observador de entregas registra también en Codex (nombre con namespace, texto en `items`) y en OpenCode; la puerta bloquea una delegación nativa ilegible con una operación abierta.

@@ -21,7 +21,7 @@ import {
   taskSummary,
   verifyTask,
 } from "../skills/vespi/core/vespi.mjs";
-import { approveExternalEffect, attemptWall, authorizeExternalEffect, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact } from "../skills/vespi/core/operation-state.mjs";
+import { approveExternalEffect, attemptWall, authorizeExternalEffect, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact, withOperationLock } from "../skills/vespi/core/operation-state.mjs";
 import { assertExecuted, executeVerification } from "../skills/vespi/core/verification-execution.mjs";
 import { readCalibrationSeed } from "../skills/vespi/core/calibration-seed.mjs";
 import { recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
@@ -769,7 +769,8 @@ export async function runOperationCli(argv = [], { stdout = process.stdout, stde
     if (sub === "card" && !["offer", "answer", "arbitrate"].includes(list[1])) throw new Error("card needs offer, answer or arbitrate");
     const flags = parseFlags(list.slice(sub === "card" ? 2 : 1));
     if (sub === "card") flags.cardAction = list[1];
-    return await execute(sub, flags, stdout);
+    if (["entry", "recommend", "status", "capability", "trust", "effect-permission"].includes(sub)) return await execute(sub, flags, stdout);
+    return await withOperationLock(requiredRoot(flags), () => execute(sub, flags, stdout));
   } catch (error) {
     return fail(stdout, error, stderr);
   }

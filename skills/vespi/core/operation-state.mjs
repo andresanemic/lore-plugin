@@ -631,7 +631,7 @@ function locateBlock(text, id) {
 // no le pise el cambio. Es reentrante dentro de la misma cadena asincrona, de modo que
 // `saveOperationState` puede tomarlo otra vez.
 //
-// Un cerrojo mas viejo que staleMs se toma por huerfano (el proceso murio). Retirarlo lo gana uno solo:
+// Un cerrojo mas viejo que staleMs solo se retira si no tiene un dueño vivo. Retirarlo lo gana uno solo:
 // lo retira un solo retirador a la vez (guarda `.retiring`), que vuelve a mirar el cerrojo adentro y lo
 // RENOMBRA a un nombre unico antes de borrarlo: nunca se retira ni se devuelve un cerrojo vivo. Al liberar
 // solo se borra el cerrojo si su token sigue siendo el propio. La espera maxima supera el umbral de huerfano,
@@ -640,7 +640,8 @@ function locateBlock(text, id) {
 // cerrojo vivo lo supera en staleMs y lo libera justo entre el stat y el rename del retiro, esa ventana de un
 // paso asincrono no se elimina del todo, y lo mismo vale para el retiro de una guarda `.retiring` huerfana
 // (mas vieja que RETIRING_STALE_MS), que solo ocurre tras la muerte de un retirador.
-export const OPERATION_LOCK_LIMITS = Object.freeze({ retryMs: 10, staleMs: 30_000, timeoutMs: 35_000 });
+// verify puede encadenar una comprobación Node de 30 s y el verificador nativo de 180 s.
+export const OPERATION_LOCK_LIMITS = Object.freeze({ retryMs: 10, staleMs: 30_000, timeoutMs: 220_000 });
 const heldLocks = new AsyncLocalStorage();
 
 // Retirar un cerrojo huerfano es una seccion critica propia: una guarda `.retiring`, creada con `wx`, deja
@@ -650,14 +651,29 @@ const heldLocks = new AsyncLocalStorage();
 // (operaciones confirmadas perdidas). Si quien retiraba murio, su guarda se retira pasado RETIRING_STALE_MS.
 const RETIRING_STALE_MS = 5_000;
 
+async function isOrphanedLock(file, staleMs) {
+  if (Date.now() - (await stat(file)).mtimeMs <= staleMs) return false;
+  const content = await readFile(file, "utf8");
+  let pid;
+  try { ({ pid } = JSON.parse(content) ?? {}); } catch { return true; }
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return true;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return error?.code === "ESRCH";
+  }
+}
+
 async function retireStaleLock(lockFile) {
   const guard = `${lockFile}.retiring`;
+  let handle;
   try {
-    await (await open(guard, "wx")).close();
+    handle = await open(guard, "wx");
   } catch (error) {
     if (!["EEXIST", "EPERM", "EBUSY"].includes(error?.code)) throw error;
     try { // otro esta retirando: si su guarda quedo huerfana se retira (lo gana uno solo) y se reintenta
-      if (Date.now() - (await stat(guard)).mtimeMs > RETIRING_STALE_MS) {
+      if (await isOrphanedLock(guard, RETIRING_STALE_MS)) {
         const aside = `${guard}.${randomUUID()}.stale`;
         await rename(guard, aside).then(() => rm(aside, { force: true })).catch(() => {});
       }
@@ -665,8 +681,10 @@ async function retireStaleLock(lockFile) {
     return;
   }
   try {
+    try { await handle.writeFile(JSON.stringify({ pid: process.pid })); }
+    finally { await handle.close(); }
     // Adentro solo hay un retirador: el cerrojo que vio viejo afuera pudo ser reemplazado por uno vivo.
-    if (Date.now() - (await stat(lockFile)).mtimeMs <= OPERATION_LOCK_LIMITS.staleMs) return;
+    if (!await isOrphanedLock(lockFile, OPERATION_LOCK_LIMITS.staleMs)) return;
     const aside = `${lockFile}.${randomUUID()}.stale`;
     await rename(lockFile, aside);
     await rm(aside, { force: true }).catch(() => {});
