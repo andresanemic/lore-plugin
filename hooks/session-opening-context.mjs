@@ -29,14 +29,27 @@ const alwaysOnPaths = (root, contract) => {
     .filter(([, path]) => regular(path)).map(([, path]) => path);
 };
 
-export function contextFor(directory, { absolute = false, compacted = false } = {}) {
+export function openingRoots(directory) {
   const own = resolveLoreRoot(directory);
-  if (!own) return "";
+  if (!own) return [];
+  const projects = dirname(own);
+  const area = dirname(projects);
+  return ["proyectos", "projects"].includes(basename(projects)) && governed(area) ? [own, area] : [own];
+}
+
+export function openingFiles(directory) {
+  return [...new Set(openingRoots(directory).flatMap((root) => {
+    const names = contracts(root);
+    return [...names, "lore/index.md", stateFile(root), "lore/identidad.md", "lore/principios.md", "lore/enrutamiento.md", "lore/routing.md"]
+      .filter(Boolean).map((file) => resolve(root, file)).filter(regular)
+      .concat(names.flatMap((name) => alwaysOnPaths(root, name)));
+  }))];
+}
+
+export function contextFor(directory, { absolute = false, compacted = false } = {}) {
+  const roots = openingRoots(directory);
+  if (!roots.length) return "";
   try {
-    const projects = dirname(own);
-    const area = dirname(projects);
-    const roots = [own];
-    if (["proyectos", "projects"].includes(basename(projects)) && governed(area)) roots.push(area);
     const groups = [];
     const seen = new Set();
     const addFile = (root, path, target) => {

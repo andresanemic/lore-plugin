@@ -318,8 +318,9 @@ test("Claude Code NO recibe el recordatorio por prompt: la ley de 2.4.7 sigue", 
   const hooks = JSON.parse(readFileSync(join(repo, "hooks", "hooks.json"), "utf8"));
   assert.equal(hooks.hooks?.UserPromptSubmit, undefined,
     "UserPromptSubmit en hooks.json devuelve a Claude Code el recordatorio que el agente narra");
-  assert.equal(hooks.hooks?.Stop, undefined, "el hook Stop quedó atrás: ahí el campo es visible");
-  // La apertura entrega ahora el estado; UserPromptSubmit y Stop siguen sin registrarse.
+  assert.ok(hooks.hooks.Stop.every((entry) => entry.hooks.every((hook) => /postcompact-read-guard\.mjs/.test(hook.command))),
+    "Stop solo verifica lecturas postcompact, nunca entrega el recordatorio de turno");
+  // La apertura entrega el estado; Stop solo corrige lecturas pendientes tras compactar.
   const dir = arbol();
   acuerdoAprobado(dir);
   assert.match(contexto(corre(dir, "session_start", { estadoDir: estadoTmp(), source: "startup" }), "SessionStart"), /FASES\.md/);

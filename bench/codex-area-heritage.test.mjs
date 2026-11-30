@@ -12,7 +12,7 @@ test("Claude Code y Codex registran el contexto de apertura junto a la guardia e
   assert.equal(sessionStart.length, 2);
   assert.equal(sessionStart[0].hooks[0].command, 'node "${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs" session_start');
   assert.equal(sessionStart[1].hooks[0].command, 'node "${CLAUDE_PLUGIN_ROOT}/hooks/session-opening-hook.mjs"');
-  assert.deepEqual(Object.keys(hooks.hooks).sort(), ["PostToolUse", "PreCompact", "PreToolUse", "SessionStart"]);
+  assert.deepEqual(Object.keys(hooks.hooks).sort(), ["PostToolUse", "PreCompact", "PreToolUse", "SessionStart", "Stop"]);
   assert.ok(hooks.hooks.PreToolUse.length > 0 && hooks.hooks.PostToolUse.length > 0);
   assert.deepEqual(JSON.parse(readFileSync(resolve(repo, ".codex-plugin/plugin.json"), "utf8")).hooks, ["./hooks/hooks.json"]);
   assert.equal(JSON.parse(readFileSync(resolve(repo, ".claude-plugin/plugin.json"), "utf8")).name, "lore");

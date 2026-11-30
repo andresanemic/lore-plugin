@@ -597,7 +597,7 @@ test("Claude no recibe contexto del guard y Codex conserva su guardia", () => {
   assert.ok(existsSync(hooksPath), "falta hooks/hooks.json");
   const hooks = JSON.parse(readFileSync(hooksPath, "utf8"));
   assert.ok(!hooks.hooks?.UserPromptSubmit, "Claude sigue recibiendo additionalContext en cada prompt");
-  assert.ok(!hooks.hooks?.Stop, "Claude sigue recibiendo contexto al cerrar");
+  assert.ok(hooks.hooks?.Stop?.every((entry) => entry.hooks.every((hook) => /postcompact-read-guard\.mjs/.test(hook.command))), "Stop solo verifica lecturas posteriores a compactar");
   assert.ok(Array.isArray(hooks.hooks?.SessionStart), "falta la base silenciosa de Codex");
   assert.ok(Array.isArray(hooks.hooks?.PostToolUse), "falta la guardia de Codex");
   // 2.4.9: la marca de compactación se registra en `PreCompact`, no en un evento inventado ni

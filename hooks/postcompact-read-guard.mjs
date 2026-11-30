@@ -1,0 +1,40 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { openingFiles } from "./session-opening-context.mjs";
+import { readSessionRoot } from "./lore-state.mjs";
+
+try {
+  const data = JSON.parse(readFileSync(0, "utf8") || "{}");
+  const entries = readFileSync(data.transcript_path, "utf8").split(/\r?\n/).flatMap((line) => {
+    try { const entry = JSON.parse(line); return entry && typeof entry === "object" ? [entry] : []; } catch { return []; }
+  });
+  const boundary = entries.findLastIndex((entry) => entry.type === "system" && entry.subtype === "compact_boundary");
+  if (boundary >= 0) {
+    const root = readSessionRoot(data.session_id) ?? data.cwd;
+    const expected = openingFiles(root);
+    const key = (file) => process.platform === "win32" ? file.toLowerCase() : file;
+    const calls = new Map();
+    const read = new Set();
+    for (const entry of entries.slice(boundary + 1)) {
+      const blocks = entry.message?.content;
+      if (!Array.isArray(blocks)) continue;
+      for (const block of blocks) {
+        if (entry.type === "assistant" && block.type === "tool_use" && block.name === "Read" && typeof block.input?.file_path === "string" && block.input.limit == null && block.input.offset == null) {
+          calls.set(block.id, key(resolve(entry.cwd ?? data.cwd ?? root, block.input.file_path)));
+        }
+        if (entry.type === "user" && block.type === "tool_result" && !block.is_error && calls.has(block.tool_use_id)) read.add(calls.get(block.tool_use_id));
+      }
+    }
+    const missing = expected.filter((file) => !read.has(key(file)));
+    if (missing.length) {
+      // shortcut: solo acredita cuerpos propios y del área, ampliar si el host expone routing verificable.
+      const message = `Lore Plugin: carga posterior a compactar no acreditada. Faltan lecturas exitosas de:\n${missing.join("\n")}`;
+      const output = data.stop_hook_active
+        ? { systemMessage: message }
+        : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: `${message}\nUsa Read para abrirlos antes de cerrar. Si el permiso impide leer, declara la carga pendiente.` } };
+      process.stdout.write(JSON.stringify(output));
+    }
+  }
+} catch {
+  // Sin transcript legible no se inventa una falta ni se impide terminar.
+}

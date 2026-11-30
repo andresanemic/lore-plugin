@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -195,14 +195,34 @@ test("lore-plugin doctor codex expone el resultado y sale con 1 si falta confian
 
 test("la instalación Codex termina mostrando el diagnóstico", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  const bin = join(f.root, "bin"); mkdirSync(bin);
+  const stub = join(bin, "codex-stub.mjs");
+  writeFileSync(stub, `import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+const source = join(process.env.USERPROFILE, '.agents/plugins/plugins/lore');
+const version = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).version;
+const cache = join(process.env.CODEX_HOME, 'plugins/cache/personal/lore', version);
+mkdirSync(cache, { recursive: true }); cpSync(source, cache, { recursive: true });
+writeFileSync(join(process.env.CODEX_HOME, 'stub-called'), process.argv.slice(2).join(' '));
+`);
+  if (process.platform === "win32") writeFileSync(join(bin, "codex.cmd"), `@"${process.execPath}" "${stub}" %*\r\n`);
+  else {
+    const command = join(bin, "codex");
+    writeFileSync(command, `#!/bin/sh\nexec '${process.execPath.replaceAll("'", "'\\''")}' '${stub.replaceAll("'", "'\\''")}' "$@"\n`);
+    chmodSync(command, 0o755);
+  }
+  const env = { ...process.env, USERPROFILE: f.root, HOME: f.root, CODEX_HOME: f.codexHome };
+  const pathKey = Object.keys(env).find((key) => key.toLowerCase() === "path") ?? "PATH";
+  env[pathKey] = bin + (process.platform === "win32" ? ";" : ":") + env[pathKey];
   let output;
   try {
     output = execFileSync(process.execPath, [cli, "install", "--target", "codex"], {
-      encoding: "utf8", env: { ...process.env, USERPROFILE: f.root, CODEX_HOME: f.codexHome },
+      encoding: "utf8", env,
     });
   } catch (error) {
     assert.fail(`install falló: ${error.stderr || error.stdout}`);
   }
+  assert.equal(readFileSync(join(f.codexHome, "stub-called"), "utf8"), "plugin add lore@personal");
   assert.match(output, /Codex hook trust:/);
   assert.match(output, /Installed content: íntegro/);
   assert.match(output, /session_start — no figura en la config local/);

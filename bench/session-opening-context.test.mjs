@@ -222,6 +222,23 @@ test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al 
   assert.equal(contextos[1], contextos[0]);
 });
 
+test("resume conserva la raíz de sesión y exige relectura aunque cambie cwd", () => {
+  const project = join(fixture(), "Área A", "proyectos", "Proyecto A");
+  tree(dirname(dirname(project))); tree(project);
+  put(project, "lore/enrutamiento.md", "# Rutas\n");
+  const other = join(fixture(), "Árbol B"); tree(other);
+  const sessionId = `opening-resume-${process.pid}`;
+  writeSessionRoot(sessionId, project);
+  const hook = join(repo, "hooks", "session-opening-hook.mjs");
+  const context = JSON.parse(execFileSync(process.execPath, [hook], {
+    input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "resume" }), encoding: "utf8",
+  })).hookSpecificOutput.additionalContext;
+  assert.equal(context, contextFor(project, { absolute: true, compacted: true }));
+  assert.match(context, /Aunque el resumen indique seguir sin recapitular/);
+  assert.match(context, /tripletes enrutados para la tarea/);
+  assert.match(context, /^lore\/enrutamiento\.md$/m);
+});
+
 test("área y bot reciben rutas propias; una raíz sin Lore gobernado queda en silencio", () => {
   const area = join(fixture(), "Área Ñandú"); tree(area, "CLAUDE.md");
   const bot = join(fixture(), "Bot con Lore"); tree(bot);

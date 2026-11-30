@@ -87,6 +87,19 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/postcompact-read-guard.mjs\"",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','postcompact-read-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\""
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "matcher": "manual|auto",
