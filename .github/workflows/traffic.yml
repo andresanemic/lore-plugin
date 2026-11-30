@@ -3,7 +3,7 @@ name: Save traffic stats
 # Guarda el histórico de clonaciones (la API de GitHub solo retiene 14 días).
 on:
   schedule:
-    - cron: "0 6 * * 0"   # todos los domingos 06:00 UTC
+    - cron: "0 6 * * *"   # cada día a las 06:00 UTC; la API retiene 14 días
   workflow_dispatch:        # permite correrlo a mano
 
 permissions:

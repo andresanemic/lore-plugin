@@ -1,15 +1,22 @@
 {
   "schemaVersion": 1,
   "label": "Recorded clones",
-  "message": "4415+",
+  "message": "6659+",
   "color": "FF557A",
-  "observedAt": "2026-10-13T14:09:06.784Z",
-  "requestedCut": "2026-10-12",
-  "latestApiDay": "2026-10-12",
+  "observedAt": "2026-11-30",
+  "requestedCut": "2026-11-29",
+  "latestApiDay": "2026-11-29",
   "firstRecordedDay": "2026-07-05",
-  "recordedMinimum": 4415,
-  "calendarDays": 100,
-  "averagePerCalendarDay": 44,
-  "peak": 304,
-  "limit": "Recorded minimum; merged by UTC day, not unique people. Today may be partial or absent from GitHub API."
+  "recordedMinimum": 6659,
+  "calendarDays": 148,
+  "averagePerCalendarDay": null,
+  "peak": null,
+  "segments": [
+    { "through": "2026-11-09", "count": 5855, "source": "https://github.com/andresanemic/lore-plugin/commit/d442e6b" },
+    { "from": "2026-11-16", "through": "2026-11-29", "count": 804, "source": "source-2026-11-30.json" }
+  ],
+  "dailySeriesThrough": "2026-11-29",
+  "unobservedDailyPeriod": { "from": "2026-10-13", "through": "2026-11-15" },
+  "unobservedAggregatePeriod": { "from": "2026-11-10", "through": "2026-11-15" },
+  "limit": "Recorded minimum, not unique people. The local daily series has no preserved observations for October 13–November 15; a separate cumulative checkpoint records 5,855 through November 9. No daily distribution is inferred for the missing interval. November 29 may be partial in the API response."
 }

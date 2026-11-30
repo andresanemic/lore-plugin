@@ -19,11 +19,13 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clone the repository</a></p>
 
+**2.6 candidate.** This checkout contains `2.6.0-rc.5`, prepared locally and awaiting host acceptance. It repairs delegation paths, session reopening, Codex hook diagnostics and concurrent operation updates. Real compact-and-read checks passed on RC4 in Codex and OpenCode; the new Claude Code post-compaction check still needs a completed host run. [Candidate changes and limits](./docs/RELEASE_2.6.0-rc.5.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+
 **Not sure whether to try it?** Share this repository's link with your AI agent, ask what Lore Plugin and Vespi are, and let it tell you whether it recommends installing them in one of your projects.
 
 **In plain words.** *Lore*: your project's criteria, as plain Markdown files you approve. *Save to Lore*: turn a correction you made into a criterion for next time. *Prune*: retire rules that no longer apply. *Graft*: bring in an idea from outside only after checking where it loses against your criteria. *Transmute*: reorganize or migrate a Lore tree. *Crystallize*: pack a bot's criteria into one file to carry it elsewhere.
 
-**Where this is going.** Today you run Lore Plugin from a terminal. **Vespi Desktop** is the planned workspace that will bring this kit and the Vespi kernel together, with **Hive as its creation studio**. Vespi Desktop is scheduled for presentation in Lisbon next week, separately from the Lore Plugin 2.5.3 and kernel 0.1.8 releases. This kit does not establish that Desktop is installable. [Try the interactive Hive POC](https://vespi.xyz/) on the site: a UX/UI MVP where you can choose agents and save criteria and workflows in your browser, without connecting to AI.
+**Where this is going.** Today you run Lore Plugin from a terminal. **Vespi Desktop** is the planned workspace that will bring this kit and the Vespi kernel together, with **Hive as its creation studio**. Its delivery is separate from this kit release. This kit does not establish that Desktop is installable. [Try the interactive Hive POC](https://vespi.xyz/) on the site: a UX/UI MVP where you can choose agents and save criteria and workflows in your browser, without connecting to AI.
 
 ---
 
@@ -521,17 +523,14 @@ Lore was not designed ahead of time: every decision came from applying it to rea
 ## Reach
 
 <p align="center">
-  <img src="./assets/reach-en.png" alt="4,000+ clones since launch (recorded, not unique people)" width="100%">
+  <img src="./assets/reach-en.png" alt="Lore Plugin: 6,659+ recorded clones" width="100%">
 </p>
 
 <p align="center">
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/static/v1?label=4415%2B&amp;message=recorded+clones&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="4,415+ recorded clones"></a>
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/badge/100-days-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="100 days"></a>
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/badge/~44-a_day-F94F79?style=for-the-badge&labelColor=0B0B12" alt="44 a day"></a>
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/badge/304-peak-35E5F5?style=for-the-badge&labelColor=0B0B12" alt="304 peak"></a>
+  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6659%2B&amp;message=recorded+clones&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="At least 6,659 recorded clones"></a>
 </p>
 
-**4,000+ recorded clones since launch** (4,415 through 2026-10-12: 4,057 preserved through 2026-10-10 plus 358 from the GitHub API for October 11–12; clones, not unique people). GitHub traffic windows preserved in [`data/traffic/clones.json`](./data/traffic/clones.json). A **recorded minimum, consulted on 2026-10-13; latest completed API day: 2026-10-12 (UTC)**. [Source response](./data/traffic/source-2026-10-13.json). The current day is excluded.
+**At least 6,659 recorded clones since launch through 2026-11-29 (UTC)**: 5,855 preserved through November 9 plus 804 in the [GitHub traffic API response](./data/traffic/source-2026-11-30.json) for November 16–29. No aggregate observation survives for November 10–15, so this is a lower bound, not a count of unique people. The [daily series](./data/traffic/clones.json) has a wider gap from October 13 to November 15; the November 9 total is a separate checkpoint. November 29 may be partial.
 
 Lore Plugin is the technical arm of LUS, not a productivity system with philosophy attached. The product measure tests a narrow claim; it does not validate LUS as a whole. [The research boundary is explicit here.](./docs/LUS_en.md)
 
@@ -597,11 +596,13 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clona el repositorio</a></p>
 
+**Candidata 2.6.** Este checkout contiene `2.6.0-rc.5`, preparada localmente y pendiente de aceptación en los hosts. Repara rutas de delegación, reapertura de sesiones, diagnóstico de hooks de Codex y actualizaciones concurrentes de operaciones. La compactación seguida de lectura real pasó en RC4 en Codex y OpenCode; la comprobación nueva de Claude Code todavía necesita una ejecución completa en el host. [Cambios y límites de la candidata](./docs/RELEASE_2.6.0-rc.5.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+
 **¿No sabes si probarlo?** Comparte el enlace de este repositorio con tu agente de IA, pregúntale de qué tratan Lore Plugin y Vespi y deja que te diga si te recomienda instalarlos en alguno de tus proyectos.
 
 **En palabras simples.** *Lore*: los criterios de tu proyecto, como archivos Markdown que tú apruebas. *Guardar en Lore*: convertir una corrección tuya en un criterio para la próxima vez. *Podar*: retirar reglas que ya no aplican. *Injertar*: traer una idea de afuera solo después de ver dónde pierde frente a tus criterios. *Transmutar*: reorganizar o migrar un árbol de Lore. *Cristalizar*: empacar los criterios de un bot en un solo archivo para llevarlo a otro lado.
 
-**Hacia dónde va.** Hoy corres Lore Plugin desde una terminal. **Vespi Desktop** será el espacio de trabajo que reúna este kit y el kernel de Vespi, con **Hive como su taller de creación**. Vespi Desktop se presentará en Lisboa la próxima semana, por separado de las publicaciones de Lore Plugin 2.5.3 y kernel 0.1.8. Este kit no acredita que Desktop sea instalable. [Prueba el POC interactivo de Hive](https://vespi.xyz/) en el sitio: un MVP UX/UI donde puedes elegir agentes y guardar criterios y workflows en tu navegador, sin conectar con una IA.
+**Hacia dónde va.** Hoy corres Lore Plugin desde una terminal. **Vespi Desktop** será el espacio de trabajo que reúna este kit y el kernel de Vespi, con **Hive como su taller de creación**. Su entrega es independiente de esta versión del kit. Este kit no acredita que Desktop sea instalable. [Prueba el POC interactivo de Hive](https://vespi.xyz/) en el sitio: un MVP UX/UI donde puedes elegir agentes y guardar criterios y workflows en tu navegador, sin conectar con una IA.
 
 ---
 
@@ -1086,17 +1087,14 @@ Lore no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos 
 ## Alcance
 
 <p align="center">
-  <img src="./assets/reach-es.png" alt="4.000+ clonaciones desde el lanzamiento (registradas, no personas únicas)" width="100%">
+  <img src="./assets/reach-es.png" alt="Lore Plugin: más de 6.659 clonaciones registradas" width="100%">
 </p>
 
 <p align="center">
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/static/v1?label=4415%2B&amp;message=clonaciones+registradas&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="4.415+ clonaciones"></a>
-  <a href="./data/traffic/clones.json"><img src="./assets/badge-100-dias.svg" alt="100 días"></a>
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/badge/~44-al_d%C3%ADa-F94F79?style=for-the-badge&labelColor=0B0B12" alt="44 al día"></a>
-  <a href="./data/traffic/clones.json"><img src="https://img.shields.io/badge/304-pico-35E5F5?style=for-the-badge&labelColor=0B0B12" alt="304 pico"></a>
+  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6659%2B&amp;message=clonaciones+registradas&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="Al menos 6.659 clonaciones registradas"></a>
 </p>
 
-**Más de 4.000 clonaciones registradas desde el lanzamiento** (4.415 hasta el 2026-10-12: 4.057 preservadas hasta el 2026-10-10 más 358 de la API de GitHub del 11–12 de octubre; clonaciones, no personas únicas). Ventanas GitHub preservadas en [`data/traffic/clones.json`](./data/traffic/clones.json). Un **mínimo registrado, consultado el 2026-10-13; último día completo de la API: 2026-10-12 (UTC)**. [Respuesta fuente](./data/traffic/source-2026-10-13.json). El día en curso queda excluido.
+**Al menos 6.659 clonaciones registradas desde el lanzamiento hasta el 2026-11-29 (UTC)**: 5.855 preservadas hasta el 9 de noviembre más 804 en la [respuesta de la API de tráfico de GitHub](./data/traffic/source-2026-11-30.json) para el 16–29 de noviembre. No se preservó una observación agregada del 10–15 de noviembre: la cifra es un mínimo, no personas únicas. La [serie diaria](./data/traffic/clones.json) tiene un hueco mayor, del 13 de octubre al 15 de noviembre; el total del 9 de noviembre es un punto acumulado separado. El 29 de noviembre podría ser parcial.
 
 Lore Plugin es el brazo técnico de LUS, no un sistema de productividad con filosofía agregada. La medición del producto prueba una afirmación acotada; no valida LUS como conjunto. [La frontera de investigación está explícita acá.](./docs/LUS_es.md)
 
