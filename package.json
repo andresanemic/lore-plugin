@@ -21,6 +21,7 @@
     "NOTICE",
     "README.md",
     "assets/",
+    "data/",
     "commands/nivel.md",
     "docs/",
     "hooks/",
