@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
-import { CONTENT_RECEIPT, expectedCodexHooks, inspectCodexContent, inspectCodexHooks, pluginContentHash, reportCodexHooks } from "./doctor-codex.mjs";
+import { CONTENT_RECEIPT, codexBundleHash, expectedCodexHooks, inspectCodexContent, inspectCodexHooks, pluginContentHash, reportCodexHooks } from "./doctor-codex.mjs";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const fixtures = join(tmpdir(), "lore-doctor-codex");
@@ -28,14 +28,28 @@ function fixture(config = "") {
   return { root, pluginRoot, codexHome, configPath };
 }
 
-function trustedConfig(hooks) {
-  return hooks.map((hook) => `[hooks.state."${hook.key}"]\ntrusted_hash = "${hook.hash}"`).join("\n\n") + "\n";
+function trustedConfig(hooks, pluginRoot) {
+  return hooks.map((hook) => `[hooks.state."${hook.key}"]\ntrusted_hash = "${hook.hash}"\ntrusted_content_hash = "${codexBundleHash(pluginRoot)}"`).join("\n\n") + "\n";
 }
+
+test("la huella de Codex conserva el formato de bundle v1 y excluye bytecode generado", (t) => {
+  mkdirSync(fixtures, { recursive: true });
+  const root = mkdtempSync(join(fixtures, "bundle-vector-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeFileSync(join(root, "a.txt"), "Lore\n");
+  const expected = "sha256:1752685c654d95cc46b9b3dfffd76ece71fe7ca1872913421393e9af2496a0da";
+  assert.equal(codexBundleHash(root), expected);
+  mkdirSync(join(root, "__pycache__"));
+  writeFileSync(join(root, "__pycache__", "a.pyc"), "generado");
+  assert.equal(codexBundleHash(root), expected);
+  writeFileSync(join(root, "a.txt"), "Lore cambiado\n");
+  assert.notEqual(codexBundleHash(root), expected);
+});
 
 test("todos los hooks declarados tienen confianza vigente", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const hooks = expectedCodexHooks(f.pluginRoot);
-  writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
+  writeFileSync(f.configPath, trustedConfig(hooks, f.pluginRoot), "utf8");
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
   assert.ok(result.length > 0);
   assert.ok(result.every((hook) => hook.status === "coincide con la config local"));
@@ -46,13 +60,36 @@ test("todos los hooks declarados tienen confianza vigente", (t) => {
 test("doctor codex sale con 0 cuando coinciden las definiciones y el recibo local", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const hooks = expectedCodexHooks(f.pluginRoot);
-  writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
   writeFileSync(join(f.pluginRoot, CONTENT_RECEIPT), `${pluginContentHash(f.pluginRoot)}\n`);
+  writeFileSync(f.configPath, trustedConfig(hooks, f.pluginRoot), "utf8");
   const output = execFileSync(process.execPath, [cli, "doctor", "codex", "--plugin-root", f.pluginRoot], {
     encoding: "utf8", env: { ...process.env, CODEX_HOME: f.codexHome },
   });
   assert.match(output, /coincide con la config local/);
   assert.match(output, /\/hooks en Codex es la autoridad para confianza y carga/);
+});
+
+test("doctor codex por defecto verifica la caché cargada aunque la fuente siga aprobada", (t) => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  writeFileSync(join(f.pluginRoot, "package.json"), '{"version":"2.6.0-rc.5"}');
+  writeFileSync(join(f.pluginRoot, CONTENT_RECEIPT), `${pluginContentHash(f.pluginRoot)}\n`);
+  writeFileSync(f.configPath, trustedConfig(expectedCodexHooks(f.pluginRoot), f.pluginRoot));
+  const source = join(f.root, ".agents", "plugins", "plugins", "lore");
+  const cache = join(f.codexHome, "plugins", "cache", "personal", "lore", "2.6.0-rc.5");
+  cpSync(f.pluginRoot, source, { recursive: true });
+  cpSync(f.pluginRoot, cache, { recursive: true });
+  writeFileSync(join(cache, "changed.txt"), "bytes que el host carga");
+  const env = { ...process.env, USERPROFILE: f.root, HOME: f.root, CODEX_HOME: f.codexHome };
+  assert.throws(() => execFileSync(process.execPath, [cli, "doctor", "codex"], { env, encoding: "utf8" }), (error) => {
+    assert.equal(error.status, 1);
+    assert.match(error.stdout, /contenido distinto del aprobado/);
+    return true;
+  });
+  const explicit = execFileSync(process.execPath, [cli, "doctor", "codex", "--plugin-root", source], { env, encoding: "utf8" });
+  assert.match(explicit, /coincide con la config local/);
+  rmSync(cache, { recursive: true });
+  assert.throws(() => execFileSync(process.execPath, [cli, "doctor", "codex"], { env, encoding: "utf8" }),
+    (error) => error.status === 1 && /caché.*ausente/i.test(error.stdout));
 });
 
 test("Codex descubre hooks/hooks.json por defecto si el manifiesto no declara hooks", (t) => {
@@ -61,7 +98,7 @@ test("Codex descubre hooks/hooks.json por defecto si el manifiesto no declara ho
   const hooks = expectedCodexHooks(f.pluginRoot);
   assert.ok(hooks.length > 0);
   assert.ok(hooks.every((hook) => hook.manifest === "hooks/hooks.json"));
-  writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
+  writeFileSync(f.configPath, trustedConfig(hooks, f.pluginRoot), "utf8");
   assert.ok(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }).every((hook) => hook.status === "coincide con la config local"));
 });
 
@@ -69,10 +106,29 @@ test("un hash anterior se informa con la acción de confianza", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const hooks = expectedCodexHooks(f.pluginRoot);
   hooks[0].hash = "sha256:old";
-  writeFileSync(f.configPath, trustedConfig(hooks), "utf8");
+  writeFileSync(f.configPath, trustedConfig(hooks, f.pluginRoot), "utf8");
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
   assert.equal(result[0].status, "distinto en la config local");
   assert.match(reportCodexHooks(result), /\/hooks en Codex es la autoridad/);
+});
+
+test("una definición aprobada no oculta contenido modificado desde la aprobación", (t) => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  writeFileSync(f.configPath, trustedConfig(expectedCodexHooks(f.pluginRoot), f.pluginRoot), "utf8");
+  writeFileSync(join(f.pluginRoot, "hooks", "worker.mjs"), "// bytes nuevos\n");
+  const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
+  assert.ok(result.every((hook) => hook.status === "contenido distinto del aprobado; revisa /hooks"));
+  assert.doesNotMatch(reportCodexHooks(result), /^OK /m);
+});
+
+test("la aprobación de solo la definición exige revisar el contenido en Codex", (t) => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  const config = trustedConfig(expectedCodexHooks(f.pluginRoot), f.pluginRoot)
+    .replace(/^trusted_content_hash = .*\n/gm, "");
+  writeFileSync(f.configPath, config);
+  const report = reportCodexHooks(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }));
+  assert.match(report, /aprobación de contenido ausente/);
+  assert.doesNotMatch(report, /^OK /m);
 });
 
 test("la entrada ausente se informa como faltante", (t) => {
@@ -88,7 +144,7 @@ test("un handler que el diagnóstico no puede interpretar queda nombrado y no se
   manifest.hooks.SessionStart[0].hooks.push({ type: "future-hook" });
   writeFileSync(manifestPath, JSON.stringify(manifest), "utf8");
   const supported = expectedCodexHooks(f.pluginRoot).filter((hook) => hook.status !== "hook no verificable");
-  writeFileSync(f.configPath, trustedConfig(supported), "utf8");
+  writeFileSync(f.configPath, trustedConfig(supported, f.pluginRoot), "utf8");
   const report = reportCodexHooks(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }));
   assert.match(report, /hook no verificable/);
   assert.doesNotMatch(report, /Todos los hooks declarados.*confianza vigente/);
@@ -98,7 +154,7 @@ test("enumera ambos manifiestos y no da el alta completa si solo uno tiene confi
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const hooks = expectedCodexHooks(f.pluginRoot);
   const current = hooks.filter((hook) => hook.manifest === "hooks/hooks.json");
-  writeFileSync(f.configPath, trustedConfig(current), "utf8");
+  writeFileSync(f.configPath, trustedConfig(current, f.pluginRoot), "utf8");
   const result = inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome });
   const report = reportCodexHooks(result);
   assert.ok(result.some((hook) => hook.manifest === "hooks/codex-area-heritage.json"));
@@ -160,4 +216,13 @@ test("el diagnóstico no altera config.toml ni revela otros valores", (t) => {
   const output = reportCodexHooks(inspectCodexHooks({ pluginRoot: f.pluginRoot, codexHome: f.codexHome }));
   assert.deepEqual(readFileSync(f.configPath), before);
   assert.doesNotMatch(output, /SECRET_FIXTURE_9321|TOKEN_FIXTURE_4102/);
+});
+
+test("una versión fuente no puede subir al padre del caché", async (t) => {
+  const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
+  const { codexCachedPluginRoot } = await import("./doctor-codex.mjs");
+  for (const version of [".", ".."]) {
+    writeFileSync(join(f.pluginRoot, "package.json"), JSON.stringify({ version }));
+    assert.throws(() => codexCachedPluginRoot({ sourceRoot: f.pluginRoot, codexHome: f.codexHome }), /inválida/);
+  }
 });

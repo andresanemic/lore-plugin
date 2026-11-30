@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `2.6.0-rc.5`: el diagnóstico de Codex comprueba también el contenido aprobado del plugin y avisa cuando una actualización necesita revisión en `/hooks`.
+
 - `2.6.0-rc.4`: corrige el guardrail de delegación, las rutas de encargos y entregas, la retoma de operaciones pausadas y el refresco del instalador de Codex. La retoma tras compactar vuelve a indicar qué criterio abrir.
 - `2.6.0-rc.3`: el instalador de Codex refresca su copia (`codex plugin add lore@personal`); el observador de entregas registra también en Codex (nombre con namespace, texto en `items`) y en OpenCode; la puerta bloquea una delegación nativa ilegible con una operación abierta.
 - `2.6.0-rc.2`: Codex guarda su copia del plugin por versión y no la refresca si el número no cambia; la candidata sube de número para que tome los hooks con `commandWindows`.

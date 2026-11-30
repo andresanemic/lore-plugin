@@ -6,7 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claudeCommands, claudePluginInstallPath, installClaude, installCodex, installOpenCode, refreshCodexPlugin } from "./installer.mjs";
 import { installClaudeStatuslineFromInstalledCopy, uninstallClaudeStatusline } from "./install-claude-statusline.mjs";
-import { inspectCodexContent, inspectCodexHooks, reportCodexHooks } from "./doctor-codex.mjs";
+import { codexCachedPluginRoot, inspectCodexContent, inspectCodexHooks, reportCodexHooks } from "./doctor-codex.mjs";
 import { diagnoseClaude, diagnoseOpenCode } from "./doctor-hosts.mjs";
 import { evaluateState, formatIntervention } from "../hooks/lore-guard.mjs";
 import { claimAnnounce, unnamedBodies, readReceipt, snapshot, writeReceipt, RECEIPT } from "../hooks/lore-state.mjs";
@@ -67,7 +67,10 @@ if (command === "statusline" && ["install", "uninstall"].includes(args[1])) {
 
 if (command === "doctor" && args[1] === "codex") {
   const rootIndex = args.indexOf("--plugin-root");
-  const pluginRoot = rootIndex === -1 ? join(homedir(), ".agents", "plugins", "plugins", "lore") : resolve(args[rootIndex + 1]);
+  let pluginRoot;
+  try { pluginRoot = rootIndex === -1 ? codexCachedPluginRoot() : resolve(args[rootIndex + 1]); }
+  catch (error) { console.log(`AVISO ${error.message}`); process.exit(1); }
+  console.log(`Plugin examinado: ${pluginRoot}`);
   const content = inspectCodexContent(pluginRoot);
   console.log(`Contenido instalado: ${content.actual ?? "no comprobable"} — ${content.status}; el recibo local detecta cambios, no es una firma de editor.`);
   const hooks = inspectCodexHooks({ pluginRoot });
@@ -348,9 +351,13 @@ if (target === "codex" || target === "all") {
   if (!result.verified) throw new Error("Codex installation digest differs from source");
   console.log(`Codex plugin prepared at ${result.pluginRoot}`);
   console.log(refreshCodexPlugin().message);
-  console.log(`Installed content: ${inspectCodexContent(result.pluginRoot).status}.`);
   console.log("Codex hook trust:");
-  console.log(reportCodexHooks(inspectCodexHooks({ pluginRoot: result.pluginRoot })));
+  try {
+    const cachedRoot = codexCachedPluginRoot({ sourceRoot: result.pluginRoot });
+    console.log(`Plugin examinado: ${cachedRoot}`);
+    console.log(`Installed content: ${inspectCodexContent(cachedRoot).status}.`);
+    console.log(reportCodexHooks(inspectCodexHooks({ pluginRoot: cachedRoot })));
+  } catch (error) { console.log(`AVISO ${error.message}`); }
 }
 
 if (target === "opencode" || target === "all") {

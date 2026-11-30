@@ -46,7 +46,7 @@ function decodeTomlString(value) {
   catch { return null; }
 }
 
-// Reads only hook-state table headers and trusted_hash assignments; unrelated config values stay opaque.
+// Reads only hook-state approval hashes; unrelated config values stay opaque.
 function readHookTrust(configPath, keys) {
   if (!existsSync(configPath)) return new Map();
   const lines = readFileSync(configPath, "utf8").split(/\r?\n/);
@@ -60,8 +60,8 @@ function readHookTrust(configPath, keys) {
     }
     if (/^\s*\[/.test(line)) { key = null; continue; }
     if (key && keys.has(key)) {
-      const field = line.match(/^\s*trusted_hash\s*=\s*(.*?)\s*$/);
-      if (field) found.set(key, decodeTomlString(field[1]));
+      const field = line.match(/^\s*(trusted_hash|trusted_content_hash)\s*=\s*(.*?)\s*$/);
+      if (field) found.set(key, { ...found.get(key), [field[1]]: decodeTomlString(field[2]) });
     }
   }
   return found;
@@ -116,6 +116,41 @@ export function expectedCodexHooks(pluginRoot) {
 
 export const CONTENT_RECEIPT = ".lore-content-sha256";
 
+// Codex hook trust uses its bundle fingerprint, separately from our installation receipt.
+// Source: codex-rs/hooks/src/engine/plugin_fingerprint.rs (bundle format v1).
+export function codexBundleHash(pluginRoot) {
+  const root = resolve(pluginRoot);
+  const hash = createHash("sha256").update("codex-plugin-bundle-v1");
+  const length = (value) => {
+    const bytes = Buffer.alloc(8);
+    bytes.writeBigUInt64LE(BigInt(value));
+    hash.update(bytes);
+  };
+  function visit(path) {
+    const name = relative(root, path);
+    const leaf = name.split(/[\\/]/).at(-1);
+    if (["__pycache__", ".venv"].includes(leaf) || leaf.endsWith(".pyc") || leaf.endsWith(".egg-info")) return;
+    const bytes = Buffer.from(name, "utf8");
+    length(bytes.length);
+    hash.update(bytes);
+    const entry = lstatSync(path);
+    if (entry.isDirectory()) {
+      hash.update("directory");
+      const children = readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
+      for (const child of children) visit(join(path, child));
+    } else if (entry.isFile()) {
+      hash.update("file");
+      length(entry.size);
+      const content = readFileSync(path);
+      if (content.length !== entry.size) throw new Error("plugin file changed while fingerprinting");
+      hash.update(content);
+    } else throw new Error(`unsupported plugin entry type: ${path}`);
+  }
+  if (!lstatSync(root).isDirectory()) throw new Error("plugin root is not a directory");
+  visit(root);
+  return `sha256:${hash.digest("hex")}`;
+}
+
 export function pluginContentHash(pluginRoot) {
   const root = resolve(pluginRoot);
   const hash = createHash("sha256");
@@ -140,11 +175,38 @@ export function inspectCodexContent(pluginRoot) {
   return { actual, status: expected === actual ? "íntegro según el recibo local" : "hash distinto del recibo local" };
 }
 
+export function codexCachedPluginRoot({ home = homedir(), codexHome = process.env.CODEX_HOME || join(home, ".codex"), sourceRoot = join(home, ".agents", "plugins", "plugins", "lore") } = {}) {
+  let version;
+  try { version = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")).version; }
+  catch { throw new Error("Versión fuente de Lore no comprobable; reinstala el plugin en Codex."); }
+  if (typeof version !== "string" || !/^\d[0-9A-Za-z.+-]*$/.test(version)) {
+    throw new Error("Versión fuente de Lore inválida; reinstala el plugin en Codex.");
+  }
+  const root = join(resolve(codexHome), "plugins", "cache", "personal", "lore", version);
+  try {
+    if (JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version === version) return root;
+  } catch { /* report the missing or inconsistent cache */ }
+  throw new Error(`Caché de Lore ${version} ausente o inconsistente en ${root}; ejecuta codex plugin add lore@personal.`);
+}
+
 export function inspectCodexHooks({ pluginRoot, codexHome = process.env.CODEX_HOME || join(homedir(), ".codex") }) {
   const hooks = expectedCodexHooks(pluginRoot);
   const configPath = join(resolve(codexHome), "config.toml");
   const trust = readHookTrust(configPath, new Set(hooks.map((hook) => hook.key)));
-  return hooks.map(({ key, hash, event, manifest, status }) => ({ key, event, manifest, status: status ?? (trust.get(key) === hash ? "coincide con la config local" : trust.has(key) ? "distinto en la config local" : "no figura en la config local") }));
+  let bundleHash = null;
+  try { bundleHash = codexBundleHash(pluginRoot); } catch { /* report unreadable content below */ }
+  return hooks.map(({ key, hash, event, manifest, status }) => {
+    const approval = trust.get(key);
+    let result = status ?? "no figura en la config local";
+    if (!status && approval) {
+      if (approval.trusted_hash !== hash) result = "distinto en la config local";
+      else if (!bundleHash) result = "contenido no comprobable; revisa /hooks";
+      else if (!approval.trusted_content_hash) result = "aprobación de contenido ausente; revisa /hooks";
+      else result = approval.trusted_content_hash === bundleHash
+        ? "coincide con la config local" : "contenido distinto del aprobado; revisa /hooks";
+    }
+    return { key, event, manifest, status: result };
+  });
 }
 
 export function reportCodexHooks(hooks) {
@@ -154,7 +216,9 @@ export function reportCodexHooks(hooks) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
-  const pluginRoot = process.argv[2] || join(homedir(), ".agents", "plugins", "plugins", "lore");
+  let pluginRoot;
+  try { pluginRoot = process.argv[2] || codexCachedPluginRoot(); }
+  catch (error) { console.error(error.message); process.exit(1); }
   const hooks = inspectCodexHooks({ pluginRoot });
   console.log(reportCodexHooks(hooks));
   if (hooks.some((hook) => hook.status !== "coincide con la config local")) process.exitCode = 1;
