@@ -19,7 +19,7 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clone the repository</a></p>
 
-**2.6 candidate.** This checkout contains `2.6.0-rc.5`, prepared locally and awaiting host acceptance. It repairs delegation paths, session reopening, Codex hook diagnostics and concurrent operation updates. Real compact-and-read checks passed on RC4 in Codex and OpenCode; the new Claude Code post-compaction check still needs a completed host run. [Candidate changes and limits](./docs/RELEASE_2.6.0-rc.5.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+**2.6 candidate.** This checkout contains `2.6.0-rc.6`, prepared locally and awaiting host acceptance. It repairs delegation paths, session reopening, Codex hook diagnostics and concurrent operation updates. Real compact-and-read checks passed on RC4 in Codex and OpenCode; the new Claude Code post-compaction check still needs a completed host run. [Candidate changes and limits](./docs/RELEASE_2.6.0-rc.6.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
 
 **Not sure whether to try it?** Share this repository's link with your AI agent, ask what Lore Plugin and Vespi are, and let it tell you whether it recommends installing them in one of your projects.
 
@@ -596,7 +596,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clona el repositorio</a></p>
 
-**Candidata 2.6.** Este checkout contiene `2.6.0-rc.5`, preparada localmente y pendiente de aceptación en los hosts. Repara rutas de delegación, reapertura de sesiones, diagnóstico de hooks de Codex y actualizaciones concurrentes de operaciones. La compactación seguida de lectura real pasó en RC4 en Codex y OpenCode; la comprobación nueva de Claude Code todavía necesita una ejecución completa en el host. [Cambios y límites de la candidata](./docs/RELEASE_2.6.0-rc.5.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+**Candidata 2.6.** Este checkout contiene `2.6.0-rc.6`, preparada localmente y pendiente de aceptación en los hosts. Repara rutas de delegación, reapertura de sesiones, diagnóstico de hooks de Codex y actualizaciones concurrentes de operaciones. La compactación seguida de lectura real pasó en RC4 en Codex y OpenCode; la comprobación nueva de Claude Code todavía necesita una ejecución completa en el host. [Cambios y límites de la candidata](./docs/RELEASE_2.6.0-rc.6.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
 
 **¿No sabes si probarlo?** Comparte el enlace de este repositorio con tu agente de IA, pregúntale de qué tratan Lore Plugin y Vespi y deja que te diga si te recomienda instalarlos en alguno de tus proyectos.
 

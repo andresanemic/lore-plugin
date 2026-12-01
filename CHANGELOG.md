@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `2.6.0-rc.6`: los tres hosts conservan las rutas para volver a leer tras compactar. Se retira el aviso repetido de compactación. Claude Code conserva la comprobación de lecturas faltantes al cerrar el turno.
+
 - `2.6.0-rc.5`: el diagnóstico de Codex comprueba también el contenido aprobado del plugin y avisa cuando una actualización necesita revisión en `/hooks`.
 - La reapertura de una sesión conserva la raíz guardada aunque cambie el directorio actual y vuelve a emitir rutas absolutas y la instrucción de relectura tras un resumen. Claude Code comprueba tras compactar las lecturas locales del proyecto y del área al cerrar el turno; si faltan, solicita una corrección una vez y deja constancia si persiste. El comportamiento real de ese Stop quedó sin acreditar por agotamiento del presupuesto de la prueba; los árboles federados elegidos por tarea y las lecturas truncadas no quedan certificados.
 - La CLI conserva un cerrojo durante toda la lectura, modificación y escritura de una operación. Un cerrojo envejecido no se retira si su proceso dueño sigue vivo. Las dos regresiones de concurrencia que antes eran TODO ya pasan; la espera cubre los verificadores consecutivos de hasta 210 segundos.
