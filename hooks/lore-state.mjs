@@ -413,11 +413,8 @@ export function nextTurn(sessionId, root) {
 // leyendo archivos. El contrato del bot ya ordenaba cargar el triplete al ABRIR; nada le
 // recordaba hacerlo DESPUÉS de compactar.
 //
-// La marca es el recordatorio más barato que existe y el único que no puede volverse texto para el
-// modelo: un archivo en el tmp de la sesión. El `PreCompact` la escribe (cero bytes de salida), y
-// el `SessionStart` de compactación la consume y avisa a la PERSONA. Nada de esto entra al
-// contexto del modelo, que es la restricción medida del kit: un `additionalContext` se lo toma
-// como instrucción de la persona y lo narra.
+// La marca ancla la raíz en el tmp de la sesión. `PreCompact` la escribe sin salida;
+// `SessionStart` la consume sin aviso visible. El contexto de apertura entrega las rutas.
 //
 // El triplete es el trio que el kit ya nombraba: el contrato que eligió el host, el cuerpo que
 // enruta el Lore de este árbol, y el estado. Se registra lo que EXISTE, no lo que debería: una
@@ -482,7 +479,7 @@ export function readCompactMark(sessionId) {
 
 /** Escribe la marca y devuelve su contenido, o `null` si no se pudo. Nunca lanza.
  *  Falla abierto en toda línea: un `PreCompact` que no puede marcar deja pasar la compactación,
- *  que es lo único razonable — el aviso es una ayuda, no una condición. */
+ *  que es lo único razonable — la marca es una ayuda, no una condición. */
 export function writeCompactMark(sessionId, { cwd, raiz, trigger, now = Date.now(), triple = null } = {}) {
   const target = compactMarkPath(sessionId);
   if (!target || typeof raiz !== "string" || !raiz) return null;
@@ -516,7 +513,7 @@ export function takeCompactMark(sessionId) {
   try {
     unlinkSync(target);
   } catch {
-    /* el aviso ya salió: una marca que no se borra solo se repite, y el aviso es idempotente */
+    /* la marca ya se leyó; una limpieza fallida no bloquea la sesión */
   }
   return marca;
 }

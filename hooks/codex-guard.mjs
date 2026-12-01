@@ -203,14 +203,9 @@ if (event === "session_start") {
   // y su always-on no nombra los tres cuerpos, una línea y nada más. Verde = 0
   // bytes. No evalúa estado del Lore — solo la declaración escrita. Fail open.
   //
-  // Una compactación ocupa el mismo stdout y no lo comparte: el aviso de continuidad va por
-  // `systemMessage`, que la documentación del host define como mensaje para la PERSONA, y mezclar
-  // en una sola salida un objeto JSON con campo y una línea de texto plano es un fallo de parseo
-  // del host. La línea federada no se pierde: es estática y ya salió en el arranque; aquí cede el
-  // turno una vez, la de la compactación.
-  const marca = data.source === "compact" ? takeCompactMark(sessionId) : null;
-  if (marca && marca.triplete.length > 0) {
-    process.stdout.write(JSON.stringify({ systemMessage: avisoDeCompactacion(marca) }));
+  // La apertura compartida entrega las rutas; tras compactar no se añade un aviso visible.
+  if (data.source === "compact") {
+    takeCompactMark(sessionId);
     OK();
   }
   try {
@@ -220,15 +215,6 @@ if (event === "session_start") {
     /* fail open */
   }
   OK();
-}
-
-/** Lo que ve la persona cuando su sesión vuelve de una compactación. Sin `additionalContext`:
- *  al modelo no le llega nada, que es la condición para que esto sea un aviso y no una
- *  instrucción disfrazada. Nombra los archivos que existen de verdad, que es lo que la persona
- *  puede pedir; sin triplete en la raíz no hay nada que pedir y el hook calla. */
-function avisoDeCompactacion(marca) {
-  return `Lore Plugin: esta sesión se compactó y el contexto se reconstruyó desde el resumen. `
-    + `Falta releer el triplete de ${marca.raiz} (${marca.triplete.join(", ")}) y declararlo antes de seguir.`;
 }
 
 /** Una línea cuando un bot federado no declara la regla del triplete; null en otro caso.

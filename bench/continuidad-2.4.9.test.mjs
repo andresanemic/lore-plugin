@@ -6,12 +6,8 @@
 //
 // Tres restricciones medidas mandan sobre el diseño, y cada una tiene su adversario aquí:
 //
-//   1. Un `additionalContext` que llega al modelo se lo toma como instrucción de la persona y lo
-//      narra (medido en Claude Code 2.1.284, comentado en `hooks/codex-guard.mjs` sobre
-//      `UserPromptSubmit`). Por eso NADA de esto escribe en el contexto del modelo: el
-//      `pre_compact` sale con cero bytes y el aviso posterior va por `systemMessage`, que la
-//      documentación del host define como «warning message shown to the user» y que además
-//      descarta en `PreCompact` y `PostCompact`.
+//   1. `PreCompact` solo marca la raíz, sin emitir texto. `SessionStart` consume la marca
+//      sin un aviso redundante; el hook de apertura compartido entrega las rutas al modelo.
 //   2. Claude Code re-dispara `SessionStart` al compactar, con el `cwd` ya derivado. El código ya
 //      cuida no re-anclar la jurisdicción ahí (`una compactación con el cwd derivado no re-ancla la
 //      jurisdicción`), y la marca usa la MISMA raíz que esa prueba, no el `cwd`.
@@ -352,9 +348,9 @@ test("pre_compact falla abierto con el tmp de sesión de solo lectura", async (t
   }
 });
 
-// --- C. Después de compactar: un aviso a la persona, nada al modelo ------------
+// --- C. Después de compactar: la marca se consume sin aviso redundante ---------
 
-test("SessionStart de compactación avisa a la persona, borra la marca y no toca el contexto", () => {
+test("SessionStart de compactación calla y borra la marca", () => {
   const dir = tree({ "CLAUDE.md": "# c\n", "lore/index.md": "# i\n", "FASES.md": "# f\n" });
   const sessionId = `post-${process.pid}-${Math.random().toString(36).slice(2)}`;
   limpiarMarca(sessionId);
@@ -364,11 +360,7 @@ test("SessionStart de compactación avisa a la persona, borra la marca y no toca
   assert.ok(leerMarca(sessionId), "precondición: la marca está");
 
   const salida = hookEvent(dir, "session_start", { session_id: sessionId, source: "compact" });
-  const parsed = JSON.parse(salida);
-  assert.equal(parsed.hookSpecificOutput, undefined,
-    "el aviso no puede viajar por additionalContext: el modelo lo narraría como instrucción tuya");
-  assert.match(parsed.systemMessage, /compact/i);
-  assert.match(parsed.systemMessage, /triplete|FASES/i);
+  assert.equal(salida, "", "la apertura compartida ya entrega las rutas por separado");
   assert.equal(leerMarca(sessionId), null, "la marca se consume: no se vuelve a avisar de la misma compactación");
 });
 
@@ -399,7 +391,7 @@ test("sin triplete en la raíz el aviso no sale: el hook callado cuando no hay n
     "un árbol sin contrato, sin índice y sin FASES no tiene triplete que recargar");
 });
 
-test("una compactación produce un solo objeto JSON, aunque el árbol también pida la línea federada", () => {
+test("una compactación calla aunque el árbol también pida la línea federada", () => {
   const dir = tree({
     "CLAUDE.md": "<!-- lore:always-on -->\n- `lore/enrutamiento.md`\n<!-- /lore:always-on -->\n",
     "lore/enrutamiento.md": "# routing\n",
@@ -411,9 +403,7 @@ test("una compactación produce un solo objeto JSON, aunque el árbol también p
   hookEvent(dir, "pre_compact", { session_id: sessionId, trigger: "auto" });
 
   const salida = hookEvent(dir, "session_start", { session_id: sessionId, source: "compact" });
-  assert.equal(salida.trim().split("\n").length, 1,
-    "stdout con dos líneas, una JSON con campo y otra texto plano, es un fallo de parseo del host");
-  assert.doesNotThrow(() => JSON.parse(salida));
+  assert.equal(salida, "");
   // La línea federada no se pierde: sigue saliendo en toda apertura que no sea una compactación.
   assert.match(hookEvent(dir, "session_start", { session_id: `${sessionId}-b`, source: "startup" }), /mycelium federated/);
 });

@@ -108,8 +108,8 @@ test("G01 literal produce el mismo contexto válido para los tres hosts", async 
   const v1Compact = { system: [] };
   openCode.event({ event: { type: "session.compacted", properties: { info: { id: "G01" } } } });
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Compact);
-  assert.match(v1Compact.system[0], /relee estos archivos antes de decidir/);
-  assert.doesNotMatch(v1Compact.system[0], /Consulta el enrutamiento|declara el triplete/);
+  assert.match(v1Compact.system[0], /Abre estos archivos antes de decidir/);
+  assert.doesNotMatch(v1Compact.system[0], /Aunque el resumen|Consulta el enrutamiento|declara el triplete/);
   const v1Next = { system: [] };
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Next);
   assert.equal(v1Next.system[0], emitted, "OpenCode rearma el sistema en cada petición: la apertura sigue presente");
@@ -135,8 +135,8 @@ test("OpenCode V2 mantiene el contexto común en cada petición, también tras s
   await new Promise(resolve => setImmediate(resolve));
   const compactada = { sessionID: v2Session, system: [] };
   await v2Hooks.context(compactada);
-  assert.match(compactada.system[0].text, /relee estos archivos antes de decidir/);
-  assert.doesNotMatch(compactada.system[0].text, /Consulta el enrutamiento|declara el triplete/);
+  assert.match(compactada.system[0].text, /Abre estos archivos antes de decidir/);
+  assert.doesNotMatch(compactada.system[0].text, /Aunque el resumen|Consulta el enrutamiento|declara el triplete/);
   const siguiente = { sessionID: compactada.sessionID, system: [] };
   await v2Hooks.context(siguiente);
   assert.equal(siguiente.system[0].text, expected);
@@ -188,10 +188,9 @@ test("compactación reserva el pie y mide el envoltorio JSON con esenciales pres
   put(root, "lore/enrutamiento.md", "# Rutas de los árboles hermanos\n");
   const context = contextFor(root, { absolute: true, compacted: true });
   assert.match(context, /Base: /); assert.match(context, /AGENTS\.md/); assert.match(context, /lore\/index\.md/);
-  assert.match(context, /FASES\.md/); assert.match(context, /relee estos archivos antes de decidir/);
+  assert.match(context, /FASES\.md/); assert.match(context, /Abre estos archivos antes de decidir/);
   assert.match(context, /^lore\/enrutamiento\.md$/m);
-  assert.match(context, /Aunque el resumen indique seguir sin recapitular/);
-  assert.match(context, /tripletes enrutados para la tarea/);
+  assert.doesNotMatch(context, /Aunque el resumen|tripletes enrutados para la tarea/);
   assert.ok(Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: context } }), "utf8") <= 1024);
 });
 
@@ -209,12 +208,10 @@ test("Claude Code y Codex reemiten el contexto común desde la raíz marcada al 
   execFileSync(process.execPath, [guard, "pre_compact"], {
     input: JSON.stringify({ cwd: nested, session_id: sessionId, trigger: "auto" }), encoding: "utf8",
   });
-  const notice = JSON.parse(execFileSync(process.execPath, [guard, "session_start"], {
+  const notice = execFileSync(process.execPath, [guard, "session_start"], {
     input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "compact" }), encoding: "utf8",
-  }));
-  assert.match(notice.systemMessage, /Falta releer el triplete/);
-  assert.match(notice.systemMessage, new RegExp(project.replaceAll("\\", "[/\\\\]")));
-  assert.doesNotMatch(notice.systemMessage, /Otro contrato/);
+  });
+  assert.equal(notice, "", "la compactación no emite un segundo aviso visible");
   const hook = join(repo, "hooks", "session-opening-hook.mjs");
   const contextos = ["Claude Code", "Codex"].map((host) => JSON.parse(execFileSync(process.execPath, [hook], {
     input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "compact", hook_event_name: "SessionStart" }),
@@ -236,8 +233,8 @@ test("resume conserva la raíz de sesión y exige relectura aunque cambie cwd", 
     input: JSON.stringify({ cwd: join(other, "lore"), session_id: sessionId, source: "resume" }), encoding: "utf8",
   })).hookSpecificOutput.additionalContext;
   assert.equal(context, contextFor(project, { absolute: true, compacted: true }));
-  assert.match(context, /Aunque el resumen indique seguir sin recapitular/);
-  assert.match(context, /tripletes enrutados para la tarea/);
+  assert.match(context, /Abre estos archivos antes de decidir/);
+  assert.doesNotMatch(context, /Aunque el resumen|tripletes enrutados para la tarea/);
   assert.match(context, /^lore\/enrutamiento\.md$/m);
 });
 
