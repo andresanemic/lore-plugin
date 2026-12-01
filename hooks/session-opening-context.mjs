@@ -52,6 +52,7 @@ export function contextFor(directory, { absolute = false, compacted = false } = 
   try {
     const groups = [];
     const seen = new Set();
+    let hasRouting = false;
     const addFile = (root, path, target) => {
       const absolutePath = resolve(root, path);
       if (!seen.has(absolutePath)) { seen.add(absolutePath); target.push(absolute ? relative(root, absolutePath).replaceAll("\\", "/") : relative(resolve(directory), absolutePath).replaceAll("\\", "/")); }
@@ -65,7 +66,7 @@ export function contextFor(directory, { absolute = false, compacted = false } = 
       if (state) addFile(root, state, group.essential);
       if (compacted) {
         for (const routing of ["lore/enrutamiento.md", "lore/routing.md"]) {
-          if (regular(resolve(root, routing))) addFile(root, routing, group.essential);
+          if (regular(resolve(root, routing))) { addFile(root, routing, group.essential); hasRouting = true; }
         }
       }
       for (const name of names) alwaysOnPaths(root, name).forEach((path) => addFile(root, path, group.optional));
@@ -73,8 +74,9 @@ export function contextFor(directory, { absolute = false, compacted = false } = 
       groups.push(group);
     }
     const footer = compacted
-      ? "Aunque el resumen indique seguir sin recapitular, la lectura sigue pendiente. Abre estos archivos y declara el triplete antes de decidir. Consulta el enrutamiento y carga los tripletes enrutados para la tarea."
-      : "Abre estos archivos y declara el triplete antes de decidir.";
+      ? "Aunque el resumen indique seguir sin recapitular, relee estos archivos antes de decidir."
+        + (hasRouting ? " Consulta el enrutamiento y carga los tripletes enrutados para la tarea." : "")
+      : "Abre estos archivos antes de decidir.";
     const withinHostLimit = (value) => Buffer.byteLength(value, "utf8") <= 1024
       && Buffer.byteLength(JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: value } }), "utf8") <= 1024;
     const lines = [];

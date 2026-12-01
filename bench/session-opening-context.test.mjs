@@ -50,7 +50,7 @@ test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cu
   assert.match(rootContext, /\.\.\/\.\.\/AGENTS\.md/);
   assert.match(rootContext, /\.\.\/\.\.\/lore\/index\.md/);
   assert.match(rootContext, /Los módulos del índice están en/);
-  assert.match(rootContext, /Abre estos archivos y declara el triplete antes de decidir\./);
+  assert.match(rootContext, /Abre estos archivos antes de decidir\./);
   assert.doesNotMatch(rootContext, /# Índice|# Estado/);
   const before = snapshot(dirname(dirname(area)));
   assert.equal(contextFor(project), rootContext);
@@ -102,13 +102,14 @@ test("G01 literal produce el mismo contexto válido para los tres hosts", async 
   assert.equal(v2.system[0].text, context);
   assert.ok(Buffer.byteLength(v2.system[0].text, "utf8") <= 1024);
   for (const text of [emitted, transformed.system[0], v2.system[0].text]) {
-    assert.match(text, /Abre estos archivos y declara el triplete antes de decidir\./);
+    assert.match(text, /Abre estos archivos antes de decidir\./);
     assert.doesNotMatch(text, /Proyecto nuevo de Laboratorio|Índice Laboratorio/);
   }
   const v1Compact = { system: [] };
   openCode.event({ event: { type: "session.compacted", properties: { info: { id: "G01" } } } });
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Compact);
-  assert.match(v1Compact.system[0], /tripletes enrutados para la tarea/);
+  assert.match(v1Compact.system[0], /relee estos archivos antes de decidir/);
+  assert.doesNotMatch(v1Compact.system[0], /Consulta el enrutamiento|declara el triplete/);
   const v1Next = { system: [] };
   openCode["experimental.chat.system.transform"]({ sessionID: "G01" }, v1Next);
   assert.equal(v1Next.system[0], emitted, "OpenCode rearma el sistema en cada petición: la apertura sigue presente");
@@ -134,7 +135,8 @@ test("OpenCode V2 mantiene el contexto común en cada petición, también tras s
   await new Promise(resolve => setImmediate(resolve));
   const compactada = { sessionID: v2Session, system: [] };
   await v2Hooks.context(compactada);
-  assert.match(compactada.system[0].text, /tripletes enrutados para la tarea/);
+  assert.match(compactada.system[0].text, /relee estos archivos antes de decidir/);
+  assert.doesNotMatch(compactada.system[0].text, /Consulta el enrutamiento|declara el triplete/);
   const siguiente = { sessionID: compactada.sessionID, system: [] };
   await v2Hooks.context(siguiente);
   assert.equal(siguiente.system[0].text, expected);
@@ -186,7 +188,7 @@ test("compactación reserva el pie y mide el envoltorio JSON con esenciales pres
   put(root, "lore/enrutamiento.md", "# Rutas de los árboles hermanos\n");
   const context = contextFor(root, { absolute: true, compacted: true });
   assert.match(context, /Base: /); assert.match(context, /AGENTS\.md/); assert.match(context, /lore\/index\.md/);
-  assert.match(context, /FASES\.md/); assert.match(context, /Abre estos archivos y declara el triplete/);
+  assert.match(context, /FASES\.md/); assert.match(context, /relee estos archivos antes de decidir/);
   assert.match(context, /^lore\/enrutamiento\.md$/m);
   assert.match(context, /Aunque el resumen indique seguir sin recapitular/);
   assert.match(context, /tripletes enrutados para la tarea/);
