@@ -20,7 +20,7 @@ On task changes, apply project criteria first. Choose an available practice (typ
 
 ## Coordination when the work already has a shape
 
-Name `method.md`, next step and file. Receive agreement/evidence, separating human decisions from agent proposals. Split unresolved work into owned outputs, dependencies and gates. Choose fitting skills/tools and the least sufficient effort; spare resources do not justify parallelism. Independently check deliveries; “done” and exit 0 are claims. Arbitrate conflicts, separating scientific findings from product decisions and simulation from effects. Checkpoint completed/running/pending/blocked work, next decision and owner; changed scope/authority returns to the person.
+Name `method.md`, next step and file. Separate decisions from proposals, split outputs by owner and dependency, and preserve gates. Use [routing and review](choices-method.md) to choose the host, model, effort and checks this task needs. Independently check delegated deliveries. Separate findings, decisions, simulation and effects. Checkpoint state, next decision and owner. Return changes in scope or authority to the person.
 
 Give each ready, authorized operation a bounded stretch; name the served and next one at its checkpoint. Repeat only for a recorded dependency, authorized urgency or no other ready operation. Waiting consumes no turn and is no failure. This is turn coordination, not scheduling or a permanent agent mode.
 

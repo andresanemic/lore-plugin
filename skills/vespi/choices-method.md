@@ -1,5 +1,11 @@
 ## Situated choice and trust / Elección y confianza situadas
 
+### Route work and scale verification
+
+For each substantive step, identify the capability and evidence it needs. Choose a host and model authorized for the task’s data and tools, with the least sufficient available effort within the user's limits. Verify uncertain availability on the surface you will use. If quota, permissions or a missing tool block the route, carry the task and expected check to an eligible route with only the sources authorized there. Keep independent work moving and mark the step blocked when no route qualifies. Parallelize only independent steps that benefit from it.
+
+A local mechanical edit needs a read-back or one direct check. Define a focused acceptance check before changing behavior, then run it against the result. Material risk or a delegated delivery needs independent review against the commission and the identified version. For consequential writing, use reader reaction, fact-checking or editorial judgment only where each answers a separate question. Repeat the affected checks after a correction. Carry any unmet acceptance condition to its owner for an explicit decision before closure. Keep mandatory checks and report missing evidence as pending.
+
 `operation compare` records alternatives with benefit, cost, authority, privacy, reversibility, expected effect, source and limit, plus a selected path, reason and sourced observations. Mark simulation explicitly. The comparison changes no scope, authority, grant or effect, and is a coordinator attestation until independently checked. A local shared registry can show consistent ordering when separate views disagree; it does not prove blockchain necessary, decentralized consensus, censorship resistance or economic security. A real chain benefit remains not covered by that fixture.
 
 `operation capability` distinguishes a present vendored module from a host configured callable. CLI supplies no host ports and reports not-integrated; it cannot activate a backend or turn claimed configuration into execution. The API checks actual callable presence but does not authenticate its code or safety. Name observer, privacy and limit.

@@ -25,7 +25,8 @@ Read this map before invoking another Lore skill.
 > that does not run.
 >
 > **A compaction is an opening too.** After the session compacts or resumes, re-read this tree's
-> contract, its Lore and its `FASES.md` before continuing, and say that you did. Near the context
+> contract, its Lore and its `FASES.md` silently before continuing. Report a blocked read or a
+> decision the person needs to make. Near the context
 > limit, or when the person says you are about to compact, leave one line per decision in
 > `FASES.md` or in the operation's own state first. In a host with no compaction event, only this
 > rule stands.

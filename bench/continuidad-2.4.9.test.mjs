@@ -175,7 +175,8 @@ test("use-lore trata una compactación como una apertura de sesión, no como una
   // La regla vive DENTRO del bloque que ya trata de apertura de sesión, no en un sección nueva.
   assert.match(useLore, /governs session openings too[\s\S]{0,900}A compaction is an opening too/);
   assert.match(useLore, /compacts or resumes, re-read this tree's contract/);
-  assert.match(useLore, /contract, its Lore and its `FASES\.md` before continuing, and say that you did\./);
+  assert.match(useLore, /contract, its Lore and its `FASES\.md` silently before continuing\./);
+  assert.match(useLore, /Report a blocked read or a decision the person needs to make\./);
   assert.match(useLore, /Near the context limit, or when the person says you are about to compact/);
   assert.match(useLore, /leave one line per decision in `FASES\.md` or in the operation's own state first\./);
   assert.match(useLore, /In a host with no compaction event, only this rule stands\./);
