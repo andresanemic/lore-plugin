@@ -59,7 +59,6 @@ explains the tools.
 
 ## Start
 
-Install the plugin and write **"I want to start using Lore Plugin, help me"**. The kit brainstorms to build — it will not hand you a menu of
-commands.
+[Install Lore Plugin](../README.md#installation) and write **"I want to start using Lore Plugin, help me"**. The kit helps you work out where to start.
 
 Longer: [the technical document](./REFERENCE_en.md) · [cases](./CASES_en.md)

@@ -59,7 +59,6 @@ explica las herramientas.
 
 ## Empezar
 
-Instala el plugin y escribe **«quiero comenzar a usar Lore Plugin, ayúdame»**. El kit hace brainstorming para construir — no te va a entregar un
-menú de comandos.
+[Instala Lore Plugin](../README.md#instalación) y escribe **«quiero comenzar a usar Lore Plugin, ayúdame»**. El kit te ayuda a decidir por dónde empezar.
 
 Más largo: [documento técnico](./REFERENCE_es.md) · [casos](./CASES_es.md)

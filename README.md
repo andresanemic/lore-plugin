@@ -6,10 +6,10 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.7-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Version"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.7-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
-  <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Status"></a>
+  <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
   With your approval, Lore turns lessons into project criteria the AI can use next time.
 </p>
 
-<p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clone the repository</a></p>
+<p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide</a> · <a href="#installation">Install Lore Plugin</a> · <a href="./docs/90_SECONDS_es.md">Guía en español</a></p>
 
 **2.6 candidate.** This checkout contains `2.6.0-rc.7`. Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [Candidate notes](./docs/RELEASE_2.6.0-rc.7.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
 
@@ -83,7 +83,7 @@ Every session starts blank. Yesterday’s corrections do not carry into the next
 
 Lore is a provider-neutral kit of nine skills and a simple structure for project criteria. You decide what gets written; the kit makes approved criteria available before later work. It does not train a model or learn on its own.
 
-#### What it provides
+### What it provides
 
 - A simple convention for organizing a project’s criteria.
 - Nine skills that work with that convention.
@@ -91,17 +91,17 @@ Lore is a provider-neutral kit of nine skills and a simple structure for project
 
 Each project has one contract (`CLAUDE.md` or `AGENTS.md`, depending on the host), `FASES.md` for current work, and `lore/` for criteria that guide how it is built.
 
-#### Start from existing work
+### Start from existing work
 
 `transmute-lore` can read project folders, documents, exported chat summaries, and notes to help organize criteria already in use. Your files stay as they are; nothing becomes Lore until you read and approve the result.
 
 When criteria need to travel, **CRYSTALLIZE** creates a traceable Markdown snapshot that can move between models and return to a working folder. It omits sensitive filenames and rejects secret markers. It never replaces live Lore.
 
-#### What it does not promise
+### What it does not promise
 
 Lore cannot guarantee correct work or decide when old criteria no longer fit. It gives you a reviewed way to preserve and prune lessons; both still need your judgment and time.
 
-#### The filter
+### The filter
 
 Lore keeps lessons that change future decisions. **If a sentence does not constrain a future decision, it is not Lore.** Other facts belong in documentation or notes.
 
@@ -148,32 +148,36 @@ Each lesson is proposed, read, and approved before it is written. Lore loads app
 
 ## Installation
 
-The clearest provider-neutral route is to clone the repository: the source stays visible, updates remain ordinary Git operations, and the same checkout can prepare Claude Code and Codex. It requires Git and Node.js.
+You need Git and Node.js. [GitHub Releases](https://github.com/andresanemic/lore-plugin/releases/latest) lists the latest public version. Test the candidate from its package or checkout.
 
 ### Recommended — clone the repository
 
 ```bash
 git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
-node scripts/lore-plugin.mjs install --target all
-codex plugin add lore@personal
 ```
 
-To target one host, replace `all`. OpenCode receives Lore's skills, hooks and TUI mark.
+For a stable installer, check out its [release tag](https://github.com/andresanemic/lore-plugin/releases).
 
-If you already use a host plugin manager, these shorter routes install the same package without keeping a separate checkout.
+| Your host | Run from the clone |
+|---|---|
+| Codex | `node scripts/lore-plugin.mjs install --target codex` |
+| OpenCode | `node scripts/lore-plugin.mjs install --target opencode` |
+| Claude Code | `node scripts/lore-plugin.mjs install --target claude` |
+
+Use `--target all` if you want to set up all three. Claude Code's plugin comes from its marketplace. You can also [use the project files with Grok Bot](#grok-bot-with-local-project-files).
 
 ### What the installer touches, and how to go back
 
 `install` writes to your user directory, never to your projects. To see it first, run it with a throwaway home: `HOME=$(mktemp -d) node scripts/lore-plugin.mjs install --target opencode` (on Windows, point `HOME` and `USERPROFILE` at an empty folder).
 
 - **OpenCode:** `~/.config/opencode/skills/` (the Lore skills), `plugin/` and `plugins/` (the hook and the status mark), `lore-plugin.json` and one entry in `tui.json`; plus `~/.lore-plugin/`.
-- **Codex:** `~/.agents/plugins/plugins/lore/`, an entry in `~/.agents/plugins/marketplace.json` and `~/.lore-plugin/`; then `codex plugin add lore@personal` registers it in Codex.
+- **Codex:** `~/.agents/plugins/plugins/lore/`, an entry in `~/.agents/plugins/marketplace.json` and `~/.lore-plugin/`. The installer refreshes Codex. If it reports the refresh failed, run `codex plugin add lore@personal`.
 - **Claude Code:** the plugin goes through Claude Code's own marketplace; remove it with Claude Code's plugin commands.
 
 `install --target claude` (also included in `all`) installs the local CLI under `~/.lore-plugin/` and sets `~/.claude/settings.json` keys `statusLine.type` and `statusLine.command`. It also runs Claude Code's marketplace add/install commands. There is no general `lore-plugin uninstall`: Claude Code's plugin commands remove the marketplace plugin, while `lore-plugin statusline uninstall` removes only Lore's matching `statusLine` entry (and deletes `settings.json` only if that leaves it empty).
 
-There is no general uninstall command. To go back, delete the paths above, and remove the status mark with `node scripts/lore-plugin.mjs statusline uninstall`. If you keep your own configuration in `~/.config/opencode`, back it up first.
+To roll back an update, keep the previous package and a backup of your host configuration. Reinstall the previous version for that host. The statusline uninstall command removes only Lore's matching status entry.
 
 The Agent/Task delivery observer writes local metadata to `.lore-deliveries.jsonl` in the project root, including the host transcript path. It adds that filename to the repository's `.git/info/exclude` and refuses to append through a symbolic link.
 
@@ -256,6 +260,14 @@ Then open a new CLI session. **If this is your first time, you need no command**
 If you used an earlier version, the update brings one short message, once: Vespi has arrived, what it can do for you, and an invitation to set your limits.
 
 One question at a time is not a courtesy, and a form would be faster. The questions are what keep you and the model two things instead of one — no fusion, and no sparing each other the friction — long enough for an answer neither of you had alone.
+
+### Grok Bot with local project files
+
+Give your bot the project folder's path in the desktop app. Approve local execution for that request if asked. [Grok Bot's local access settings](https://docs.grok.com/grok-bot/approvals-security-and-privacy)
+
+> “In this project folder, read `AGENTS.md` or `CLAUDE.md`, then `lore/index.md` and `FASES.md`. Open the Lore that applies to my task. If I'm picking up another session's work, start with `RETOMAR.md`.”
+
+We used this local-file workflow in Vespi.
 
 ## What it looks like in practice
 
@@ -596,7 +608,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
   Con tu aprobación, Lore convierte lo aprendido en criterios de proyecto que la IA puede usar después.
 </p>
 
-<p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clona el repositorio</a></p>
+<p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos</a> · <a href="#instalación">Instala Lore Plugin</a></p>
 
 **Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
 
@@ -657,7 +669,7 @@ Cada sesión arranca en blanco: vuelves a explicar correcciones que el agente ya
 
 Lore es un kit neutral al proveedor, con nueve skills y una estructura sencilla para guardar el criterio de un proyecto. Tú decides qué se escribe; el kit carga ese criterio aprobado antes del trabajo siguiente. No entrena modelos ni aprende por su cuenta.
 
-#### Qué aporta
+### Qué aporta
 
 - Una convención sencilla para organizar el criterio de un proyecto.
 - Nueve skills que operan esa convención.
@@ -665,17 +677,17 @@ Lore es un kit neutral al proveedor, con nueve skills y una estructura sencilla 
 
 Cada proyecto tiene un contrato (`CLAUDE.md` o `AGENTS.md`, según el host), `FASES.md` para el estado del trabajo y `lore/` para los criterios que guían cómo se construye.
 
-#### Puedes empezar desde lo que ya tienes
+### Puedes empezar desde lo que ya tienes
 
 `transmute-lore` puede leer carpetas, documentos, resúmenes de chats exportados y notas para ordenar criterios que ya usas. Tus archivos siguen como están: nada se vuelve Lore hasta que lees y apruebas el resultado.
 
 Cuando el criterio necesita viajar, **CRYSTALLIZE** crea una fotografía trazable en Markdown, portable entre modelos y recuperable en una carpeta de trabajo. Omite nombres de archivo sensibles, rechaza marcadores de secretos y nunca reemplaza el Lore vivo.
 
-#### Qué no promete
+### Qué no promete
 
 Lore no garantiza que el trabajo salga bien ni decide cuándo un criterio dejó de servir. Te da una forma revisable de conservar y podar lecciones; ambas cosas siguen necesitando tu juicio y tiempo.
 
-#### El filtro
+### El filtro
 
 Lore conserva lecciones que cambian decisiones futuras. **Si una frase no restringe una decisión futura, no es Lore.** Los demás hechos van en documentación o notas.
 
@@ -722,30 +734,34 @@ Cada lección se propone, la lees y la apruebas antes de escribirla. Lore carga 
 
 ## Instalación
 
-La ruta neutral al proveedor más clara es clonar el repositorio: el código fuente queda visible, las actualizaciones siguen siendo operaciones normales de Git y el mismo checkout puede preparar Claude Code y Codex. Requiere Git y Node.js.
+Necesitas Git y Node.js. Consulta la [última versión pública](https://github.com/andresanemic/lore-plugin/releases/latest). Para probar la candidata, usa su paquete o su checkout.
 
 ### Recomendado — clona el repositorio
 
 ```bash
 git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
-node scripts/lore-plugin.mjs install --target all
-codex plugin add lore@personal
 ```
 
-Para un host, reemplaza `all`. OpenCode recibe las skills, hooks y marca TUI de Lore.
+Para usar un instalador estable, cambia a su [tag de release](https://github.com/andresanemic/lore-plugin/releases).
 
-Si ya usas el gestor de plugins de un host, estas rutas más cortas instalan el mismo paquete sin conservar un checkout separado.
+| Tu host | Ejecuta desde el clon |
+|---|---|
+| Codex | `node scripts/lore-plugin.mjs install --target codex` |
+| OpenCode | `node scripts/lore-plugin.mjs install --target opencode` |
+| Claude Code | `node scripts/lore-plugin.mjs install --target claude` |
+
+Usa `--target all` para preparar los tres. El plugin de Claude Code se obtiene desde su marketplace. También puedes [usar los archivos del proyecto con Grok Bot](#grok-bot-con-archivos-locales).
 
 ### Qué toca el instalador y cómo volver atrás
 
 `install` escribe en tu directorio de usuario, nunca en tus proyectos. Para verlo antes, corre con un home desechable: `HOME=$(mktemp -d) node scripts/lore-plugin.mjs install --target opencode` (en Windows, apunta `HOME` y `USERPROFILE` a una carpeta vacía).
 
 - **OpenCode:** `~/.config/opencode/skills/` (las skills de Lore), `plugin/` y `plugins/` (el hook y la marca de estado), `lore-plugin.json` y una entrada en `tui.json`; más `~/.lore-plugin/`.
-- **Codex:** `~/.agents/plugins/plugins/lore/`, una entrada en `~/.agents/plugins/marketplace.json` y `~/.lore-plugin/`; después `codex plugin add lore@personal` lo registra en Codex.
+- **Codex:** `~/.agents/plugins/plugins/lore/`, una entrada en `~/.agents/plugins/marketplace.json` y `~/.lore-plugin/`. El instalador actualiza la copia de Codex. Si indica que falló, ejecuta `codex plugin add lore@personal`.
 - **Claude Code:** el plugin entra por el marketplace de Claude Code; se quita con los comandos de plugins de Claude Code.
 
-Todavía no hay un comando para desinstalar. Para volver atrás, borra las rutas de arriba y quita la marca de estado con `node scripts/lore-plugin.mjs statusline uninstall`. Si guardas tu propia configuración en `~/.config/opencode`, haz una copia antes.
+Para volver atrás después de una actualización, guarda el paquete anterior y una copia de la configuración de tu host. Reinstala esa versión para el host que actualizaste. El comando `statusline uninstall` quita solo la marca de Lore.
 
 ### Claude Code
 
@@ -826,6 +842,14 @@ Después abre una sesión nueva en la CLI. **Si es tu primera vez no necesitas c
 Si ya usabas una versión anterior, al actualizar recibes una sola vez un mensaje corto: llegó Vespi, qué puede hacer por ti y la invitación a fijar tus límites.
 
 Preguntar de a una cosa por vez no es cortesía, y un formulario sería más rápido. Las preguntas son lo que te mantiene a ti y al modelo siendo dos cosas y no una —sin fusión y sin ahorrarse la fricción—, el rato suficiente para que aparezca una respuesta que ninguno tenía por separado.
+
+### Grok Bot con archivos locales
+
+En la app de escritorio, dale a tu bot la ruta del proyecto. Si pide permiso de ejecución local, apruébalo para ese encargo. [Ajustes de acceso local de Grok Bot](https://docs.grok.com/grok-bot/approvals-security-and-privacy)
+
+> «En esta carpeta de proyecto, lee `AGENTS.md` o `CLAUDE.md`, luego `lore/index.md` y `FASES.md`. Abre el Lore que corresponda a mi tarea. Si estoy retomando el trabajo de otra sesión, empieza por `RETOMAR.md`».
+
+Así usamos los archivos locales de Vespi con Grok Bot.
 
 ## Así se ve en la práctica
 
