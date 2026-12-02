@@ -4,7 +4,7 @@
 
 > [README](../README.md) · [Español](#español) · **Draft for review; not published**
 
-Lore Plugin 2.6 gives agents paths to reopen the project's contract, Lore index and state when a session starts or resumes after compaction. A successful reopening stays quiet. Delegated work keeps the original commission and destination in the operation record. The agent still needs to read the files and apply their criteria.
+Lore Plugin 2.6 keeps approved lessons available in the files your agents can read. New projects can inherit shared criteria, and bots can find the criteria that apply across projects. Vespi records the original task, its authority and what to verify when you delegate. When a session starts or resumes after compaction, Lore gives the agent paths to the project contract, Lore index and current state. The agent is instructed to continue quietly once it has read the required files.
 
 For a first use, a person can ask: “Prepare a report from these sources using our project criteria.” The agent should open the project and area files; the coordinator reviews delegated results. Codex's doctor detects content needing renewed approval in `/hooks`. See [the reference](./REFERENCE_en.md) and [executed verification](./VERIFICATION-EXECUTION.md).
 
@@ -28,7 +28,7 @@ The packaged RC7 at `36ff581` passed 1,471 tests, with 7 skipped and zero failur
 
 > [README](../README.md) · [English](#english) · **Borrador para revisión; sin publicar**
 
-Lore Plugin 2.6 da al agente rutas para volver a abrir el contrato, el índice de Lore y el estado del proyecto al iniciar sesión o retomar tras compactar. Si la reapertura funciona, el trabajo continúa en silencio. El trabajo delegado conserva el encargo original y el destino en el registro de la operación. El agente todavía debe leer los archivos y aplicar sus criterios.
+Lore Plugin 2.6 deja las lecciones aprobadas en los archivos que tus agentes pueden leer. Un proyecto nuevo puede heredar criterios compartidos, y los bots pueden encontrar los que corresponda aplicar en cada proyecto. Al delegar, Vespi registra el encargo original, su autoridad y qué se debe verificar. Al iniciar o retomar una sesión después de compactar, Lore le da al agente las rutas al contrato, al índice de Lore y al estado vigente del proyecto. La instrucción le pide seguir en silencio cuando haya leído los archivos requeridos.
 
 Como primer uso, una persona puede pedir: «Prepara un informe con estas fuentes y los criterios del proyecto». El agente debe abrir los archivos del proyecto y del área; el coordinador revisa lo delegado. El diagnóstico de Codex detecta contenido que requiere nueva aprobación en `/hooks`. Véanse [la referencia](./REFERENCE_es.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md).
 
@@ -42,4 +42,4 @@ La lámina de siete patrones de trabajo con agentes sirvió para reconocer las r
 
 Desarrollamos 2.6 con roles especialistas que configuramos primero como bots en Grok Bot. Destilamos sus fichas y las usamos en Codex. Fizz coordinó y Dev, Ciencia y Contenido participaron en la construcción y la revisión. En el proyecto Vespi, los especialistas trabajaron en el propio Grok Bot con los archivos locales de Lore y dejaron registradas las versiones de los entregables y las decisiones abiertas. [Usar archivos locales con Grok Bot](../README.md#grok-bot-con-archivos-locales).
 
-El paquete de RC7 en `36ff581` pasó 1.471 pruebas, con 7 omitidas y cero fallos. Los cambios posteriores de coordinación en `a8f06ae` pasaron 88 pruebas focales. La reapertura superó las 80 pruebas con casos preparados. Se observó compactación y reapertura nativas en Codex con RC4 y en OpenCode con RC6. Quedan por comprobar en uso real el traspaso entre hosts, el estreno del bot y la comprobación nativa de Claude Code al cerrar el turno tras compactar. El uso diario sigue siendo una condición de salida. [Notas de RC7](./RELEASE_2.6.0-rc.7.md#español).
+El paquete de RC7 en `36ff581` pasó 1.471 pruebas, con 7 omitidas y cero fallos. Los cambios posteriores de coordinación en `a8f06ae` pasaron 88 pruebas focales. Pasaron las 80 pruebas de reapertura con casos preparados. Se observó compactación y reapertura nativas en Codex con RC4 y en OpenCode con RC6. Quedan por comprobar en uso real el traspaso entre hosts, el estreno del bot y la comprobación nativa de Claude Code al cerrar el turno tras compactar. El uso diario sigue siendo una condición de salida. [Notas de RC7](./RELEASE_2.6.0-rc.7.md#español).

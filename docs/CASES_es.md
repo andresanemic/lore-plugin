@@ -6,7 +6,7 @@
 
 Lore no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos reales y mirar qué se rompía. Estas páginas cuentan esos usos; no enseñan a instalarlo.
 
-**Lore** es el criterio —las reglas que ya pagaste con trabajo— que un agente de IA carga en la sesión siguiente, para no volver a explicar el proyecto cada mañana. Vive en archivos Markdown, dentro de una carpeta `lore/`.
+**Lore** conserva en una carpeta `lore/` el criterio que aprendiste trabajando. Los agentes pueden aplicar las reglas que aprobaste en esos archivos Markdown cuando vuelve a aparecer la misma decisión.
 
 Para seguir cada caso hace falta el mismo vocabulario que el kit usa cuando trabaja:
 

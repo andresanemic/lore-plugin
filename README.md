@@ -10,11 +10,12 @@
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
   <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
+  <a href="#grok-bot-with-local-project-files"><img src="https://img.shields.io/badge/Grok_Bot-local_files-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="Use Grok Bot with local project files"></a>
 </p>
 
 <p align="center">
-  <b>Stop explaining your project to the AI every morning.</b><br>
-  With your approval, Lore turns lessons into project criteria the AI can use next time.
+  <b>Make what you learn useful in your next project.</b><br>
+  Lore keeps approved lessons in Markdown so your agents can use them across projects.
 </p>
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide</a> · <a href="#installation">Install Lore Plugin</a> · <a href="./docs/90_SECONDS_es.md">Guía en español</a></p>
@@ -38,7 +39,7 @@
 
 ## The problem
 
-Every session starts blank. Yesterday’s corrections do not carry into the next one, so you explain the project again and may repeat decisions you had already rejected. Lore gives lessons you approve a place in your project files, ready for future work.
+AI tools can remember conversations, and teams already use specs to guide their work. Lore gives lessons you approve a place in the files your agents read. A new project can inherit the criteria it needs, and a bot can find them across projects. When you delegate to a subagent with Vespi, the operation records the task, its limits and what to verify. Each tool works from the sources it can access.
 
 ---
 
@@ -561,7 +562,7 @@ Lore was born from **LUS (Lore User System)**, a research program about relation
 
 > **Experience only creates value when it can participate in a future decision.**
 
-That makes us **gardeners of the Between**: we preserve the experiences that deserve to orient another decision and prune those that no longer constrain anything. Research and software remain separate: a product observation is not automatically a scientific result, and a hypothesis does not become a skill rule without evidence and review.
+We keep the lessons that guide later decisions and retire them when they stop applying. Research claims and skill changes each require their own evidence and review.
 
 Read the full [LUS research overview](./docs/LUS_en.md), its [conceptual bibliography](./docs/BIBLIOGRAPHY_en.md), and the separate [affective genealogy](./docs/GENEALOGY_en.md).
 
@@ -604,11 +605,11 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <b>Deja de explicarle tu proyecto a la IA todas las mañanas.</b><br>
-  Con tu aprobación, Lore convierte lo aprendido en criterios de proyecto que la IA puede usar después.
+  <b>Haz que lo aprendido sirva en tu próximo proyecto.</b><br>
+  Lore guarda en Markdown las lecciones que apruebas para que tus agentes las usen entre proyectos.
 </p>
 
-<p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos</a> · <a href="#instalación">Instala Lore Plugin</a></p>
+<p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos</a> · <a href="#instalación">Instala Lore Plugin</a> · <a href="#grok-bot-con-archivos-locales">Grok Bot con archivos locales</a></p>
 
 **Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
 
@@ -624,7 +625,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 ## El problema
 
-Cada sesión arranca en blanco: vuelves a explicar correcciones que el agente ya recibió y puedes terminar otra vez en soluciones que habías descartado. Lore guarda las lecciones que apruebas en archivos de tu proyecto, listas para orientar el próximo trabajo.
+Las herramientas de IA pueden recordar conversaciones y los equipos ya trabajan con especificaciones. Lore guarda las lecciones que apruebas en los archivos que leen tus agentes. Un proyecto nuevo puede heredar los criterios que necesita, y un bot puede encontrarlos en varios proyectos. Cuando delegas a un subagente con Vespi, quedan registrados el encargo, sus límites y qué verificar. Cada herramienta trabaja con las fuentes a las que tiene acceso.
 
 ---
 
@@ -1139,7 +1140,7 @@ Lore nació de **LUS (Lore User System)**, un programa de investigación sobre r
 
 > **La experiencia solo crea valor cuando puede participar en una decisión futura.**
 
-Eso nos convierte en **jardineros del Entre**: conservamos las experiencias que merecen orientar otra decisión y podamos las que ya no condicionan nada. Investigación y software se mantienen separados: una observación del producto no es automáticamente un resultado científico, y una hipótesis no se vuelve regla de una skill sin evidencia y revisión.
+Conservamos las lecciones que orientan decisiones futuras y retiramos las que pierden vigencia. Las afirmaciones de investigación y los cambios de una skill requieren su propia evidencia y revisión.
 
 Lee la [presentación de LUS](./docs/LUS_es.md), su [bibliografía conceptual](./docs/BIBLIOGRAPHY_es.md) y la [genealogía afectiva](./docs/GENEALOGY_es.md).
 

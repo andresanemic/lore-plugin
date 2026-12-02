@@ -4,10 +4,7 @@
 
 ## The problem
 
-You solve something hard with AI, then explain it again in a new chat next week. The AI did not get
-worse; it lacks the lesson from last time. More notes will not help unless they show what should
-change in a future decision. A note can describe the event; a criterion keeps the lesson that changes
-what you do next. Lore stores the lesson, not the whole conversation.
+Your AI tool can remember a conversation. Your projects also need rules they can use again. When a report loses its next actions, for example, you can approve a rule that every report ends with an owner and a deadline. Lore saves the rule in Markdown so another project or agent can use it.
 
 ## The mechanism
 

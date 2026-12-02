@@ -6,7 +6,7 @@
 
 Lore was not designed ahead of time: every decision came from applying it to real projects and watching what broke. These pages tell those uses; they do not teach installation.
 
-**Lore** is criteria you already paid for with work, loaded by an AI agent each session so you never re-explain the project every morning. It lives in Markdown inside a `lore/` folder.
+**Lore** keeps criteria you learned through work in a `lore/` folder. Agents can apply the approved rules from those Markdown files when the same decision comes up again.
 
 The kit's own working vocabulary, for following the cases: **distill** turns a lived scar into a constraining rule by deliberate pass — nothing gets in on its own; **threshold** means the machine proposes with content in view and you approve before anything is written; **area** is the mother folder of a craft, owning shared criteria projects inherit; **bot** is a working folder keeping no criteria of its own — it **routes** each task to the body that owns it; **graft** judges outside criteria against your project's purpose; **crystallize** exports a traceable single-Markdown snapshot, extractable back into a folder, never replacing the live Lore.
 

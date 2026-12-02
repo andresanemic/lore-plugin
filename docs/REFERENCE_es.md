@@ -17,7 +17,7 @@ Esta referencia describe Lore Plugin 2.5.3, que fija el kernel Vespi 0.1.8 en el
 1. Trabajas con tu agente de IA para resolver un problema en tu proyecto.
 2. Decides si la solución reveló **criterio** que debería afectar decisiones futuras.
 3. Usas `save-to-lore` para capturar ese criterio en tu Lore en Markdown.
-4. Las sesiones futuras reutilizan ese criterio en lugar de empezar desde cero.
+4. Otras sesiones y proyectos pueden aplicar ese criterio cuando sea pertinente.
 
 **Ejemplo — capturar un bug de hidratación.** Tú y Claude depuran un problema de hidratación en
 Next.js. En lugar de solo corregirlo:

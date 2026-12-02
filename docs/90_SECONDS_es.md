@@ -4,10 +4,7 @@
 
 ## El problema
 
-Resuelves algo difícil con IA y la semana siguiente vuelves a explicarlo en un chat nuevo. La IA no
-empeoró: le falta la lección anterior. Acumular notas no ayuda si no dicen qué debe cambiar en una
-decisión futura. Una nota puede describir lo que pasó; un criterio conserva la lección que cambia lo
-que harás después. Lore guarda esa lección, no la conversación completa.
+Tu herramienta de IA puede recordar una conversación. Tus proyectos también necesitan reglas que puedan volver a usar. Si un informe deja tareas sin dueño, por ejemplo, puedes aprobar que cada informe cierre con un responsable y un plazo. Lore guarda esa regla en Markdown para que otro proyecto o agente pueda usarla.
 
 ## El mecanismo
 

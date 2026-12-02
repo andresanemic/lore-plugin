@@ -16,7 +16,7 @@ This reference describes Lore Plugin 2.5.3, which pins Vespi kernel 0.1.8 at com
 1. You work with your AI agent to solve a problem in your project.
 2. You decide whether the solution revealed **criteria** that should shape future decisions.
 3. You use `save-to-lore` to capture that criterion into your Markdown Lore.
-4. Future sessions reuse that criterion instead of starting from scratch.
+4. Later sessions and projects can apply that criterion when it fits their task.
 
 **Example — capturing a hydration bug.** You and Claude debug a hydration problem in Next.js. Instead
 of just fixing it:
