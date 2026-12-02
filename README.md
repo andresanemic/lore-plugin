@@ -19,9 +19,9 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clone the repository</a></p>
 
-**2.6 candidate.** This checkout contains `2.6.0-rc.7`. Use `RETOMAR.md` to hand work over. When a new bot delivers its first task, check its role, source of criteria and authority before recording the first use. [Candidate notes](./docs/RELEASE_2.6.0-rc.7.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+**2.6 candidate.** This checkout contains `2.6.0-rc.7`. Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [Candidate notes](./docs/RELEASE_2.6.0-rc.7.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
 
-**Grok Bot in use.** On Vespi, specialist bots worked from the project's local Lore files and left a record of what to pick up next. [2.6 release draft](./docs/RELEASE_2.6.0.md#english).
+**Built with specialist bots.** This release was developed with specialist roles first configured in Grok Bot. We distilled the roles and used them in Codex, where Fizz coordinated and Dev, Ciencia and Contenido helped build and review 2.6. On Vespi, specialists in Grok Bot worked from the project's local Lore files and recorded where to pick up the work. [2.6 release draft](./docs/RELEASE_2.6.0.md#english).
 
 **Not sure whether to try it?** Share this repository's link with your AI agent, ask what Lore Plugin and Vespi are, and let it tell you whether it recommends installing them in one of your projects.
 
@@ -598,9 +598,9 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clona el repositorio</a></p>
 
-**Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Usa `RETOMAR.md` para traspasar trabajo. Cuando un bot nuevo entrega su primera tarea, comprueba su rol, la fuente del criterio y su autoridad antes de registrar el estreno. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+**Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
 
-**Grok Bot en uso.** En Vespi, los bots especialistas trabajaron con los archivos locales de Lore y dejaron por escrito qué quedaba por retomar. [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md#español).
+**Desarrollada con bots especialistas.** Para desarrollar 2.6 usamos roles que configuramos primero en Grok Bot. Destilamos sus fichas y las usamos en Codex, donde Fizz coordinó y Dev, Ciencia y Contenido participaron en la construcción y la revisión. En Vespi, los especialistas de Grok Bot trabajaron con los archivos locales de Lore y dejaron por escrito qué quedaba por retomar. [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md#español).
 
 **¿No sabes si probarlo?** Comparte el enlace de este repositorio con tu agente de IA, pregúntale de qué tratan Lore Plugin y Vespi y deja que te diga si te recomienda instalarlos en alguno de tus proyectos.
 
