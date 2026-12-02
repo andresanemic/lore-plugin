@@ -13,6 +13,39 @@ const recomendacion = {
   capacidades: { daimon: true, advisor: true, worker: true, verifier: true },
 };
 
+test("la recomendación separa rastrear evidencia de juzgar técnicamente el cambio", () => {
+  const contexto = {
+    instruccion: "¿Qué método usaron, dónde quedó registrado y cómo se juzgó el cambio?",
+    pistas: [], motivoSinPistas: "caso de prueba", catalogoSkills: [],
+    catalogoSkillsOrigen: "prueba", skillsSugeridas: [],
+  };
+  const base = { ...recomendacion, modalidad: null, contexto };
+  const oferta = ofertas.ofrecerFormaTrabajo({
+    ...base,
+    capacidades: { daimon: true, verifier: false },
+    contexto: { ...contexto, especialidades: ["evidencia", "revision-tecnica", "evidencia"] },
+  });
+  assert.deepEqual(oferta.especialidades_requeridas, [
+    { especialidad: "evidencia", rol: "daimon", disponible: true },
+    { especialidad: "revision-tecnica", rol: "verifier", disponible: false },
+  ]);
+  const sinInvestigador = ofertas.ofrecerFormaTrabajo({
+    ...base,
+    capacidades: { verifier: true },
+    contexto: { ...contexto, especialidades: ["evidencia"] },
+  });
+  assert.equal(sinInvestigador.disponible, true);
+  assert.deepEqual(sinInvestigador.especialidades_requeridas, [
+    { especialidad: "evidencia", rol: "daimon", disponible: false },
+  ]);
+  const sinEspecialistas = ofertas.ofrecerFormaTrabajo(base);
+  assert.equal(sinEspecialistas.especialidades_requeridas, undefined);
+  assert.notEqual(oferta.fundamento.huellaContexto, sinEspecialistas.fundamento.huellaContexto);
+  assert.throws(() => ofertas.ofrecerFormaTrabajo({
+    ...base, contexto: { ...contexto, especialidades: ["constructor"] },
+  }), /contexto\.especialidades/);
+});
+
 test("el coordinador propone una modalidad razonada y pide elección", () => {
   const oferta = ofertas.ofrecerFormaTrabajo(recomendacion);
   assert.equal(oferta.modalidad, "secuencial-party-checkpoints");

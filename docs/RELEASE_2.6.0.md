@@ -10,6 +10,8 @@ For a first use, a person can ask: “Prepare a report from these sources using 
 
 When you hand work over, `RETOMAR.md` shows what to verify and what to do first. It points to `FASES.md` for the current project state. Before recording a new bot’s first use, check what it delivered against its role, the source that governs the task and its authority.
 
+Vespi can flag evidence gathering and technical review as separate roles when a task needs both.
+
 In Vespi, specialists in Grok Bot used the project’s local Lore files to coordinate design, writing and verification. They recorded the artifact versions and the decisions still open.
 
 The RC6 suite passed 1,446 tests, with 7 skipped and zero failures. Native compaction and reopening were observed in Codex on RC4 and in OpenCode on RC6. For RC7, the cross-host handoff and first-use checks remain open, as does Claude Code’s native end-of-turn check after compaction. Daily use remains a release gate. [RC7 notes](./RELEASE_2.6.0-rc.7.md).
@@ -27,6 +29,8 @@ Lore Plugin 2.6 da al agente rutas para volver a abrir el contrato, el índice d
 Como primer uso, una persona puede pedir: «Prepara un informe con estas fuentes y los criterios del proyecto». El agente debe abrir los archivos del proyecto y del área; el coordinador revisa lo delegado. El diagnóstico de Codex detecta contenido que requiere nueva aprobación en `/hooks`. Véanse [la referencia](./REFERENCE_es.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md).
 
 Cuando traspasas trabajo, `RETOMAR.md` indica qué comprobar y por dónde seguir. El estado vigente del proyecto se consulta en `FASES.md`. Antes de registrar el estreno de un bot, comprueba su primera entrega frente a su rol, la fuente que gobierna el encargo y su autoridad.
+
+Vespi puede señalar por separado la búsqueda de evidencia y la revisión técnica cuando el encargo requiere ambas.
 
 En Vespi, los especialistas de Grok Bot usaron los archivos locales de Lore para coordinar el diseño, la redacción y la verificación. Dejaron registradas las versiones de los entregables y las decisiones abiertas.
 

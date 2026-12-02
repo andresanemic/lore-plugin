@@ -10,19 +10,11 @@ For a decision needing LUS, read `../vespi/lus-method.md`: source, interpretatio
 
 > Invoke with the Skill tool as `use-lore`, or with the person's sentence «quiero hacer esto y no sé cómo» / «todavía no hay forma de trabajo» when no shape of working exists yet.
 
-Yesterday you and an agent solved something hard. You argued about the edges, you threw away two
-approaches, and the thing finally worked. Today, new session, you are explaining it again from the
-beginning — and the agent is not worse. It simply never received what the two of you worked out. The
-facts may have survived in a file somewhere. **The reason you changed your mind did not.**
-
-Lore is a **spec-driven development kit** built for that gap: it supports explicit arbitration of
+Lore is a **spec-driven development kit** for carrying judgment across sessions. It supports explicit arbitration of
 scattered project knowledge into criteria that can guide future decisions within their stated
-scope; storing knowledge alone does not establish learning. Where other
-SDD kits speak in pure engineering terms, this one borrows a linguistic and epistemic vocabulary —
-*lore, identity, principles, transmutation, distillation* — to name the same discipline.
+scope; storing knowledge alone does not establish learning.
 
-This skill is the map. It teaches the model and points at the operating skills. Read it before
-invoking any other Lore skill.
+Read this map before invoking another Lore skill.
 
 > **This skill governs session openings too.** A session that opens — including one resumed from a continuity summary, or handed an unfinished task — resolves what Lore governs its tree **before
 > continuing**, and loads it silently. In a bot, load its canon
@@ -38,19 +30,7 @@ invoking any other Lore skill.
 > `FASES.md` or in the operation's own state first. In a host with no compaction event, only this
 > rule stands.
 >
-> **A handoff uses `RETOMAR.md`.** When asked to leave a handoff, or when transferring unfinished
-> work to another person, session, or host, write or refresh `RETOMAR.md` at the root of the
-> project that owns the work. Ordinary compaction follows the rule above.
->
-> Keep the current handoff short: **Resume** (task and link to the relevant `FASES.md` entry or
-> operation checkpoint), **Verify** (only the artifacts needed next, their version or SHA when
-> identity matters, and any blocker, owner, or authority that must be checked), and **First step**
-> (one concrete action). Link to decisions and rules at their sources. Replace stale details for
-> this task when refreshing and preserve other active handoffs. `FASES.md` remains the source of project state and the operation
-> checkpoint. A handoff records a transfer and grants no authority.
->
-> When resuming from `RETOMAR.md`, load the governing sources and check the referenced version,
-> blockers, and approvals against current evidence before acting.
+> For an explicit handoff or task transfer, follow [`RETOMAR.md`](handoff.md) to write or resume it.
 >
 > **Every session opening checks that those bodies can load — only when the work will rely on them.** In a tree with `lore/`, run
 > the installed local CLI's `mycelium bodies --tree <root>` against the governed root just resolved above before relying on its criterion. Set its path to this host's entry under `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`; use only the current host's `claude`, `codex` or `opencode` entry. Never select whichever host entry happens to exist first. In Bash/Zsh, set `LORE_CLI` to that path and invoke `node "$LORE_CLI" mycelium bodies --tree <root>`; in PowerShell, set `$env:LORE_CLI` to that path and invoke `node "$env:LORE_CLI" mycelium bodies --tree <root>`. Skip the check for a trivial single-step task that relies on no body's criterion (a one-file mechanical edit outside `lore/`); run it before the first reliance instead. When a territory change resolves another root, repeat the check. If the

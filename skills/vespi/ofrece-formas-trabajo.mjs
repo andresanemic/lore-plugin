@@ -6,6 +6,7 @@ const CAPACIDADES_POR_MODALIDAD = {
   "frentes-paralelos": ["worker", "advisor", "verifier", "parallelWorktrees"],
   "secuencial-party-checkpoints": ["daimon", "advisor", "worker", "verifier"],
 };
+const ROL_POR_ESPECIALIDAD = { evidencia: "daimon", "revision-tecnica": "verifier" };
 
 export const FORMAS_TRABAJO = [
   {
@@ -71,6 +72,7 @@ function huellaContexto(contexto, capacidades, efectos) {
     fuentes: contexto.fuentes,
     entregables: contexto.entregables,
     acciones: contexto.acciones,
+    ...(contexto.especialidades.length ? { especialidades: [...contexto.especialidades].sort() } : {}),
     pistas: contexto.pistasPertinentes.map(({ referencia, pertinente, huellaContenido }) => ({ referencia, pertinente, huellaContenido }))
       .sort((a, b) => a.referencia.localeCompare(b.referencia)),
     catalogoSkillsDigest,
@@ -109,7 +111,7 @@ function criterioRevision(contexto, efectos, alcanceOriginal) {
   const hayMetadataAlcance = camposAlcance.some((campo) => Object.hasOwn(alcanceOriginal ?? {}, campo));
   const edicionTrivial = !hayMetadataAlcance && !efectosSolicitados
     && /^(?:corrige (?:una errata(?: local)?|el t[ií]tulo)|actualiza el t[ií]tulo|renombra el t[ií]tulo|cambia (?:las comillas|los espacios|el punto final|la puntuaci[oó]n)(?: del t[ií]tulo)?|borra los espacios(?: del t[ií]tulo)?|change (?:the final punctuation in the title|the section titles|the title)|fix (?:a typo|the title)|edit the title|rename the title)$/iu.test(instruccion.trim().replace(/[.!?]+$/u, ""));
-  const simple = edicionTrivial && contexto.pistasPertinentes.length <= 1;
+  const simple = edicionTrivial && contexto.pistasPertinentes.length <= 1 && !contexto.especialidades.length;
   return { simple, requiereRevision: !simple };
 }
 function formaInferida() { return "acompanada"; }
@@ -197,6 +199,12 @@ export function ofrecerFormaTrabajo({
     revision_final: requiereRevision && capacidades.verifier === true,
     verificacion_requerida: requiereRevision,
     conformidad: null,
+    ...(contextoValidado?.especialidades.length ? {
+      especialidades_requeridas: contextoValidado.especialidades.map((especialidad) => {
+        const rol = ROL_POR_ESPECIALIDAD[especialidad];
+        return { especialidad, rol, disponible: capacidades[rol] === true };
+      }),
+    } : {}),
     efectos: { gasto: false, publicacion: false, acceso_archivos: false },
     ...(preferencia?.contextoCambioMaterial === true ? { requiere_revalidacion: true } : {}),
   };
@@ -319,6 +327,11 @@ export function validarContextoRecomendacion(contexto) {
       throw new Error(`contexto.${campo} debe ser una lista de textos no vacíos`);
     }
   }
+  const especialidades = contexto.especialidades ?? [];
+  if (!Array.isArray(especialidades) || especialidades.some((id) =>
+    typeof id !== "string" || !Object.hasOwn(ROL_POR_ESPECIALIDAD, id))) {
+    throw new Error("contexto.especialidades admite evidencia y revision-tecnica");
+  }
 
   const pistas = contexto.pistas.map((pista, index) => {
     if (!pista || typeof pista.referencia !== "string" || !pista.referencia.trim()) {
@@ -370,6 +383,7 @@ export function validarContextoRecomendacion(contexto) {
     fuentes: (contexto.fuentes ?? []).map((item) => item.trim()),
     entregables: (contexto.entregables ?? []).map((item) => item.trim()),
     acciones: (contexto.acciones ?? []).map((item) => item.trim()),
+    especialidades: [...new Set(especialidades)],
     pistasPertinentes,
     pistasDescartadas,
     motivoSinPistas,

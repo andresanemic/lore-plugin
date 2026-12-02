@@ -14,7 +14,7 @@ Invoke `vespi` with the Skill tool. Human phrases route through `use-lore`. An o
 
 Keep saved choices. Direct: exact allowed edit, no `fuentes`/`entregables`/`acciones` or effects, at most one relevant Pista. Else Acompañada with final review. Roles alone never select Party. No verifier: review pending. Revalidate before dispatch. Explain reason/cost in Spanish tú. No TDD/SDD question before approval. A critical question after failure diagnoses only. A correction adds a new task and keeps the prior task. Exploration yields candidates, never approval or execution.
 
-Run `operation-cli.mjs recommend` with instruction, Pistas (or why none), catalog/source, skill IDs/purposes and known context fields. Verify criteria and skills.
+Run `operation-cli.mjs recommend` with instruction, Pistas (or why none), observed catalog/source and skill IDs/purposes. Set `contexto.especialidades` to `evidencia` and/or `revision-tecnica` in a list for evidence tracing and implementation review. A missing role stays pending even when the modality is available.
 
 On task changes, apply project criteria first. Choose an available practice (typo: read-back; defect: regression plus minimal fix). Explain conflicts; record the practice, criterion and check. Reading siblings grants no write authority. LUS: [`lus-method.md`](./lus-method.md). Cards: [`cards-method.md`](./cards-method.md).
 
@@ -101,7 +101,7 @@ For external effects, `request-effect` names exact action/destination. Record th
 
 ## Handoff
 
-When passing unfinished work to another person, session, or host, use [the `RETOMAR.md` format in `use-lore`](../use-lore/SKILL.md) and point it to this operation's checkpoint.
+For a transfer, point [`RETOMAR.md`](../use-lore/handoff.md) to the checkpoint.
 
 Anything worth keeping leaves as evidence, artifact, proposal, question, refusal, or nothing — handed to `save-to-lore` arbitration with source and provenance. Nothing here auto-becomes Lore.
 
