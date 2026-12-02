@@ -1,7 +1,7 @@
 ---
 name: use-lore
 description: >-
-  Use when the user mentions Lore, installs or updates Lore Plugin, needs a Lore skill, keeps notes beside Lore, or hands off Lore-governed work. Also when “quiero hacer esto y no sé cómo” or “todavía no hay forma de trabajo” means the work shape is missing. Design of Lore artifacts belongs to brainstorming-lore. Existing work under strain belongs to vespi.
+  Use when the user mentions Lore, installs or updates Lore Plugin, is unsure which Lore skill to use, keeps loose notes beside Lore, or hands off Lore work. Also when “quiero hacer esto y no sé cómo” or “todavía no hay forma de trabajo” means the work shape itself is missing. Not yours: design of a Lore-owned artifact belongs to brainstorming-lore; an existing way of working under strain belongs to vespi; a new area, project, or bot belongs to create-area, create-project, or create-bot.
 ---
 
 # Using Lore
