@@ -1,7 +1,7 @@
 ---
 name: use-lore
 description: >-
-  Use when the user mentions Lore, installs or updates Lore Plugin, is unsure which Lore skill to use, or keeps loose notes beside Lore. Also when “quiero hacer esto y no sé cómo” or “todavía no hay forma de trabajo” means the work shape itself is missing. Not yours: design of a Lore-owned artifact belongs to brainstorming-lore; an existing way of working under strain belongs to vespi; a new area, project, or bot belongs to create-area, create-project, or create-bot.
+  Use when the user mentions Lore, installs or updates Lore Plugin, needs a Lore skill, keeps notes beside Lore, or hands off Lore-governed work. Also when “quiero hacer esto y no sé cómo” or “todavía no hay forma de trabajo” means the work shape is missing. Design of Lore artifacts belongs to brainstorming-lore. Existing work under strain belongs to vespi.
 ---
 
 # Using Lore
@@ -37,6 +37,20 @@ invoking any other Lore skill.
 > limit, or when the person says you are about to compact, leave one line per decision in
 > `FASES.md` or in the operation's own state first. In a host with no compaction event, only this
 > rule stands.
+>
+> **A handoff uses `RETOMAR.md`.** When asked to leave a handoff, or when transferring unfinished
+> work to another person, session, or host, write or refresh `RETOMAR.md` at the root of the
+> project that owns the work. Ordinary compaction follows the rule above.
+>
+> Keep the current handoff short: **Resume** (task and link to the relevant `FASES.md` entry or
+> operation checkpoint), **Verify** (only the artifacts needed next, their version or SHA when
+> identity matters, and any blocker, owner, or authority that must be checked), and **First step**
+> (one concrete action). Link to decisions and rules at their sources. Replace stale details for
+> this task when refreshing and preserve other active handoffs. `FASES.md` remains the source of project state and the operation
+> checkpoint. A handoff records a transfer and grants no authority.
+>
+> When resuming from `RETOMAR.md`, load the governing sources and check the referenced version,
+> blockers, and approvals against current evidence before acting.
 >
 > **Every session opening checks that those bodies can load — only when the work will rely on them.** In a tree with `lore/`, run
 > the installed local CLI's `mycelium bodies --tree <root>` against the governed root just resolved above before relying on its criterion. Set its path to this host's entry under `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`; use only the current host's `claude`, `codex` or `opencode` entry. Never select whichever host entry happens to exist first. In Bash/Zsh, set `LORE_CLI` to that path and invoke `node "$LORE_CLI" mycelium bodies --tree <root>`; in PowerShell, set `$env:LORE_CLI` to that path and invoke `node "$env:LORE_CLI" mycelium bodies --tree <root>`. Skip the check for a trivial single-step task that relies on no body's criterion (a one-file mechanical edit outside `lore/`); run it before the first reliance instead. When a territory change resolves another root, repeat the check. If the

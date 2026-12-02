@@ -101,6 +101,8 @@ For external effects, `request-effect` names exact action/destination. Record th
 
 ## Handoff
 
+When passing unfinished work to another person, session, or host, use [the `RETOMAR.md` format in `use-lore`](../use-lore/SKILL.md) and point it to this operation's checkpoint.
+
 Anything worth keeping leaves as evidence, artifact, proposal, question, refusal, or nothing — handed to `save-to-lore` arbitration with source and provenance. Nothing here auto-becomes Lore.
 
 Project state and operation state stay apart: `FASES.md` owns the project's phase, roadmap, and open work; this operation keeps its single checkpoint as a delimited block inside that same `FASES.md`, so there is one place to look; resuming still requires reconciliation of changed authority, evidence and effects.

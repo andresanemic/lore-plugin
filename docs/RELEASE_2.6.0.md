@@ -8,7 +8,11 @@ Lore Plugin 2.6 gives agents paths to reopen the project's contract, Lore index 
 
 For a first use, a person can ask: “Prepare a report from these sources using our project criteria.” The agent should open the project and area files; the coordinator reviews delegated results. Codex's doctor detects content needing renewed approval in `/hooks`. See [the reference](./REFERENCE_en.md) and [executed verification](./VERIFICATION-EXECUTION.md).
 
-RC5 local QA: 1,446 pass, 0 fail, 7 skip, 0 TODO (1,453 tests). Test-driven development and QA cover code paths; independent host review and the behavioral benchmark remain open. Codex and OpenCode passed native compact-and-read on RC4. This package needs host acceptance, including a complete Claude Code run. Daily use remains a release gate.
+When you hand work over, `RETOMAR.md` shows what to verify and what to do first. It points to `FASES.md` for the current project state. Before recording a new bot’s first use, check what it delivered against its role, the source that governs the task and its authority.
+
+In Vespi, specialists in Grok Bot used the project’s local Lore files to coordinate design, writing and verification. They recorded the artifact versions and the decisions still open.
+
+The RC6 suite passed 1,446 tests, with 7 skipped and zero failures. Native compaction and reopening were observed in Codex on RC4 and in OpenCode on RC6. For RC7, the cross-host handoff and first-use checks remain open, as does Claude Code’s native end-of-turn check after compaction. Daily use remains a release gate. [RC7 notes](./RELEASE_2.6.0-rc.7.md).
 
 ---
 
@@ -22,4 +26,8 @@ Lore Plugin 2.6 da al agente rutas para volver a abrir el contrato, el índice d
 
 Como primer uso, una persona puede pedir: «Prepara un informe con estas fuentes y los criterios del proyecto». El agente debe abrir los archivos del proyecto y del área; el coordinador revisa lo delegado. El diagnóstico de Codex detecta contenido que requiere nueva aprobación en `/hooks`. Véanse [la referencia](./REFERENCE_es.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md).
 
-QA local de RC5: 1.446 aprobadas, 0 fallidas, 7 omitidas, 0 TODO (1.453 pruebas). El desarrollo guiado por pruebas y QA cubren código; faltan revisión en hosts y benchmark conductual. Codex y OpenCode pasaron compactación y lectura en RC4. Este paquete requiere aceptación y una ejecución completa en Claude Code. El uso diario sigue pendiente.
+Cuando traspasas trabajo, `RETOMAR.md` indica qué comprobar y por dónde seguir. El estado vigente del proyecto se consulta en `FASES.md`. Antes de registrar el estreno de un bot, comprueba su primera entrega frente a su rol, la fuente que gobierna el encargo y su autoridad.
+
+En Vespi, los especialistas de Grok Bot usaron los archivos locales de Lore para coordinar el diseño, la redacción y la verificación. Dejaron registradas las versiones de los entregables y las decisiones abiertas.
+
+La suite de RC6 pasó 1.446 pruebas, con 7 omitidas y cero fallos. Se observó compactación y reapertura nativas en Codex con RC4 y en OpenCode con RC6. Para RC7 quedan por comprobar el traspaso entre hosts y el estreno del bot, además de la comprobación nativa de Claude Code al cerrar el turno tras compactar. El uso diario sigue siendo una condición de salida. [Notas de RC7](./RELEASE_2.6.0-rc.7.md#español).

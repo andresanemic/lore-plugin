@@ -6,7 +6,7 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.6-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Version"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.7-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Version"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
   <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Status"></a>
@@ -19,7 +19,9 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clone the repository</a></p>
 
-**2.6 candidate.** This checkout contains `2.6.0-rc.6`, prepared locally and awaiting host acceptance. It repairs delegation paths, session reopening, Codex hook diagnostics and concurrent operation updates. Real compact-and-read checks passed on RC4 in Codex and OpenCode; the new Claude Code post-compaction check still needs a completed host run. [Candidate changes and limits](./docs/RELEASE_2.6.0-rc.6.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+**2.6 candidate.** This checkout contains `2.6.0-rc.7`. Use `RETOMAR.md` to hand work over. When a new bot delivers its first task, check its role, source of criteria and authority before recording the first use. [Candidate notes](./docs/RELEASE_2.6.0-rc.7.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+
+**Grok Bot in use.** On Vespi, specialist bots worked from the project's local Lore files and left a record of what to pick up next. [2.6 release draft](./docs/RELEASE_2.6.0.md#english).
 
 **Not sure whether to try it?** Share this repository's link with your AI agent, ask what Lore Plugin and Vespi are, and let it tell you whether it recommends installing them in one of your projects.
 
@@ -596,7 +598,9 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos →</a> · <a href="https://github.com/andresanemic/lore-plugin">Clona el repositorio</a></p>
 
-**Candidata 2.6.** Este checkout contiene `2.6.0-rc.6`, preparada localmente y pendiente de aceptación en los hosts. Repara rutas de delegación, reapertura de sesiones, diagnóstico de hooks de Codex y actualizaciones concurrentes de operaciones. La compactación seguida de lectura real pasó en RC4 en Codex y OpenCode; la comprobación nueva de Claude Code todavía necesita una ejecución completa en el host. [Cambios y límites de la candidata](./docs/RELEASE_2.6.0-rc.6.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+**Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Usa `RETOMAR.md` para traspasar trabajo. Cuando un bot nuevo entrega su primera tarea, comprueba su rol, la fuente del criterio y su autoridad antes de registrar el estreno. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+
+**Grok Bot en uso.** En Vespi, los bots especialistas trabajaron con los archivos locales de Lore y dejaron por escrito qué quedaba por retomar. [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md#español).
 
 **¿No sabes si probarlo?** Comparte el enlace de este repositorio con tu agente de IA, pregúntale de qué tratan Lore Plugin y Vespi y deja que te diga si te recomienda instalarlos en alguno de tus proyectos.
 

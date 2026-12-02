@@ -848,7 +848,10 @@ The bot's acceptance criterion is *a short instruction is enough*, so that is wh
    explain the institution and does not say where anything is** — one real task, of the kind the bot
    was built for.
 2. Run it. Observe whether the bot routed **on its own**, whether it declared the border before
-   executing, and whether it produced a deliverable.
+   executing, and whether the deliverable matches its configured role, the current source that
+   governs the task, and its authority. Check a participating specialist's contribution the same
+   way. Project decisions stay with their owner. If a check fails, correct the configuration or
+   routing and repeat the task before recording the first use.
 3. **Record the instruction verbatim** in the area's `FASES.md`, next to what the bot did with it. A
    paraphrase can no longer be judged for whether it was short, and the instruction *is* the evidence.
 4. Fill `"estreno"` in `.{{BOT_SLUG}}.json` with that instruction and its date.
