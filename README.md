@@ -465,7 +465,7 @@ In Lore Plugin, Vespi works as a guardrail around delegated work. Before an agen
 Vespi is also a kernel: bounded authority, a checked result and a receipt anyone can verify, as open infrastructure other apps can build on. Today it runs **Vespi Contributions**, which keeps a shared record of what one person requested, another contributed and the requester accepted, each step signed on Stellar by the person who took it. The Instawards Chile pilot is live on Stellar testnet, and at the Tellus talk on 19 November 2026 eight accounts signed nine records. The record verifies acknowledgment and its integrity, not the quality of the work. [Open the app](https://vespi.xyz/app) · [Source and releases](https://github.com/andresanemic/vespi).
 
 
-**Earlier, Vespi Meridian Edition 0.1.8:** [Website — vespi.xyz](https://vespi.xyz) · [Demo video](https://www.youtube.com/watch?v=bmTqxHv0VGU) · [Tutorial in English](https://docs.google.com/document/d/1gwu3gBIJwgevCrGPyMv-J1UfjegggYDu/edit?usp=sharing&ouid=113358117411001923633&rtpof=true&sd=true) · [LUS + Lore Plugin deck in English](https://drive.google.com/file/d/1lG5DOOS6z4Kzz6PfZIPP2RXW_LXN_U1g/view?usp=drive_link) · [Pitch deck EN](https://drive.google.com/file/d/17QqE47pEcvkdMGAdxhLGhuN3DsQLwdoU/view?usp=sharing) · [One pager EN](https://drive.google.com/file/d/1JAQ6Yi8dPNQYTpOJssJo5hNJhCcDDcuA/view?usp=sharing).
+**Vespi:** [Website — vespi.xyz](https://vespi.xyz) · [GitHub — andresanemic/vespi](https://github.com/andresanemic/vespi).
 
 ### Where the pieces fit
 
@@ -1043,7 +1043,7 @@ En Lore Plugin, Vespi funciona como guardarraíl del trabajo delegado. Antes de 
 Vespi también es un kernel: autoridad acotada, un resultado comprobado y un recibo que cualquiera puede verificar, como infraestructura abierta sobre la que otras apps pueden construir. Hoy corre **Vespi Contributions**, que guarda un registro compartido de lo que una persona pidió, otra aportó y quien pidió aceptó, cada paso firmado en Stellar por quien lo dio. El piloto de Instawards Chile está activo en la testnet de Stellar, y en la charla de Tellus del 19 de noviembre de 2026 ocho cuentas firmaron nueve registros. El registro verifica el reconocimiento y su integridad, no la calidad del trabajo. [Abrir la app](https://vespi.xyz/app) · [Código y versiones](https://github.com/andresanemic/vespi).
 
 
-**Antes, Vespi Meridian Edition 0.1.8:** [Sitio — vespi.xyz](https://vespi.xyz) · [Video de la demo](https://www.youtube.com/watch?v=bmTqxHv0VGU) · [Tutorial en español](https://docs.google.com/document/d/1wj3yfr0Iyi8e3szUawJ4Q-mNb7EmySM-/edit?usp=drive_link&ouid=113358117411001923633&rtpof=true&sd=true) · [Deck LUS + Lore Plugin en español](https://drive.google.com/file/d/1LkcSXeVLxstZiNhiVpq8zU1_Kn-61qUl/view?usp=drive_link) · [Pitch deck ES](https://drive.google.com/file/d/1FQKIuHDerpsy7hDXTIwlC-LdiEcMba1Y/view?usp=drive_link) · [One pager ES](https://drive.google.com/file/d/1_yfvaRmnWssK3v0c8NH3w5_UK1B3Fb3b/view?usp=sharing).
+**Vespi:** [Sitio — vespi.xyz](https://vespi.xyz) · [GitHub — andresanemic/vespi](https://github.com/andresanemic/vespi).
 
 ### Cómo encajan las piezas
 
