@@ -35,9 +35,9 @@ try {
     if (missing.length) {
       // shortcut: solo acredita cuerpos propios y del área, ampliar si el host expone routing verificable.
       const message = `Lore Plugin: carga posterior a compactar no acreditada. Faltan lecturas exitosas de:\n${missing.join("\n")}`;
-      const output = data.stop_hook_active
-        ? { systemMessage: message }
-        : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: `${message}\nUsa Read para abrirlos antes de cerrar. Un archivo de más de 300 KB se acredita leyéndolo desde su inicio, con limit. Si el permiso impide leer, declara la carga pendiente.` } };
+      // Guardarraíl: el cierre se bloquea hasta que las lecturas existan; un aviso que llega después del cierre no obliga a nada. Con `stop_hook_active` el agente ya fue devuelto una vez en este turno: se suelta para no encerrarlo, y la falta queda a la vista de la persona.
+      const reason = `${message}\nLéelos ahora con Read: tras compactar la lectura se hace, y el costo no es motivo para declararla pendiente. Un archivo de más de 300 KB se acredita leyéndolo desde su inicio, con limit. Solo una lectura que el host rechaza con error se declara, citando el error literal.`;
+      const output = data.stop_hook_active ? { systemMessage: message } : { decision: "block", reason };
       process.stdout.write(JSON.stringify(output));
     }
   }

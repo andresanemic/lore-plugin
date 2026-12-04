@@ -29,10 +29,14 @@ const run = (entries, extra = {}) => {
 
 test("sin compactación no exige lecturas", () => assert.equal(run([]), null));
 test("un registro JSON nulo no silencia una compactación posterior", () => assert.ok(run([null, boundary])));
-test("tras compactar corrige el cierre sin lecturas y solo una vez", () => {
-  assert.match(run([boundary]).hookSpecificOutput.additionalContext, /lore[/\\]index\.md/);
+test("tras compactar bloquea el cierre sin lecturas y lo suelta tras devolverlo una vez", () => {
+  const first = run([boundary]);
+  assert.equal(first.decision, "block");
+  assert.match(first.reason, /lore[/\\]index\.md/);
+  assert.match(first.reason, /el costo no es motivo/);
+  assert.doesNotMatch(first.reason, /declara la carga pendiente/);
   const retry = run([boundary], { stop_hook_active: true });
-  assert.equal(retry.hookSpecificOutput, undefined);
+  assert.equal(retry.decision, undefined);
   assert.match(retry.systemMessage, /no acreditada/);
 });
 test("exige índice del área y no acepta lecturas anteriores a compactar", () => {
@@ -40,7 +44,8 @@ test("exige índice del área y no acepta lecturas anteriores a compactar", () =
   for (const name of ["lore/index.md", "lore/principios.md"]) {
     const missing = join(area, name);
     const result = run([boundary, ...reads(files.filter((file) => file !== missing))]);
-    assert.match(result.hookSpecificOutput.additionalContext, new RegExp(missing.replaceAll("\\", "\\\\")));
+    assert.equal(result.decision, "block");
+    assert.match(result.reason, new RegExp(missing.replaceAll("\\", "\\\\")));
   }
 });
 test("solo una lectura con resultado exitoso acredita el archivo", () => {
@@ -74,6 +79,7 @@ test("la copia aislada del plugin incluye la guardia y sus imports", async () =>
   const output = execFileSync(process.execPath, [installedHook], {
     input: JSON.stringify({ cwd: project, transcript_path: transcript }), encoding: "utf8",
   });
-  assert.match(JSON.parse(output).hookSpecificOutput.additionalContext, /no acreditada/);
+  assert.equal(JSON.parse(output).decision, "block");
+  assert.match(JSON.parse(output).reason, /no acreditada/);
 });
 test.after(() => rmSync(root, { recursive: true, force: true }));
