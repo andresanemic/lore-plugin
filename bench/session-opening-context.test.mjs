@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -62,7 +62,10 @@ test("G01: devuelve triplete propio y del área desde raíz o subcarpeta, sin cu
   assert.match(contextFor(join(nestedProject, "lore")), /Los módulos del índice están en \.\/$/m);
 });
 
-test("G01 literal produce el mismo contexto válido para los tres hosts", async () => {
+const G01_FIXTURE = "C:/Claude/bots/proyectos/bot-lus-lore/operations/2026-11-26-garden-corte-1/e01-fixture/salida/fixture/arbol";
+test("G01 literal produce el mismo contexto válido para los tres hosts", {
+  skip: !existsSync(G01_FIXTURE) && "falta la carpeta de fixtures del jardín, que solo existe en la máquina de desarrollo",
+}, async () => {
   const project = "C:/Claude/bots/proyectos/bot-lus-lore/operations/2026-11-26-garden-corte-1/e01-fixture/salida/fixture/arbol/areas/laboratorio/proyectos/heredero";
   const context = contextFor(project);
   assert.match(context, /lore\/index\.md/);
@@ -165,7 +168,9 @@ test("OpenCode V1 y V2 abren el árbol persistido cuando la instancia cambia de 
   await dispose();
 });
 
-test("OpenCode resuelve el lanzador desde workdir y mantiene la operación anclada a la sesión", async (t) => {
+test("OpenCode resuelve el lanzador desde workdir y mantiene la operación anclada a la sesión", {
+  skip: process.platform !== "win32" && "usa rutas de PowerShell con barra invertida, propias de Windows",
+}, async (t) => {
   const project = fixture(); tree(project); put(project, "encargo.md", "# Encargo\n"); mkdirSync(join(project, "salida"));
   const artifact = createArtifact({ goal: "guard workdir", owner: "test" });
   artifact.tasks = [{ id: "t1", state: "running", output: { path: "salida/resultado.md" }, sources: ["encargo.md"] }];

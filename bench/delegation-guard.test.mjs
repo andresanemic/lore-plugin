@@ -261,7 +261,9 @@ test("opening and the gate select the same regular state file and report its rea
   assert.match(await delegationBlock({ cwd: root, tool_name: "Bash", tool_input: { command: "codex exec sin encargo" } }), new RegExp(state.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
 });
 
-test("detects direct launches and Bash/sh wrappers used by the garden", (t) => {
+test("detects direct launches and Bash/sh wrappers used by the garden", {
+  skip: process.platform !== "win32" && "usa rutas de PowerShell con barra invertida, propias de Windows",
+}, (t) => {
   const root = fixture({ taskState: "running", sources: ["brief source.md"] }); t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, "brief source.md"), "brief", "utf8");
   writeFileSync(join(root, "lanzar.ps1"), 'codex exec "sin encargo"\n', "utf8");
