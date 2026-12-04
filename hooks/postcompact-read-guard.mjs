@@ -1,7 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { openingFiles } from "./session-opening-context.mjs";
 import { readSessionRoot } from "./lore-state.mjs";
+
+// Claude Code rechaza leer de una vez un archivo de más de ~310 KB: ahí basta una lectura desde el inicio, que es donde vive el estado vigente.
+const READ_CAP = 300 * 1024;
+const tooBigToRead = (file) => { try { return statSync(file).size > READ_CAP; } catch { return false; } };
 
 try {
   const data = JSON.parse(readFileSync(0, "utf8") || "{}");
@@ -19,8 +23,10 @@ try {
       const blocks = entry.message?.content;
       if (!Array.isArray(blocks)) continue;
       for (const block of blocks) {
-        if (entry.type === "assistant" && block.type === "tool_use" && block.name === "Read" && typeof block.input?.file_path === "string" && block.input.limit == null && block.input.offset == null) {
-          calls.set(block.id, key(resolve(entry.cwd ?? data.cwd ?? root, block.input.file_path)));
+        if (entry.type === "assistant" && block.type === "tool_use" && block.name === "Read" && typeof block.input?.file_path === "string") {
+          const { limit, offset } = block.input;
+          const file = resolve(entry.cwd ?? data.cwd ?? root, block.input.file_path);
+          if ((limit == null && offset == null) || ((offset ?? 0) <= 1 && tooBigToRead(file))) calls.set(block.id, key(file));
         }
         if (entry.type === "user" && block.type === "tool_result" && !block.is_error && calls.has(block.tool_use_id)) read.add(calls.get(block.tool_use_id));
       }
@@ -31,7 +37,7 @@ try {
       const message = `Lore Plugin: carga posterior a compactar no acreditada. Faltan lecturas exitosas de:\n${missing.join("\n")}`;
       const output = data.stop_hook_active
         ? { systemMessage: message }
-        : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: `${message}\nUsa Read para abrirlos antes de cerrar. Si el permiso impide leer, declara la carga pendiente.` } };
+        : { hookSpecificOutput: { hookEventName: "Stop", additionalContext: `${message}\nUsa Read para abrirlos antes de cerrar. Un archivo de más de 300 KB se acredita leyéndolo desde su inicio, con limit. Si el permiso impide leer, declara la carga pendiente.` } };
       process.stdout.write(JSON.stringify(output));
     }
   }

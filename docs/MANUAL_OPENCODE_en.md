@@ -293,7 +293,7 @@ The kernel documentation includes historical testnet evidence; this walkthrough 
 
 ## Continuity after compaction
 
-After compaction or resuming, `use-lore` requires rereading the contract, connected Lore, and `FASES.md`, checking links, and reconstructing work from files. Claude Code and Codex have hooks that leave a marker before compaction and notify on resume. OpenCode does not offer its plugin the same compaction event; save state before reaching the limit and apply the rule when reopening the session or receiving the next request. No host recovers data that was never written. Vespi revalidates authority, premises, and receipts; resuming does not authorize effects.
+After compaction or resuming, `use-lore` requires rereading the contract, connected Lore, and `FASES.md`, checking links, and reconstructing work from files. Claude Code and Codex leave a marker before compaction, and all three hosts reopen the context with the paths to read, without an extra visible notice. In OpenCode the plugin detects compaction through its `session.compacted` and `session.compaction.ended` events and adds those paths to the system prompt on the next turn. In Claude Code, a `Stop` hook also asks once for any missing reads and then warns without repeating. On any host, save state before reaching the limit. No host recovers data that was never written. Vespi revalidates authority, premises, and receipts; resuming does not authorize effects.
 
 ## Final test: change the model without changing the work
 

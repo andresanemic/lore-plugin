@@ -311,7 +311,7 @@ La skill `stale-lore` retira con rastro declarativo aquellas capacidades que cru
 
 ## Continuidad ante la compactación
 
-Tras compactar o reanudar, `use-lore` exige releer el contrato, Lore conectado y `FASES.md`, comprobar enlaces y reconstruir el trabajo desde archivos. Claude Code y Codex tienen hooks que dejan una marca antes de compactar y avisan al reanudar. OpenCode no ofrece al plugin el mismo evento de compactación; ahí guarda el estado antes de llegar al límite y aplica la regla al reabrir la sesión o recibir el siguiente pedido. Ningún host recupera datos nunca escritos. Vespi revalida autoridad, premisas y recibo antes de seguir; reanudar no autoriza efectos.
+Tras compactar o reanudar, `use-lore` exige releer el contrato, Lore conectado y `FASES.md`, comprobar enlaces y reconstruir el trabajo desde archivos. Claude Code y Codex dejan una marca antes de compactar, y los tres hosts reabren el contexto con las rutas que hay que leer, sin un aviso visible adicional. En OpenCode el plugin detecta la compactación por sus eventos `session.compacted` y `session.compaction.ended` y añade esas rutas al sistema en el turno siguiente. En Claude Code, además, un hook `Stop` pide una vez las lecturas que falten y después avisa sin repetir. En cualquier host, guarda el estado antes de llegar al límite. Ningún host recupera datos nunca escritos. Vespi revalida autoridad, premisas y recibo antes de seguir; reanudar no autoriza efectos.
 
 ## Prueba final: cambiar de modelo sin cambiar de trabajo
 

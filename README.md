@@ -6,7 +6,7 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.7-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.8-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
   <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
@@ -20,7 +20,7 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide</a> · <a href="#installation">Install Lore Plugin</a> · <a href="./docs/90_SECONDS_es.md">Guía en español</a></p>
 
-**2.6 candidate.** This checkout contains `2.6.0-rc.7`. Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [Candidate notes](./docs/RELEASE_2.6.0-rc.7.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+**2.6 candidate.** This checkout contains `2.6.0-rc.8`. Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [Candidate notes](./docs/RELEASE_2.6.0-rc.8.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
 
 **Built with specialist bots.** This release was developed with specialist roles first configured in Grok Bot. We distilled the roles and used them in Codex, where Fizz coordinated and Dev, Ciencia and Contenido helped build and review 2.6. On Vespi, specialists in Grok Bot worked from the project's local Lore files and recorded where to pick up the work. [2.6 release draft](./docs/RELEASE_2.6.0.md#english).
 
@@ -538,14 +538,14 @@ Lore was not designed ahead of time: every decision came from applying it to rea
 ## Reach
 
 <p align="center">
-  <img src="./assets/reach-en.png" alt="Lore Plugin: 6,659+ recorded clones" width="100%">
+  <img src="./assets/reach-en.png" alt="Lore Plugin: 6,680+ recorded clones" width="100%">
 </p>
 
 <p align="center">
-  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6659%2B&amp;message=recorded+clones&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="At least 6,659 recorded clones"></a>
+  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6680%2B&amp;message=recorded+clones&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="At least 6,680 recorded clones"></a>
 </p>
 
-**At least 6,659 recorded clones since launch through 2026-11-29 (UTC)**: 5,855 preserved through November 9 plus 804 in the [GitHub traffic API response](./data/traffic/source-2026-11-30.json) for November 16–29. No aggregate observation survives for November 10–15, so this is a lower bound, not a count of unique people. The [daily series](./data/traffic/clones.json) has a wider gap from October 13 to November 15; the November 9 total is a separate checkpoint. November 29 may be partial.
+**At least 6,680 recorded clones since launch through 2026-12-03 (UTC)**: 5,855 preserved through November 9 plus 825 from the GitHub traffic API for [November 16–29](./data/traffic/source-2026-11-30.json) and [November 30–December 3](./data/traffic/source-2026-12-04.json). No aggregate observation survives for November 10–15, so this is a lower bound, not a count of unique people. The [daily series](./data/traffic/clones.json) has a wider gap from October 13 to November 15; the November 9 total is a separate checkpoint. December 4 is not included.
 
 Lore Plugin is the technical arm of LUS, not a productivity system with philosophy attached. The product measure tests a narrow claim; it does not validate LUS as a whole. [The research boundary is explicit here.](./docs/LUS_en.md)
 
@@ -611,7 +611,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos</a> · <a href="#instalación">Instala Lore Plugin</a> · <a href="#grok-bot-con-archivos-locales">Grok Bot con archivos locales</a></p>
 
-**Candidata 2.6.** Este checkout contiene `2.6.0-rc.7`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.7.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+**Candidata 2.6.** Este checkout contiene `2.6.0-rc.8`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.8.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
 
 **Desarrollada con bots especialistas.** Para desarrollar 2.6 usamos roles que configuramos primero en Grok Bot. Destilamos sus fichas y las usamos en Codex, donde Fizz coordinó y Dev, Ciencia y Contenido participaron en la construcción y la revisión. En Vespi, los especialistas de Grok Bot trabajaron con los archivos locales de Lore y dejaron por escrito qué quedaba por retomar. [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md#español).
 
@@ -1116,14 +1116,14 @@ Lore no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos 
 ## Alcance
 
 <p align="center">
-  <img src="./assets/reach-es.png" alt="Lore Plugin: más de 6.659 clonaciones registradas" width="100%">
+  <img src="./assets/reach-es.png" alt="Lore Plugin: más de 6.680 clonaciones registradas" width="100%">
 </p>
 
 <p align="center">
-  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6659%2B&amp;message=clonaciones+registradas&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="Al menos 6.659 clonaciones registradas"></a>
+  <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6680%2B&amp;message=clonaciones+registradas&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="Al menos 6.680 clonaciones registradas"></a>
 </p>
 
-**Al menos 6.659 clonaciones registradas desde el lanzamiento hasta el 2026-11-29 (UTC)**: 5.855 preservadas hasta el 9 de noviembre más 804 en la [respuesta de la API de tráfico de GitHub](./data/traffic/source-2026-11-30.json) para el 16–29 de noviembre. No se preservó una observación agregada del 10–15 de noviembre: la cifra es un mínimo, no personas únicas. La [serie diaria](./data/traffic/clones.json) tiene un hueco mayor, del 13 de octubre al 15 de noviembre; el total del 9 de noviembre es un punto acumulado separado. El 29 de noviembre podría ser parcial.
+**Al menos 6.680 clonaciones registradas desde el lanzamiento hasta el 2026-12-03 (UTC)**: 5.855 preservadas hasta el 9 de noviembre más 825 de la API de tráfico de GitHub para el [16–29 de noviembre](./data/traffic/source-2026-11-30.json) y el [30 de noviembre–3 de diciembre](./data/traffic/source-2026-12-04.json). No se preservó una observación agregada del 10–15 de noviembre: la cifra es un mínimo, no personas únicas. La [serie diaria](./data/traffic/clones.json) tiene un hueco mayor, del 13 de octubre al 15 de noviembre; el total del 9 de noviembre es un punto acumulado separado. El 4 de diciembre no está incluido.
 
 Lore Plugin es el brazo técnico de LUS, no un sistema de productividad con filosofía agregada. La medición del producto prueba una afirmación acotada; no valida LUS como conjunto. [La frontera de investigación está explícita acá.](./docs/LUS_es.md)
 

@@ -51,6 +51,17 @@ test("solo una lectura con resultado exitoso acredita el archivo", () => {
   const partial = reads(files); partial[0].message.content[0].input.limit = 1;
   assert.ok(run([boundary, ...partial]));
 });
+test("un archivo mayor que el tope de lectura del host se acredita leyéndolo desde su inicio", () => {
+  const big = join(project, "FASES.md");
+  const at = files.indexOf(big) * 2;
+  writeFileSync(big, "x".repeat(400 * 1024));
+  try {
+    const head = reads(files); head[at].message.content[0].input.limit = 70;
+    assert.equal(run([boundary, ...head]), null);
+    const middle = reads(files); Object.assign(middle[at].message.content[0].input, { offset: 100, limit: 70 });
+    assert.ok(run([boundary, ...middle]));
+  } finally { writeFileSync(big, "# Fixture\n"); }
+});
 test("la copia aislada del plugin incluye la guardia y sus imports", async () => {
   const { installCodex } = await import("../scripts/installer.mjs");
   const packageRoot = dirname(dirname(hook));
