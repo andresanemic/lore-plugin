@@ -26,6 +26,9 @@ import { assertExecuted, executeVerification } from "../skills/vespi/core/verifi
 import { readCalibrationSeed } from "../skills/vespi/core/calibration-seed.mjs";
 import { recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
 import { createHash } from "node:crypto";
+import { mkdir, stat, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { ARCHIVE_DIRECTORY, FASES_WARN_BYTES, applyCompaction, prepareCompaction, serializeArchive } from "../skills/vespi/core/operation-archive.mjs";
 import { offerOperationCard, answerOperationCard, arbitrateOperationCard } from "../skills/vespi/core/cards.mjs";
 import { ofrecerFormaTrabajo } from "../skills/vespi/ofrece-formas-trabajo.mjs";
 import { inyectarCartaEnPrompt } from "../hooks/baraja-entry.mjs";
@@ -62,6 +65,7 @@ const COMMANDS = [
   "verify",
   "integrate",
   "close",
+  "compact",
   "status",
   "resume",
 ];
@@ -108,6 +112,7 @@ function usage() {
     "  verify     {verifier, observed, evidence}",
     "  integrate  {destination}",
     "  close      {verification}",
+    "  compact    {apply, includeReceived}  mueve a FASES-archivo las tareas terminadas; sin apply solo muestra qué movería",
     "  status                              una linea por tarea",
     "  resume                              veredicto del kernel sobre lo guardado",
   ].join("\n");
@@ -225,6 +230,11 @@ async function load(sub, flags) {
 
 async function persist(context, artifact) {
   await saveOperationState(context.directory, artifact);
+  // El kit cuida el peso del estado: cada sesión nueva paga FASES.md al abrir. Va por stderr para no cambiar la línea JSON de stdout.
+  try {
+    const { size } = await stat(operationStatePath(context.root, context.id).file);
+    if (size > FASES_WARN_BYTES) process.stderr.write(`Aviso: FASES.md pesa ${Math.round(size / 1024)} KB. Las tareas terminadas se pueden archivar con: operation compact --root ${context.root} --id ${context.id} (sin apply solo muestra qué movería).\n`);
+  } catch {}
   return artifact;
 }
 
@@ -674,6 +684,25 @@ async function execute(sub, flags, stdout) {
     const artifact = closeOperation(context.artifact, { verification: payload.verification, root: context.root });
     await persist(context, artifact);
     return emit(stdout, { ok: true, id: context.id, state: artifact.state });
+  }
+
+  if (sub === "compact") {
+    const prepared = prepareCompaction(context.artifact, { includeReceived: payload.includeReceived === true });
+    const summary = { moved: prepared.moved, retained: prepared.retained };
+    if (!prepared.document || payload.apply !== true) {
+      return emit(stdout, { ok: true, applied: false, ...summary, next: prepared.document ? "repite con {\"apply\":true} para archivar" : "no hay tareas por archivar" });
+    }
+    const { text, sha256 } = serializeArchive(prepared.document);
+    const folder = join(dirname(operationStatePath(context.root, context.id).file), ARCHIVE_DIRECTORY);
+    const name = `${context.id}-${prepared.document.archived_at.replace(/[:.]/g, "-")}.json`;
+    await mkdir(folder, { recursive: true });
+    await writeFile(join(folder, name), text, { flag: "wx" });
+    // El archivo se relee antes de quitar nada de la operación: sin copia verificada, no se poda.
+    const back = createHash("sha256").update(await readFile(join(folder, name), "utf8")).digest("hex");
+    if (back !== sha256) throw new Error(`archive ${name} did not read back with the same sha256; nothing was removed from the operation`);
+    const artifact = applyCompaction(context.artifact, { moved: prepared.moved, file: `${ARCHIVE_DIRECTORY}/${name}`, sha256, at: prepared.document.archived_at });
+    await persist(context, artifact);
+    return emit(stdout, { ok: true, applied: true, ...summary, archive: { file: `${ARCHIVE_DIRECTORY}/${name}`, sha256 } });
   }
 
   if (sub === "status") {

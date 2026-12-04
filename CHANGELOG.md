@@ -1,5 +1,11 @@
 # CHANGELOG
 
+## Unreleased
+
+- El hook `Stop` de reapertura bloquea el cierre del turno mientras falten las lecturas posteriores a compactar, en vez de avisar cuando el turno ya terminó. Se retira la salida de declarar la carga pendiente por costo: solo se declara una lectura que el host rechaza con error. Si el agente ya fue devuelto una vez en el turno, se suelta con un aviso para la persona. Lo comparten Claude Code y Codex; OpenCode reinyecta el contexto desde su propio plugin. Falta comprobar en vivo que Codex respeta el bloqueo.
+- `operation compact` mueve a `FASES-archivo/` las tareas terminadas de una operación viva (integradas o canceladas; las recibidas solo con `includeReceived`), con el SHA-256 del archivo, y deja en la operación el rastro y el último número de tarea. Sin `apply` solo muestra qué movería. Una tarea que otra parte de la operación cita no se archiva. Los números de tarea no se reutilizan: una operación compactada con esta versión no debe seguir operándose con una anterior, que repetiría ids.
+- Cuando una escritura deja `FASES.md` sobre 100 KB, la CLI avisa por stderr y nombra `operation compact`.
+
 ## 2.6.0
 
 - `2.6.0-rc.8`: el hook `Stop` acepta una lectura desde el inicio de un archivo de apertura que el host no entrega de una vez. `RETOMAR.md` trata una autorización citada en un traspaso como una pista y la compara con el estado vigente y el recibo activo. El manual de OpenCode describe lo que hace el plugin al compactar.
