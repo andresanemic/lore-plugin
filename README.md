@@ -6,7 +6,7 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0--rc.8-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.0-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
   <a href="#origin"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
@@ -20,15 +20,15 @@
 
 <p align="center"><a href="./docs/90_SECONDS_en.md">Start with the 90-second guide</a> · <a href="#installation">Install Lore Plugin</a> · <a href="./docs/90_SECONDS_es.md">Guía en español</a></p>
 
-**2.6 candidate.** This checkout contains `2.6.0-rc.8`. Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [Candidate notes](./docs/RELEASE_2.6.0-rc.8.md) · [2.6 release draft](./docs/RELEASE_2.6.0.md).
+**2.6.** Define what will count as a pass. Then choose the workflow, an authorized host and model, and the effort the task needs. Work resumes quietly when the agent reads the required files after compaction. Use `RETOMAR.md` to hand work over. Check a new bot’s first delivery against its role, source of criteria and authority. [2.6.0 notes](./docs/RELEASE_2.6.0.md).
 
-**Built with specialist bots.** This release was developed with specialist roles first configured in Grok Bot. We distilled the roles and used them in Codex, where Fizz coordinated and Dev, Ciencia and Contenido helped build and review 2.6. On Vespi, specialists in Grok Bot worked from the project's local Lore files and recorded where to pick up the work. [2.6 release draft](./docs/RELEASE_2.6.0.md#english).
+**Built with specialist bots.** This release was developed with specialist roles first configured in Grok Bot. We distilled the roles and used them in Codex, where Fizz coordinated and Dev, Ciencia and Contenido helped build and review 2.6. On Vespi, specialists in Grok Bot worked from the project's local Lore files and recorded where to pick up the work. [2.6.0 notes](./docs/RELEASE_2.6.0.md#english).
 
 **Not sure whether to try it?** Share this repository's link with your AI agent, ask what Lore Plugin and Vespi are, and let it tell you whether it recommends installing them in one of your projects.
 
 **In plain words.** *Lore*: your project's criteria, as plain Markdown files you approve. *Save to Lore*: turn a correction you made into a criterion for next time. *Prune*: retire rules that no longer apply. *Graft*: bring in an idea from outside only after checking where it loses against your criteria. *Transmute*: reorganize or migrate a Lore tree. *Crystallize*: pack a bot's criteria into one file to carry it elsewhere.
 
-**Where this is going.** Today you run Lore Plugin from a terminal. **Vespi Desktop** is the planned workspace that will bring this kit and the Vespi kernel together, with **Hive as its creation studio**. Its delivery is separate from this kit release. This kit does not establish that Desktop is installable. [Try the interactive Hive POC](https://vespi.xyz/) on the site: a UX/UI MVP where you can choose agents and save criteria and workflows in your browser, without connecting to AI.
+**Where this is going.** Today you run Lore Plugin from a terminal. [Try the interactive Hive POC](https://vespi.xyz/) on the site: a UX/UI MVP where you can choose agents and save criteria and workflows in your browser, without connecting to AI.
 
 ---
 
@@ -121,7 +121,7 @@ Lore keeps your criteria, workflows and preferences as files on your computer, s
 
 - **Build a project of your own with AI** — for example an app, a website, writing or research — and keep what you decide for next time.
 - **Leave a verifiable record of what an agent did:** a receipt with a SHA-256 digest, the authority used, what was checked and what was not. *Proven* in the kernel.
-- **Timestamp that record on Stellar** by putting its digest in a transaction memo. *Testnet* with fictional data; mainnet is planned for the Meridian demonstrations and is not claimed until those transactions exist.
+- **Timestamp that record on Stellar** by putting its digest in a transaction memo. *Testnet* with fictional data, plus two real Stellar mainnet transactions on 25 October 2026: a Pollar payment verified by the kernel and a receipt anchor ([vespi.xyz/pollar](https://vespi.xyz/pollar)).
 - **Pay for a service within a ceiling and with a person's approval (x402).** *Demo* on testnet, outside the kernel.
 - **Check a zero-knowledge proof inside an operation.** *Reference* verification; apps built on it are a direction, not something this release ships.
 - **Register a batch of things in one transaction,** for example the 100 diskettes of the Meridian fanzine. *Planned* until the transaction exists.
@@ -149,7 +149,7 @@ Each lesson is proposed, read, and approved before it is written. Lore loads app
 
 ## Installation
 
-You need Git and Node.js. [GitHub Releases](https://github.com/andresanemic/lore-plugin/releases/latest) lists the latest public version. Test the candidate from its package or checkout.
+You need Git and Node.js. [GitHub Releases](https://github.com/andresanemic/lore-plugin/releases/latest) lists the latest public version.
 
 ### Recommended — clone the repository
 
@@ -465,7 +465,7 @@ Version 2.5.2 makes the next action explicit when a session opens. Coordinated o
 Version 2.5.3 carries the task method with the commission, tracks the requested obligations, and requires a separate review of the composed final deliverable. Its default route reserves a direct pass for narrowly recognized trivial edits and otherwise requires final review; missing verification stays visible. Method delivery evidence covers the Claude Code kit worker with received hooks, not advisor or daimon roles or all three hosts. A receipt records delivery, not proof that the method caused the worker’s behavior. Final-output checks detect changed destination files, including terminal writes; they do not prevent writes by the same OS user or establish an independent security boundary. Silent task cards and five reviewed sparks support coordination; the offline contrast runner is not a measured improvement claim. [Release notes](./docs/RELEASE_2.5.3.md) · [Execution and limits](./docs/VERIFICATION-EXECUTION.md).
 
 
-**Vespi Meridian Edition 1.0:** [Website — vespi.xyz](https://vespi.xyz) · [Demo video](https://www.youtube.com/watch?v=g2iw29M6WI0) · [Tutorial in English](https://docs.google.com/document/d/1gwu3gBIJwgevCrGPyMv-J1UfjegggYDu/edit?usp=sharing&ouid=113358117411001923633&rtpof=true&sd=true) · [LUS + Lore Plugin deck in English](https://drive.google.com/file/d/1lG5DOOS6z4Kzz6PfZIPP2RXW_LXN_U1g/view?usp=drive_link).
+**Vespi Meridian Edition 0.1.8:** [Website — vespi.xyz](https://vespi.xyz) · [Demo video](https://www.youtube.com/watch?v=bmTqxHv0VGU) · [Tutorial in English](https://docs.google.com/document/d/1gwu3gBIJwgevCrGPyMv-J1UfjegggYDu/edit?usp=sharing&ouid=113358117411001923633&rtpof=true&sd=true) · [LUS + Lore Plugin deck in English](https://drive.google.com/file/d/1lG5DOOS6z4Kzz6PfZIPP2RXW_LXN_U1g/view?usp=drive_link) · [Pitch deck EN](https://drive.google.com/file/d/17QqE47pEcvkdMGAdxhLGhuN3DsQLwdoU/view?usp=sharing) · [One pager EN](https://drive.google.com/file/d/1JAQ6Yi8dPNQYTpOJssJo5hNJhCcDDcuA/view?usp=sharing).
 
 ### Where the pieces fit
 
@@ -476,7 +476,7 @@ Version 2.5.3 carries the task method with the commission, tracks the requested 
 | [Obsidian](https://obsidian.md/help/data-storage) | Local Markdown notes and linked knowledge | A workflow for promoting experience into agent-readable criteria with approval |
 | [Graphify](https://github.com/Graphify-Labs/graphify) / [CodeGraph](https://github.com/colbymchenry/codegraph/blob/main/site/src/content/docs/getting-started/introduction.md) | Queryable code structure; Graphify also maps documents | Maintained project criteria and authority for concrete operations |
 
-This compares current scope, not head-to-head results. The Desktop end-to-end path remains to be demonstrated.
+This compares current scope, not head-to-head results.
 
 ## Loose notes
 
@@ -545,7 +545,7 @@ Lore was not designed ahead of time: every decision came from applying it to rea
   <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6680%2B&amp;message=recorded+clones&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="At least 6,680 recorded clones"></a>
 </p>
 
-**At least 6,680 recorded clones since launch through 2026-12-03 (UTC)**: 5,855 preserved through November 9 plus 825 from the GitHub traffic API for [November 16–29](./data/traffic/source-2026-11-30.json) and [November 30–December 3](./data/traffic/source-2026-12-04.json). No aggregate observation survives for November 10–15, so this is a lower bound, not a count of unique people. The [daily series](./data/traffic/clones.json) has a wider gap from October 13 to November 15; the November 9 total is a separate checkpoint. December 4 is not included.
+**At least 6,680 recorded clones since launch through 2026-12-03 (UTC)**: 5,855 preserved through November 9 plus 825 from the GitHub traffic API for [November 16–29](./data/traffic/source-2026-11-30.json) and [November 30–December 3](./data/traffic/source-2026-12-04.json). No aggregate observation survives for November 10–15, so this is a lower bound, not a count of unique people. The [daily series](./data/traffic/clones.json) has the same gap. December 4 is not included.
 
 Lore Plugin is the technical arm of LUS, not a productivity system with philosophy attached. The product measure tests a narrow claim; it does not validate LUS as a whole. [The research boundary is explicit here.](./docs/LUS_en.md)
 
@@ -611,7 +611,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 <p align="center"><a href="./docs/90_SECONDS_es.md">Empieza con la guía de 90 segundos</a> · <a href="#instalación">Instala Lore Plugin</a> · <a href="#grok-bot-con-archivos-locales">Grok Bot con archivos locales</a></p>
 
-**Candidata 2.6.** Este checkout contiene `2.6.0-rc.8`. Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de la candidata](./docs/RELEASE_2.6.0-rc.8.md) · [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md).
+**2.6.** Define cómo comprobar la entrega. Luego elige el flujo, un host y modelo autorizados y el esfuerzo que pide la tarea. Si el agente lee los archivos requeridos tras compactar, el trabajo sigue en silencio. Usa `RETOMAR.md` para traspasar trabajo. Comprueba la primera entrega de un bot frente a su rol, la fuente del criterio y su autoridad. [Notas de 2.6.0](./docs/RELEASE_2.6.0.md).
 
 **Desarrollada con bots especialistas.** Para desarrollar 2.6 usamos roles que configuramos primero en Grok Bot. Destilamos sus fichas y las usamos en Codex, donde Fizz coordinó y Dev, Ciencia y Contenido participaron en la construcción y la revisión. En Vespi, los especialistas de Grok Bot trabajaron con los archivos locales de Lore y dejaron por escrito qué quedaba por retomar. [Borrador de la versión 2.6](./docs/RELEASE_2.6.0.md#español).
 
@@ -619,7 +619,7 @@ He helped establish UTEM's **Design Thinking** course and taught it from 2023 to
 
 **En palabras simples.** *Lore*: los criterios de tu proyecto, como archivos Markdown que tú apruebas. *Guardar en Lore*: convertir una corrección tuya en un criterio para la próxima vez. *Podar*: retirar reglas que ya no aplican. *Injertar*: traer una idea de afuera solo después de ver dónde pierde frente a tus criterios. *Transmutar*: reorganizar o migrar un árbol de Lore. *Cristalizar*: empacar los criterios de un bot en un solo archivo para llevarlo a otro lado.
 
-**Hacia dónde va.** Hoy corres Lore Plugin desde una terminal. **Vespi Desktop** será el espacio de trabajo que reúna este kit y el kernel de Vespi, con **Hive como su taller de creación**. Su entrega es independiente de esta versión del kit. Este kit no acredita que Desktop sea instalable. [Prueba el POC interactivo de Hive](https://vespi.xyz/) en el sitio: un MVP UX/UI donde puedes elegir agentes y guardar criterios y workflows en tu navegador, sin conectar con una IA.
+**Hacia dónde va.** Hoy corres Lore Plugin desde una terminal. [Prueba el POC interactivo de Hive](https://vespi.xyz/) en el sitio: un MVP UX/UI donde puedes elegir agentes y guardar criterios y workflows en tu navegador, sin conectar con una IA.
 
 ---
 
@@ -707,7 +707,7 @@ Lore guarda tu criterio, tus workflows y tus preferencias como archivos en tu co
 
 - **Construye un proyecto propio con IA** —por ejemplo una app, un sitio, escritura o investigación— y guarda lo que decides para la próxima vez.
 - **Deja un registro verificable de lo que hizo un agente:** un recibo con huella SHA-256, la autoridad usada, lo que se comprobó y lo que no. *Probado* en el kernel.
-- **Ponle fecha a ese registro en Stellar** poniendo su huella en el memo de una transacción. *Testnet* con datos ficticios; mainnet está planeado para las demostraciones de Meridian y no se afirma hasta que existan esas transacciones.
+- **Ponle fecha a ese registro en Stellar** poniendo su huella en el memo de una transacción. *Testnet* con datos ficticios, más dos transacciones reales en Stellar mainnet del 25 de octubre de 2026: un pago con Pollar verificado por el kernel y el ancla de un recibo ([vespi.xyz/pollar](https://vespi.xyz/pollar)).
 - **Paga un servicio dentro de un techo y con la aprobación de una persona (x402).** *Demo* en testnet, fuera del kernel.
 - **Comprueba una prueba de conocimiento cero dentro de una operación.** Verificación de *Referencia*; las apps construidas sobre ella son una dirección, no algo que esta versión entregue.
 - **Registra un conjunto de cosas en una sola transacción,** por ejemplo los 100 diskettes del fanzine de Meridian. *Planeado* hasta que exista la transacción.
@@ -735,7 +735,7 @@ Cada lección se propone, la lees y la apruebas antes de escribirla. Lore carga 
 
 ## Instalación
 
-Necesitas Git y Node.js. Consulta la [última versión pública](https://github.com/andresanemic/lore-plugin/releases/latest). Para probar la candidata, usa su paquete o su checkout.
+Necesitas Git y Node.js. Consulta la [última versión pública](https://github.com/andresanemic/lore-plugin/releases/latest).
 
 ### Recomendado — clona el repositorio
 
@@ -1043,7 +1043,7 @@ La versión 2.5.2 hace explícita la siguiente acción al abrir una sesión. El 
 La versión 2.5.3 lleva el método de tarea con el encargo, registra las obligaciones solicitadas y exige revisar aparte el entregable final compuesto. Su ruta predeterminada reserva una pasada directa para correcciones triviales reconocidas de forma acotada y exige revisión final en los demás casos; la verificación ausente queda visible. La evidencia de entrega del método cubre al trabajador del kit en Claude Code con hooks recibidos, no a advisor o daimon ni a los tres hosts. Un recibo registra entrega, no prueba que el método causó la conducta del trabajador. Los controles del resultado final detectan cambios en archivos de destino, también escritos por terminal; no impiden escrituras del mismo usuario del sistema ni establecen una frontera de seguridad independiente. Las cartas silenciosas y cinco chispas revisadas apoyan la coordinación; el contraste offline no es una mejora medida. [Nota de versión](./docs/RELEASE_2.5.3.md) · [Ejecución y límites](./docs/VERIFICATION-EXECUTION.md).
 
 
-**Vespi Meridian Edition 1.0:** [Sitio — vespi.xyz](https://vespi.xyz) · [Video de la demo](https://www.youtube.com/watch?v=g2iw29M6WI0) · [Tutorial en español](https://docs.google.com/document/d/1wj3yfr0Iyi8e3szUawJ4Q-mNb7EmySM-/edit?usp=drive_link&ouid=113358117411001923633&rtpof=true&sd=true) · [Deck LUS + Lore Plugin en español](https://drive.google.com/file/d/1LkcSXeVLxstZiNhiVpq8zU1_Kn-61qUl/view?usp=drive_link).
+**Vespi Meridian Edition 0.1.8:** [Sitio — vespi.xyz](https://vespi.xyz) · [Video de la demo](https://www.youtube.com/watch?v=bmTqxHv0VGU) · [Tutorial en español](https://docs.google.com/document/d/1wj3yfr0Iyi8e3szUawJ4Q-mNb7EmySM-/edit?usp=drive_link&ouid=113358117411001923633&rtpof=true&sd=true) · [Deck LUS + Lore Plugin en español](https://drive.google.com/file/d/1LkcSXeVLxstZiNhiVpq8zU1_Kn-61qUl/view?usp=drive_link) · [Pitch deck ES](https://drive.google.com/file/d/1FQKIuHDerpsy7hDXTIwlC-LdiEcMba1Y/view?usp=drive_link) · [One pager ES](https://drive.google.com/file/d/1_yfvaRmnWssK3v0c8NH3w5_UK1B3Fb3b/view?usp=sharing).
 
 ### Cómo encajan las piezas
 
@@ -1054,7 +1054,7 @@ La versión 2.5.3 lleva el método de tarea con el encargo, registra las obligac
 | [Obsidian](https://obsidian.md/help/data-storage) | Notas Markdown locales y conocimiento enlazado | Un flujo que convierte experiencia en criterio legible por agentes, con aprobación |
 | [Graphify](https://github.com/Graphify-Labs/graphify) / [CodeGraph](https://github.com/colbymchenry/codegraph/blob/main/site/src/content/docs/getting-started/introduction.md) | Estructura de código consultable; Graphify también mapea documentos | Criterio de proyecto mantenido y autoridad para operaciones concretas |
 
-La tabla compara alcances actuales, no resultados de una prueba cara a cara. Falta demostrar el recorrido completo en Desktop.
+La tabla compara alcances actuales, no resultados de una prueba cara a cara.
 
 ## Notas sueltas
 
@@ -1123,7 +1123,7 @@ Lore no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos 
   <a href="./data/traffic/summary.json"><img src="https://img.shields.io/static/v1?label=6680%2B&amp;message=clonaciones+registradas&amp;color=FF557A&amp;style=for-the-badge&amp;labelColor=0B0B12" alt="Al menos 6.680 clonaciones registradas"></a>
 </p>
 
-**Al menos 6.680 clonaciones registradas desde el lanzamiento hasta el 2026-12-03 (UTC)**: 5.855 preservadas hasta el 9 de noviembre más 825 de la API de tráfico de GitHub para el [16–29 de noviembre](./data/traffic/source-2026-11-30.json) y el [30 de noviembre–3 de diciembre](./data/traffic/source-2026-12-04.json). No se preservó una observación agregada del 10–15 de noviembre: la cifra es un mínimo, no personas únicas. La [serie diaria](./data/traffic/clones.json) tiene un hueco mayor, del 13 de octubre al 15 de noviembre; el total del 9 de noviembre es un punto acumulado separado. El 4 de diciembre no está incluido.
+**Al menos 6.680 clonaciones registradas desde el lanzamiento hasta el 2026-12-03 (UTC)**: 5.855 preservadas hasta el 9 de noviembre más 825 de la API de tráfico de GitHub para el [16–29 de noviembre](./data/traffic/source-2026-11-30.json) y el [30 de noviembre–3 de diciembre](./data/traffic/source-2026-12-04.json). No se preservó una observación agregada del 10–15 de noviembre: la cifra es un mínimo, no personas únicas. La [serie diaria](./data/traffic/clones.json) tiene el mismo hueco. El 4 de diciembre no está incluido.
 
 Lore Plugin es el brazo técnico de LUS, no un sistema de productividad con filosofía agregada. La medición del producto prueba una afirmación acotada; no valida LUS como conjunto. [La frontera de investigación está explícita acá.](./docs/LUS_es.md)
 

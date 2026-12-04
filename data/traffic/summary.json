@@ -17,7 +17,7 @@
     { "from": "2026-11-30", "through": "2026-12-03", "count": 21, "source": "source-2026-12-04.json" }
   ],
   "dailySeriesThrough": "2026-12-03",
-  "unobservedDailyPeriod": { "from": "2026-10-13", "through": "2026-11-15" },
+  "unobservedDailyPeriod": { "from": "2026-11-10", "through": "2026-11-15" },
   "unobservedAggregatePeriod": { "from": "2026-11-10", "through": "2026-11-15" },
-  "limit": "Recorded minimum, not unique people. The local daily series has no preserved observations for October 13–November 15; a separate cumulative checkpoint records 5,855 through November 9. No daily distribution is inferred for the missing interval. The API response used here ends on December 3; December 4 is not included."
+  "limit": "Recorded minimum, not unique people. The daily series has no observations for November 10–15; a separate cumulative checkpoint records 5,855 through November 9, and the days from November 16 come from the GitHub traffic API. No daily distribution is inferred for the missing interval. The API response used here ends on December 3; December 4 is not included."
 }
