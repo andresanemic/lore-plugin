@@ -1967,7 +1967,7 @@ async function operacionConTareas(t) {
     assert.equal(run(["plan", "--root", root, "--id", id, "--json", j(spec)]).json.ok, true);
   }
   const artifact = await readOperation({ root, id });
-  const estados = { t1: "integrated", t2: "cancelled", t3: "received" };
+  const estados = { t1: "integrated", t2: "cancelled", t3: "received", t4: "integrated" };
   await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => ({ ...task, state: estados[task.id] ?? task.state })) });
   return { root, id };
 }
@@ -2011,8 +2011,38 @@ test("compact retiene una tarea terminada que otra parte de la operación cita",
   await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t4" ? { ...task, depends_on: ["t1"] } : task) });
   const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
   assert.deepEqual(r.json.moved, ["t2"]);
-  assert.deepEqual(r.json.retained.map((item) => item.id), ["t1"]);
+  assert.deepEqual(r.json.retained.map((item) => item.id).sort(), ["t1", "t4"]);
   assert.ok((await readOperation({ root, id })).tasks.some((task) => task.id === "t1"));
+});
+test("compact retiene la última tarea integrada y la que compone una salida final: el cierre solo mira las vivas", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const artifact = await readOperation({ root, id });
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t1" ? { ...task, final_output: "f1" } : task) });
+  const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
+  assert.deepEqual(r.json.moved, ["t2"]);
+  const razones = Object.fromEntries(r.json.retained.map((item) => [item.id, item.reason]));
+  assert.match(razones.t1, /salida final f1/);
+  assert.match(razones.t4, /última tarea integrada/);
+});
+test("compact reconoce el id citado dentro de un texto vivo, con límites de palabra", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const artifact = await readOperation({ root, id });
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t3" ? { ...task, context: "Contrastar el resultado con t1 antes de continuar; no es t10." } : task) });
+  const citada = run(["compact", "--root", root, "--id", id]);
+  assert.deepEqual(citada.json.moved, ["t2"]);
+  assert.ok(citada.json.retained.some((item) => item.id === "t1"));
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t3" ? { ...task, context: "No tiene que ver con t10 ni con t100." } : task) });
+  assert.deepEqual(run(["compact", "--root", root, "--id", id]).json.moved, ["t1", "t2"]);
+});
+test("cerrar una operación podada conserva el manifiesto del archivo", async (t) => {
+  const root = await proyecto(t);
+  const manifiesto = { last_task_number: 3, count: 1, files: [{ file: "FASES-archivo/x.json", sha256: "a".repeat(64), ids: ["t1"], at: "2026-12-05T00:00:00.000Z" }] };
+  let artifact = createArtifact({ goal: "Cerrar tras podar", owner: "coordinador", scope: "cotejo local", expected_effect: { kind: "none" }, done: "recibo verificado", roles: ["worker", "advisor", "verifier"], verifier: "coordinador" });
+  for (const state of ["authorized", "running", "received", "reviewed", "verified"]) artifact = transitionArtifact(artifact, { state, note: `avanza a ${state}` });
+  artifact = { ...artifact, archived_tasks: manifiesto, tasks: [{ id: "t2", state: "integrated", executor: { by: "worker/model" }, review: { by: "advisor/model" }, verification: { by: "verifier/model", executed: true, evidence: {} } }], verification: { verified: true, by: "verificador", observed: true } };
+  artifact = transitionArtifact(artifact, { state: "closed", note: "cierre verificado" });
+  await saveOperationState(root, artifact);
+  assert.deepEqual((await readOperation({ root, id: artifact.id })).archived_tasks, manifiesto);
 });
 test("una escritura que deja FASES.md sobre 100 KB avisa por stderr sin cambiar la línea de stdout", async (t) => {
   const { root, id } = await conOperacion(t);

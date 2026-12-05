@@ -2,11 +2,12 @@
 // sesión nueva paga ese peso al abrir. Cerrar la operación ya la reduce (`closureOf`), pero una operación puede seguir viva meses:
 // aquí se mueve a un archivo lo que ya terminó, sin borrar nada y sin tocar lo que sigue en juego.
 //
-// Dos reglas hacen que podar no rompa la operación:
+// Reglas que hacen que podar no rompa la operación:
 // 1. Un número de tarea no se reutiliza. `planTask` numeraba por `tasks.length + 1`; con tareas archivadas eso repetiría un id.
 //    `nextTaskNumber` toma el mayor entre las tareas vivas y el último número archivado.
-// 2. Una tarea no se archiva si otra parte de la operación la cita (obligaciones, salidas finales, criterios, otra tarea, un
-//    reintento). La cita se busca como texto entre comillas: un falso positivo retiene de más, que es el lado seguro.
+// 2. Una tarea no se archiva si otra tarea viva, una obligación o una salida final la cita. La cita se busca como id completo dentro de cualquier texto (`t1` no retiene `t10`): un falso positivo retiene de más, que es el lado seguro.
+// 3. El cierre solo mira las tareas vivas, así que siguen vivas las que el cierre necesita: la que compone una salida final
+//    declarada y la última integrada (el cierre exige al menos una).
 import { createHash } from "node:crypto";
 
 export const FASES_WARN_BYTES = 100 * 1024;
@@ -16,6 +17,7 @@ export const ARCHIVE_DIRECTORY = "FASES-archivo";
 const TERMINAL = ["integrated", "cancelled"];
 
 const numberOf = (id) => Number(/^t(\d+)$/.exec(String(id))?.[1] ?? 0);
+const mentions = (text, id) => new RegExp(`(?<![A-Za-z0-9_])${id}(?![A-Za-z0-9_])`).test(text);
 
 export function nextTaskNumber(artifact) {
   const live = (artifact?.tasks ?? []).map((task) => numberOf(task.id));
@@ -26,15 +28,25 @@ export function nextTaskNumber(artifact) {
 export function planCompaction(artifact, { includeReceived = false } = {}) {
   const states = new Set([...TERMINAL, ...(includeReceived ? ["received"] : [])]);
   const tasks = artifact?.tasks ?? [];
-  let moved = tasks.filter((task) => states.has(task.state)).map((task) => task.id);
+  const witness = [...tasks].reverse().find((task) => task.state === "integrated")?.id;
   const retained = [];
+  let moved = [];
+  for (const task of tasks) {
+    if (!states.has(task.state)) continue;
+    if (task.final_output) retained.push({ id: task.id, reason: `compone la salida final ${task.final_output}; el cierre la necesita` });
+    else if (task.id === witness) retained.push({ id: task.id, reason: "última tarea integrada; el cierre exige al menos una" });
+    else moved.push(task.id);
+  }
   // Punto fijo: retener una tarea puede obligar a retener la que ella cita, y dos candidatas que solo se citan entre sí se mueven juntas.
+  // Se mira lo que depende de una tarea: las otras tareas, las obligaciones y las salidas finales. Los checkpoints y la próxima acción nombran ids
+  // como historia, y contarlos retendría todo.
+  const dependents = { obligations: artifact?.obligations ?? [], final_outputs: artifact?.final_outputs ?? [] };
   for (let changed = true; changed;) {
     changed = false;
     const gone = new Set(moved);
-    const rest = JSON.stringify({ ...artifact, tasks: tasks.filter((task) => !gone.has(task.id)) });
+    const rest = JSON.stringify({ ...dependents, tasks: tasks.filter((task) => !gone.has(task.id)) });
     for (const id of [...moved]) {
-      if (!rest.includes(`"${id}"`)) continue;
+      if (!mentions(rest, id)) continue;
       moved = moved.filter((other) => other !== id);
       retained.push({ id, reason: "otra parte de la operación la cita" });
       changed = true;

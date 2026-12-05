@@ -7,6 +7,8 @@ import { readSessionRoot } from "./lore-state.mjs";
 const READ_CAP = 300 * 1024;
 const tooBigToRead = (file) => { try { return statSync(file).size > READ_CAP; } catch { return false; } };
 
+const lineCount = (file) => { try { const lines = readFileSync(file, "utf8").split(/\r?\n/); if (lines.at(-1) === "") lines.pop(); return lines.length; } catch { return 0; } };
+
 try {
   const data = JSON.parse(readFileSync(0, "utf8") || "{}");
   const entries = readFileSync(data.transcript_path, "utf8").split(/\r?\n/).flatMap((line) => {
@@ -19,6 +21,10 @@ try {
     const key = (file) => process.platform === "win32" ? file.toLowerCase() : file;
     const calls = new Map();
     const read = new Set();
+    // Lectura por tramos: el host entrega como máximo ~25.000 fichas por llamada, así que un archivo grande se lee en partes. Se acredita cuando las líneas que volvieron cubren todo el archivo.
+    const segments = new Map();
+    const paths = new Map();
+    const covered = new Map();
     for (const entry of entries.slice(boundary + 1)) {
       const blocks = entry.message?.content;
       if (!Array.isArray(blocks)) continue;
@@ -27,16 +33,27 @@ try {
           const { limit, offset } = block.input;
           const file = resolve(entry.cwd ?? data.cwd ?? root, block.input.file_path);
           if ((limit == null && offset == null) || ((offset ?? 0) <= 1 && tooBigToRead(file))) calls.set(block.id, key(file));
+          else { segments.set(block.id, key(file)); paths.set(key(file), file); }
         }
         if (entry.type === "user" && block.type === "tool_result" && !block.is_error && calls.has(block.tool_use_id)) read.add(calls.get(block.tool_use_id));
+        if (entry.type === "user" && block.type === "tool_result" && !block.is_error && segments.has(block.tool_use_id)) {
+          const text = Array.isArray(block.content) ? block.content.map((part) => part?.text ?? "").join("\n") : String(block.content ?? "");
+          const seen = covered.get(segments.get(block.tool_use_id)) ?? new Set();
+          for (const [, number] of text.matchAll(/^\s*(\d+)[\t→]/gm)) seen.add(Number(number));
+          covered.set(segments.get(block.tool_use_id), seen);
+        }
       }
+    }
+    for (const [name, seen] of covered) {
+      const total = lineCount(paths.get(name));
+      if (total > 0 && Array.from({ length: total }, (_, i) => i + 1).every((line) => seen.has(line))) read.add(name);
     }
     const missing = expected.filter((file) => !read.has(key(file)));
     if (missing.length) {
-      // shortcut: solo acredita cuerpos propios y del área, ampliar si el host expone routing verificable.
-      const message = `Lore Plugin: carga posterior a compactar no acreditada. Faltan lecturas exitosas de:\n${missing.join("\n")}`;
-      // Guardarraíl: el cierre se bloquea hasta que las lecturas existan; un aviso que llega después del cierre no obliga a nada. Con `stop_hook_active` el agente ya fue devuelto una vez en este turno: se suelta para no encerrarlo, y la falta queda a la vista de la persona.
-      const reason = `${message}\nLéelos ahora con Read: tras compactar la lectura se hace, y el costo no es motivo para declararla pendiente. Un archivo de más de 300 KB se acredita leyéndolo desde su inicio, con limit. Solo una lectura que el host rechaza con error se declara, citando el error literal.`;
+      // Corto a propósito: lo que sale aquí lo ve también la persona. El agente necesita las rutas y la orden; nada más.
+      const message = `Lore Plugin: carga posterior a compactar no acreditada (${missing.length} lecturas).`;
+      const reason = `${message} Léelas ahora con Read, desde el inicio (un archivo de más de 300 KB, con limit); el costo no es motivo para omitirlas. Solo una lectura que el host rechaza con error se declara, citando el error.\n${missing.join("\n")}`;
+      // Guardarraíl: el cierre se bloquea hasta que las lecturas existan. Con `stop_hook_active` el agente ya fue devuelto una vez en este turno: se suelta para no encerrarlo.
       const output = data.stop_hook_active ? { systemMessage: message } : { decision: "block", reason };
       process.stdout.write(JSON.stringify(output));
     }

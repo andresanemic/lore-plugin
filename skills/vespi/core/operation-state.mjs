@@ -493,6 +493,7 @@ function closureOf(artifact) {
       final_outputs: artifact.final_outputs,
       final_outputs_sha256: artifact.final_outputs_sha256 ?? null,
     } : {}),
+    ...(artifact.archived_tasks ? { archived_tasks: artifact.archived_tasks } : {}),
     done: artifact.done,
     roles: artifact.roles,
     verifier: artifact.verifier,

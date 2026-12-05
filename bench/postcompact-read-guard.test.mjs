@@ -67,6 +67,21 @@ test("un archivo mayor que el tope de lectura del host se acredita leyéndolo de
     assert.ok(run([boundary, ...middle]));
   } finally { writeFileSync(big, "# Fixture\n"); }
 });
+test("un archivo leído completo por tramos exitosos se acredita; con un tramo faltante no", () => {
+  const big = join(project, "FASES.md");
+  const lines = Array.from({ length: 12 }, (_, i) => `linea ${i + 1}`);
+  writeFileSync(big, lines.join("\n") + "\n");
+  const tramo = (id, desde, hasta) => [
+    { type: "assistant", message: { content: [{ type: "tool_use", id, name: "Read", input: { file_path: big, offset: desde, limit: hasta - desde + 1 } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: lines.slice(desde - 1, hasta).map((text, i) => `${String(desde + i).padStart(6)}\t${text}`).join("\n") }] } },
+  ];
+  const otros = reads(files.filter((file) => file !== big));
+  try {
+    assert.equal(run([boundary, ...otros, ...tramo("s1", 1, 5), ...tramo("s2", 6, 12)]), null);
+    assert.ok(run([boundary, ...otros, ...tramo("s1", 1, 5), ...tramo("s2", 7, 12)]));
+    assert.ok(run([boundary, ...otros, ...tramo("s1", 1, 5)]));
+  } finally { writeFileSync(big, "# Fixture\n"); }
+});
 test("la copia aislada del plugin incluye la guardia y sus imports", async () => {
   const { installCodex } = await import("../scripts/installer.mjs");
   const packageRoot = dirname(dirname(hook));
