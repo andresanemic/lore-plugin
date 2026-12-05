@@ -82,6 +82,38 @@ test("un archivo leído completo por tramos exitosos se acredita; con un tramo f
     assert.ok(run([boundary, ...otros, ...tramo("s1", 1, 5)]));
   } finally { writeFileSync(big, "# Fixture\n"); }
 });
+// Registro de sesión de Codex: la compactación es un registro `compacted`, no hay herramienta Read y se lee con un comando cuyo resultado trae exit_code.
+const codexBoundary = { type: "compacted", payload: { message: "" } };
+const codexRead = (file, i, { command = "Get-Content -Raw", exit = 0 } = {}) => [
+  { type: "response_item", payload: { type: "custom_tool_call", call_id: `c${i}`, name: "exec", input: `text(await tools.exec_command({cmd:"${command} ${file.replaceAll("\\", "\\\\")}"}));` } },
+  { type: "response_item", payload: { type: "custom_tool_call_output", call_id: `c${i}`, output: [{ type: "input_text", text: JSON.stringify({ exit_code: exit, output: "x" }) }] } },
+];
+test("en Codex la compactación se reconoce y una lectura por comando con exit_code 0 acredita el archivo", () => {
+  assert.equal(run([codexBoundary, ...files.flatMap((file, i) => codexRead(file, i))]), null);
+  const sinUno = run([codexBoundary, ...files.slice(1).flatMap((file, i) => codexRead(file, i))]);
+  assert.equal(sinUno.decision, "block");
+  assert.match(sinUno.reason, /CLAUDE\.md/);
+  assert.equal(run([codexBoundary]).decision, "block");
+  assert.equal(run([codexBoundary], { stop_hook_active: true }).decision, undefined);
+});
+test("en Codex no acreditan una lectura parcial, una que falló ni una anterior a compactar", () => {
+  const parcial = files.flatMap((file, i) => codexRead(file, i, i === 0 ? { command: "Get-Content -TotalCount 5" } : {}));
+  assert.equal(run([codexBoundary, ...parcial]).decision, "block");
+  const fallida = files.flatMap((file, i) => codexRead(file, i, i === 0 ? { exit: 1 } : {}));
+  assert.equal(run([codexBoundary, ...fallida]).decision, "block");
+  assert.equal(run([...files.flatMap((file, i) => codexRead(file, i)), codexBoundary]).decision, "block");
+});
+test("en Codex un apply_patch o un git diff que nombra el archivo no cuenta como lectura", () => {
+  const nombrar = (file, i, input) => [
+    { type: "response_item", payload: { type: "custom_tool_call", call_id: `n${i}`, name: "exec", input } },
+    { type: "response_item", payload: { type: "custom_tool_call_output", call_id: `n${i}`, output: [{ type: "input_text", text: JSON.stringify({ exit_code: 0 }) }] } },
+  ];
+  const ruta = (file) => file.replaceAll("\\", "/");
+  const parche = files.flatMap((file, i) => i === 0 ? nombrar(file, i, `text(await tools.apply_patch("*** Begin Patch\\n*** Update File: ${ruta(file)}\\n@@\\n+x\\n*** End Patch"));`) : codexRead(file, i));
+  assert.equal(run([codexBoundary, ...parche]).decision, "block");
+  const diff = files.flatMap((file, i) => i === 0 ? nombrar(file, i, `text(await tools.exec_command({cmd:"git diff -- ${ruta(file)}"}));`) : codexRead(file, i));
+  assert.equal(run([codexBoundary, ...diff]).decision, "block");
+});
 test("la copia aislada del plugin incluye la guardia y sus imports", async () => {
   const { installCodex } = await import("../scripts/installer.mjs");
   const packageRoot = dirname(dirname(hook));

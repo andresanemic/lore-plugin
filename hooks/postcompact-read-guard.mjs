@@ -7,6 +7,12 @@ import { readSessionRoot } from "./lore-state.mjs";
 const READ_CAP = 300 * 1024;
 const tooBigToRead = (file) => { try { return statSync(file).size > READ_CAP; } catch { return false; } };
 
+// Codex guarda su sesión en otro formato: la compactación es un registro `compacted` y no hay herramienta Read; se lee con un comando (Get-Content, cat) dentro de una llamada a la herramienta de shell, y el resultado llega aparte con su `exit_code`. Una lectura parcial (-TotalCount, head, sed -n, búsquedas) no acredita.
+const normalize = (text) => { const slashes = String(text).replace(/\\+/g, "/").replace(/\/+/g, "/"); return process.platform === "win32" ? slashes.toLowerCase() : slashes; };
+const PARTIAL_READ = /-totalcount|-first\b|-last\b|-tail\b|\bhead\b|\btail\b|sed\s+-n|select-string|\brg\b|\bgrep\b/i;
+// Solo cuenta como lectura el tramo del comando que tiene un verbo de lectura junto a la ruta: un apply_patch, un git diff o un comando que solo nombra el archivo no lo leyeron.
+const READ_VERB = /get-content|\bgc\b|\bcat\b|readalltext|\bmore\b|\bless\b/i;
+const textOf = (value) => Array.isArray(value) ? value.map((part) => part?.text ?? "").join("\n") : String(value ?? "");
 const lineCount = (file) => { try { const lines = readFileSync(file, "utf8").split(/\r?\n/); if (lines.at(-1) === "") lines.pop(); return lines.length; } catch { return 0; } };
 
 try {
@@ -14,7 +20,7 @@ try {
   const entries = readFileSync(data.transcript_path, "utf8").split(/\r?\n/).flatMap((line) => {
     try { const entry = JSON.parse(line); return entry && typeof entry === "object" ? [entry] : []; } catch { return []; }
   });
-  const boundary = entries.findLastIndex((entry) => entry.type === "system" && entry.subtype === "compact_boundary");
+  const boundary = entries.findLastIndex((entry) => (entry.type === "system" && entry.subtype === "compact_boundary") || entry.type === "compacted");
   if (boundary >= 0) {
     const root = readSessionRoot(data.session_id) ?? data.cwd;
     const expected = openingFiles(root);
@@ -25,7 +31,22 @@ try {
     const segments = new Map();
     const paths = new Map();
     const covered = new Map();
+    const codexCalls = new Map();
     for (const entry of entries.slice(boundary + 1)) {
+      if (entry.type === "response_item" && entry.payload && typeof entry.payload === "object") {
+        const item = entry.payload;
+        const command = typeof item.input === "string" ? item.input : typeof item.arguments === "string" ? item.arguments : null;
+        if ((item.type === "custom_tool_call" || item.type === "function_call") && command !== null) codexCalls.set(item.call_id, normalize(command));
+        if ((item.type === "custom_tool_call_output" || item.type === "function_call_output") && codexCalls.has(item.call_id)) {
+          const done = /"exit_code"\s*:\s*0\b/.test(textOf(item.output));
+          const issued = codexCalls.get(item.call_id);
+          if (done && !/apply_patch/.test(issued)) for (const segment of issued.split(/[;\n]|&&|\|\|/)) {
+            if (!READ_VERB.test(segment) || PARTIAL_READ.test(segment)) continue;
+            for (const file of expected) if (segment.includes(normalize(file))) read.add(key(file));
+          }
+        }
+        continue;
+      }
       const blocks = entry.message?.content;
       if (!Array.isArray(blocks)) continue;
       for (const block of blocks) {
