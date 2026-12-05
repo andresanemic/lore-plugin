@@ -4,6 +4,7 @@
 // cada funcion devuelve uno nuevo y el recibido no se toca. Recepcion, integracion y cierre leen
 // los archivos reales: sus huellas son hechos del disco, no declaraciones.
 import { createHash } from "node:crypto";
+import { nextTaskNumber } from "./operation-archive.mjs";
 import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
@@ -411,7 +412,7 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
   const plannedAt = new Date().toISOString();
   const tasks = artifact?.tasks ?? [];
   const task = {
-    id: `t${tasks.length + 1}`,
+    id: `t${nextTaskNumber(artifact)}`,
     role,
     state: "proposed",
     by: null,

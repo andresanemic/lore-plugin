@@ -46,6 +46,12 @@ export function openingFiles(directory) {
   }))];
 }
 
+// Lo que se relee tras compactar: contrato, índice, estado y enrutamiento de cada árbol. Identidad, principios y módulos se abren por tarea desde el índice, no todos de una vez.
+export function essentialOpeningFiles(directory) {
+  return [...new Set(openingRoots(directory).flatMap((root) => [...contracts(root), "lore/index.md", stateFile(root), "lore/enrutamiento.md", "lore/routing.md"]
+    .filter(Boolean).map((file) => resolve(root, file)).filter(regular)))];
+}
+
 export function contextFor(directory, { absolute = false, compacted = false } = {}) {
   const roots = openingRoots(directory);
   if (!roots.length) return "";

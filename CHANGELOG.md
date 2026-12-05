@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 2.6.1
+
+- El hook `Stop` de reapertura exige tras compactar solo lo imprescindible de cada árbol (contrato, índice, estado y enrutamiento; identidad, principios y módulos se abren por tarea desde el índice). Una lectura desde el inicio del archivo con 100 líneas o más lo acredita aunque el host la corte, y también lo acredita la lectura completa por tramos. Bloquea el cierre una sola vez por compactación y no repite el aviso en los turnos siguientes. En Codex lee su registro de sesión: cuenta un comando de lectura terminado con éxito, no una lectura parcial, un parche ni un diff.
+- `operation migrate` saca los bloques de operación de `FASES.md` a `OPERACIONES.md`, junto a él, y deja en `FASES.md` una línea que apunta al archivo nuevo. Sin `apply` solo cuenta qué movería; con `apply` comprueba que cada operación se lee idéntica antes de reescribir `FASES.md`. Mientras `OPERACIONES.md` no exista, todo sigue en `FASES.md` como antes. Así `FASES.md` queda con el estado legible y la reapertura no paga el JSON de las operaciones.
+- `operation compact` mueve a `FASES-archivo/` las tareas terminadas de una operación viva (integradas o canceladas; las recibidas solo con `includeReceived`), con el SHA-256 del archivo, y deja en la operación el rastro y el último número de tarea. Sin `apply` solo muestra qué movería. No se archiva una tarea que otra tarea viva, una obligación o una salida final cita por su id completo, ni la que compone una salida final declarada, ni la última integrada, porque el cierre solo mira las tareas vivas. El cierre conserva el manifiesto de lo archivado. Los números de tarea no se reutilizan: una operación compactada con esta versión no debe seguir operándose con una anterior, que repetiría ids.
+- Cuando una escritura deja `FASES.md` sobre 100 KB, la CLI avisa por stderr y nombra `operation compact`.
+
 ## 2.6.0
 
 - `2.6.0-rc.8`: el hook `Stop` acepta una lectura desde el inicio de un archivo de apertura que el host no entrega de una vez. `RETOMAR.md` trata una autorización citada en un traspaso como una pista y la compara con el estado vigente y el recibo activo. El manual de OpenCode describe lo que hace el plugin al compactar.

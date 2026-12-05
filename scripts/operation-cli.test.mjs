@@ -1958,3 +1958,133 @@ test("plan conserva el encargo anterior al añadir una version corregida a la mi
   assert.equal(after.tasks[1].state, "proposed");
   assert.equal(after.tasks[1].executor, null);
 });
+
+// Poda de una operación viva: se mueve a un archivo lo terminado y se conserva lo que sigue en juego.
+async function operacionConTareas(t) {
+  const { root, id } = await conOperacion(t);
+  for (const n of [1, 2, 3, 4]) {
+    const spec = { role: "worker", question: `Tarea ${n}`, scope: "archivo temporal", done_criterion: "archivo presente", proof: "lectura local", output: { path: join(root, `salida-${n}.md`) }, timeoutMs: 600_000, nextCheckAt: futuro() };
+    assert.equal(run(["plan", "--root", root, "--id", id, "--json", j(spec)]).json.ok, true);
+  }
+  const artifact = await readOperation({ root, id });
+  const estados = { t1: "integrated", t2: "cancelled", t3: "received", t4: "integrated" };
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => ({ ...task, state: estados[task.id] ?? task.state })) });
+  return { root, id };
+}
+test("migrate sin apply cuenta qué movería y no toca ningún archivo", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const antes = await readFile(join(root, "FASES.md"), "utf8");
+  const r = run(["migrate", "--root", root]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.applied, false);
+  assert.deepEqual(r.json.moved, [id]);
+  assert.ok(r.json.fases_bytes_after < r.json.fases_bytes_before);
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), antes);
+  await assert.rejects(access(join(root, "OPERACIONES.md")));
+});
+test("migrate con apply deja la operación idéntica en OPERACIONES.md y una línea de puntero en FASES.md", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const antesOperacion = await readOperation({ root, id });
+  await writeFile(join(root, "FASES.md"), "# FASES\n\n## Estado vigente\n\nTexto humano que no se mueve.\n\n" + (await readFile(join(root, "FASES.md"), "utf8")).replace(/^# FASES\s*/, ""));
+  const r = run(["migrate", "--root", root, "--json", j({ apply: true })]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.applied, true);
+  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  assert.doesNotMatch(fases, /vespi:operacion/);
+  assert.match(fases, /Texto humano que no se mueve\./);
+  assert.match(fases, /El estado de las operaciones vive en `OPERACIONES\.md`/);
+  assert.match(await readFile(join(root, "OPERACIONES.md"), "utf8"), new RegExp("vespi:operacion " + id));
+  assert.deepEqual(await readOperation({ root, id }), antesOperacion);
+  assert.equal(run(["migrate", "--root", root, "--json", j({ apply: true })]).code !== 0, true);
+});
+test("tras migrar, una operación nueva y los cambios de la vieja se escriben en OPERACIONES.md y FASES.md no cambia", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  assert.equal(run(["migrate", "--root", root, "--json", j({ apply: true })]).code, 0);
+  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  const spec = { role: "worker", question: "Tarea nueva", scope: "archivo temporal", done_criterion: "archivo presente", proof: "lectura local", output: { path: join(root, "salida-9.md") }, timeoutMs: 600_000, nextCheckAt: futuro() };
+  assert.equal(run(["plan", "--root", root, "--id", id, "--json", j(spec)]).json.ok, true);
+  assert.match(await readFile(join(root, "OPERACIONES.md"), "utf8"), /Tarea nueva/);
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), fases);
+  assert.equal(run(["entry", "--root", root]).json.open !== undefined, true);
+});
+test("compact sin apply muestra qué movería y no toca FASES.md", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const antes = await readFile(join(root, "FASES.md"), "utf8");
+  const r = run(["compact", "--root", root, "--id", id]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.applied, false);
+  assert.deepEqual(r.json.moved, ["t1", "t2"]);
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), antes);
+});
+test("compact con apply archiva con sha256 verificable, deja lo vivo y no reutiliza números de tarea", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.json.moved, ["t1", "t2"]);
+  const archivo = await readFile(join(root, r.json.archive.file), "utf8");
+  assert.equal(createHash("sha256").update(archivo).digest("hex"), r.json.archive.sha256);
+  assert.deepEqual(JSON.parse(archivo).tasks.map((task) => task.id), ["t1", "t2"]);
+  const artefacto = await readOperation({ root, id });
+  assert.deepEqual(artefacto.tasks.map((task) => task.id), ["t3", "t4"]);
+  assert.equal(artefacto.archived_tasks.last_task_number, 4);
+  assert.equal(artefacto.archived_tasks.count, 2);
+  const nueva = run(["plan", "--root", root, "--id", id, "--json", j({ role: "worker", question: "Tarea 5", scope: "archivo temporal", done_criterion: "archivo presente", proof: "lectura local", output: { path: join(root, "salida-5.md") }, timeoutMs: 600_000, nextCheckAt: futuro() })]);
+  assert.equal(nueva.json.ok, true, nueva.err);
+  assert.equal((await readOperation({ root, id })).tasks.at(-1).id, "t5");
+});
+test("compact deja las tareas recibidas salvo que se declare includeReceived, y una segunda poda no repite", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true, includeReceived: true })]);
+  assert.deepEqual(r.json.moved, ["t1", "t2", "t3"]);
+  const otra = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
+  assert.deepEqual(otra.json.moved, []);
+  assert.equal(otra.json.applied, false);
+  assert.equal((await readOperation({ root, id })).archived_tasks.files.length, 1);
+});
+test("compact retiene una tarea terminada que otra parte de la operación cita", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const artifact = await readOperation({ root, id });
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t4" ? { ...task, depends_on: ["t1"] } : task) });
+  const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
+  assert.deepEqual(r.json.moved, ["t2"]);
+  assert.deepEqual(r.json.retained.map((item) => item.id).sort(), ["t1", "t4"]);
+  assert.ok((await readOperation({ root, id })).tasks.some((task) => task.id === "t1"));
+});
+test("compact retiene la última tarea integrada y la que compone una salida final: el cierre solo mira las vivas", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const artifact = await readOperation({ root, id });
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t1" ? { ...task, final_output: "f1" } : task) });
+  const r = run(["compact", "--root", root, "--id", id, "--json", j({ apply: true })]);
+  assert.deepEqual(r.json.moved, ["t2"]);
+  const razones = Object.fromEntries(r.json.retained.map((item) => [item.id, item.reason]));
+  assert.match(razones.t1, /salida final f1/);
+  assert.match(razones.t4, /última tarea integrada/);
+});
+test("compact reconoce el id citado dentro de un texto vivo, con límites de palabra", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const artifact = await readOperation({ root, id });
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t3" ? { ...task, context: "Contrastar el resultado con t1 antes de continuar; no es t10." } : task) });
+  const citada = run(["compact", "--root", root, "--id", id]);
+  assert.deepEqual(citada.json.moved, ["t2"]);
+  assert.ok(citada.json.retained.some((item) => item.id === "t1"));
+  await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => task.id === "t3" ? { ...task, context: "No tiene que ver con t10 ni con t100." } : task) });
+  assert.deepEqual(run(["compact", "--root", root, "--id", id]).json.moved, ["t1", "t2"]);
+});
+test("cerrar una operación podada conserva el manifiesto del archivo", async (t) => {
+  const root = await proyecto(t);
+  const manifiesto = { last_task_number: 3, count: 1, files: [{ file: "FASES-archivo/x.json", sha256: "a".repeat(64), ids: ["t1"], at: "2026-12-05T00:00:00.000Z" }] };
+  let artifact = createArtifact({ goal: "Cerrar tras podar", owner: "coordinador", scope: "cotejo local", expected_effect: { kind: "none" }, done: "recibo verificado", roles: ["worker", "advisor", "verifier"], verifier: "coordinador" });
+  for (const state of ["authorized", "running", "received", "reviewed", "verified"]) artifact = transitionArtifact(artifact, { state, note: `avanza a ${state}` });
+  artifact = { ...artifact, archived_tasks: manifiesto, tasks: [{ id: "t2", state: "integrated", executor: { by: "worker/model" }, review: { by: "advisor/model" }, verification: { by: "verifier/model", executed: true, evidence: {} } }], verification: { verified: true, by: "verificador", observed: true } };
+  artifact = transitionArtifact(artifact, { state: "closed", note: "cierre verificado" });
+  await saveOperationState(root, artifact);
+  assert.deepEqual((await readOperation({ root, id: artifact.id })).archived_tasks, manifiesto);
+});
+test("una escritura que deja FASES.md sobre 100 KB avisa por stderr sin cambiar la línea de stdout", async (t) => {
+  const { root, id } = await conOperacion(t);
+  await writeFile(join(root, "FASES.md"), `${await readFile(join(root, "FASES.md"), "utf8")}\n${"relleno ".repeat(14_000)}\n`);
+  const r = run(["pause", "--root", root, "--id", id, "--json", j({ note: "pausa de prueba" })]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.err, /FASES\.md pesa \d+ KB.*operation compact/);
+  assert.equal(r.json.ok, true);
+});
