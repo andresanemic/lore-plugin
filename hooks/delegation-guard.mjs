@@ -2,7 +2,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fasesFileOf, operationEntry, resumeArtifact } from "../skills/vespi/core/operation-state.mjs";
+import { operationEntry, operationsFileOf, resumeArtifact } from "../skills/vespi/core/operation-state.mjs";
 import { taskPrompt } from "../skills/vespi/core/coordinator.mjs";
 import { readOperation } from "../skills/vespi/core/vespi.mjs";
 import { readSessionRoot } from "./lore-state.mjs";
@@ -238,7 +238,7 @@ function nativeTask(payload, artifacts) {
 }
 
 async function activeState(jurisdiction) {
-  const statePath = fasesFileOf(jurisdiction);
+  const statePath = operationsFileOf(jurisdiction);
   try { if (!lstatSync(statePath).isFile()) return []; } catch { return []; }
   const entry = operationEntry({ root: jurisdiction });
   if (!entry.open) return [];
@@ -277,7 +277,7 @@ export async function delegationBlock(data, root = data?.cwd || process.cwd()) {
   const session = sessionRoot(data, root);
   let state;
   try { state = await activeState(session); }
-  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${fasesFileOf(session)}; corrige su estado antes de delegar.`; }
+  catch { return `Lore Plugin: delegación bloqueada: no se puede leer la operación en ${operationsFileOf(session)}; corrige su estado antes de delegar.`; }
   for (const action of actions) {
     let jurisdiction = session, artifacts = state;
     const explicit = exactRoot(data?.tool_input?.workdir ?? data?.input?.workdir);

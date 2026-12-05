@@ -41,7 +41,7 @@ test("tras compactar bloquea el cierre sin lecturas y lo suelta tras devolverlo 
 });
 test("exige índice del área y no acepta lecturas anteriores a compactar", () => {
   assert.ok(run([...reads(files), boundary]));
-  for (const name of ["lore/index.md", "lore/principios.md"]) {
+  for (const name of ["lore/index.md", "FASES.md"]) {
     const missing = join(area, name);
     const result = run([boundary, ...reads(files.filter((file) => file !== missing))]);
     assert.equal(result.decision, "block");
@@ -113,6 +113,19 @@ test("en Codex un apply_patch o un git diff que nombra el archivo no cuenta como
   assert.equal(run([codexBoundary, ...parche]).decision, "block");
   const diff = files.flatMap((file, i) => i === 0 ? nombrar(file, i, `text(await tools.exec_command({cmd:"git diff -- ${ruta(file)}"}));`) : codexRead(file, i));
   assert.equal(run([codexBoundary, ...diff]).decision, "block");
+});
+test("una lectura desde el inicio con limit de 100 líneas o más acredita el archivo aunque sea mayor a lo que entrega el host", () => {
+  const conLimit = (limit) => files.flatMap((file, i) => [
+    { type: "assistant", message: { content: [{ type: "tool_use", id: `l${i}`, name: "Read", input: { file_path: file, limit } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: `l${i}`, content: "1	# Fixture" }] } },
+  ]);
+  assert.equal(run([boundary, ...conLimit(150)]), null);
+});
+test("bloquea una sola vez por compactación aunque falten lecturas en los turnos siguientes", () => {
+  const session = { session_id: `s-${Date.now()}-${Math.random()}` };
+  assert.equal(run([boundary], session).decision, "block");
+  assert.equal(run([boundary], session), null);
+  assert.equal(run([boundary, { ...boundary, timestamp: "otra-compactacion" }], session).decision, "block");
 });
 test("la copia aislada del plugin incluye la guardia y sus imports", async () => {
   const { installCodex } = await import("../scripts/installer.mjs");

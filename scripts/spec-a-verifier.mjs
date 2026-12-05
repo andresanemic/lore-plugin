@@ -7,6 +7,8 @@ const DESTINATIONS = new Map([
   ["hooks/opencode-plugin.js", "session-temp-log"],
   ["hooks/lore-state.mjs", "tree-or-session-temp"],
   ["hooks/lore-turno.mjs", "person-level-choice"],
+  // La guardia de reapertura deja una marca vacía en el temporal del sistema por cada compactación, para bloquear una sola vez.
+  ["hooks/postcompact-read-guard.mjs", "system-temp-once-per-compaction-marker"],
   ["hooks/delivery-observer.mjs", "session-cwd-delivery-fingerprints"],
   ["hooks/delegation-guard.mjs", "operation-root-single-use-exception-ledger"],
   ["scripts/build-worker-agent.mjs", "explicit-kit-build"],

@@ -1971,6 +1971,42 @@ async function operacionConTareas(t) {
   await saveOperationState(root, { ...artifact, tasks: artifact.tasks.map((task) => ({ ...task, state: estados[task.id] ?? task.state })) });
   return { root, id };
 }
+test("migrate sin apply cuenta qué movería y no toca ningún archivo", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const antes = await readFile(join(root, "FASES.md"), "utf8");
+  const r = run(["migrate", "--root", root]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.applied, false);
+  assert.deepEqual(r.json.moved, [id]);
+  assert.ok(r.json.fases_bytes_after < r.json.fases_bytes_before);
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), antes);
+  await assert.rejects(access(join(root, "OPERACIONES.md")));
+});
+test("migrate con apply deja la operación idéntica en OPERACIONES.md y una línea de puntero en FASES.md", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  const antesOperacion = await readOperation({ root, id });
+  await writeFile(join(root, "FASES.md"), "# FASES\n\n## Estado vigente\n\nTexto humano que no se mueve.\n\n" + (await readFile(join(root, "FASES.md"), "utf8")).replace(/^# FASES\s*/, ""));
+  const r = run(["migrate", "--root", root, "--json", j({ apply: true })]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.json.applied, true);
+  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  assert.doesNotMatch(fases, /vespi:operacion/);
+  assert.match(fases, /Texto humano que no se mueve\./);
+  assert.match(fases, /El estado de las operaciones vive en `OPERACIONES\.md`/);
+  assert.match(await readFile(join(root, "OPERACIONES.md"), "utf8"), new RegExp("vespi:operacion " + id));
+  assert.deepEqual(await readOperation({ root, id }), antesOperacion);
+  assert.equal(run(["migrate", "--root", root, "--json", j({ apply: true })]).code !== 0, true);
+});
+test("tras migrar, una operación nueva y los cambios de la vieja se escriben en OPERACIONES.md y FASES.md no cambia", async (t) => {
+  const { root, id } = await operacionConTareas(t);
+  assert.equal(run(["migrate", "--root", root, "--json", j({ apply: true })]).code, 0);
+  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  const spec = { role: "worker", question: "Tarea nueva", scope: "archivo temporal", done_criterion: "archivo presente", proof: "lectura local", output: { path: join(root, "salida-9.md") }, timeoutMs: 600_000, nextCheckAt: futuro() };
+  assert.equal(run(["plan", "--root", root, "--id", id, "--json", j(spec)]).json.ok, true);
+  assert.match(await readFile(join(root, "OPERACIONES.md"), "utf8"), /Tarea nueva/);
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), fases);
+  assert.equal(run(["entry", "--root", root]).json.open !== undefined, true);
+});
 test("compact sin apply muestra qué movería y no toca FASES.md", async (t) => {
   const { root, id } = await operacionConTareas(t);
   const antes = await readFile(join(root, "FASES.md"), "utf8");

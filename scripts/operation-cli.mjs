@@ -21,13 +21,13 @@ import {
   taskSummary,
   verifyTask,
 } from "../skills/vespi/core/vespi.mjs";
-import { approveExternalEffect, attemptWall, authorizeExternalEffect, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact, withOperationLock } from "../skills/vespi/core/operation-state.mjs";
+import { approveExternalEffect, attemptWall, authorizeExternalEffect, migrateOperationsFile, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact, withOperationLock } from "../skills/vespi/core/operation-state.mjs";
 import { assertExecuted, executeVerification } from "../skills/vespi/core/verification-execution.mjs";
 import { readCalibrationSeed } from "../skills/vespi/core/calibration-seed.mjs";
 import { recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { ARCHIVE_DIRECTORY, FASES_WARN_BYTES, applyCompaction, prepareCompaction, serializeArchive } from "../skills/vespi/core/operation-archive.mjs";
 import { offerOperationCard, answerOperationCard, arbitrateOperationCard } from "../skills/vespi/core/cards.mjs";
 import { ofrecerFormaTrabajo } from "../skills/vespi/ofrece-formas-trabajo.mjs";
@@ -66,6 +66,7 @@ const COMMANDS = [
   "integrate",
   "close",
   "compact",
+  "migrate",
   "status",
   "resume",
 ];
@@ -113,6 +114,7 @@ function usage() {
     "  integrate  {destination}",
     "  close      {verification}",
     "  compact    {apply, includeReceived}  mueve a FASES-archivo las tareas terminadas; sin apply solo muestra qué movería",
+    "  migrate    {apply}                   saca las operaciones de FASES.md a OPERACIONES.md; sin apply solo muestra qué movería (no pide --id)",
     "  status                              una linea por tarea",
     "  resume                              veredicto del kernel sobre lo guardado",
   ].join("\n");
@@ -233,7 +235,7 @@ async function persist(context, artifact) {
   // El kit cuida el peso del estado: cada sesión nueva paga FASES.md al abrir. Va por stderr para no cambiar la línea JSON de stdout.
   try {
     const { size } = await stat(operationStatePath(context.root, context.id).file);
-    if (size > FASES_WARN_BYTES) process.stderr.write(`Aviso: FASES.md pesa ${Math.round(size / 1024)} KB. Las tareas terminadas se pueden archivar con: operation compact --root ${context.root} --id ${context.id} (sin apply solo muestra qué movería).\n`);
+    if (size > FASES_WARN_BYTES) process.stderr.write(`Aviso: ${basename(operationStatePath(context.root, context.id).file)} pesa ${Math.round(size / 1024)} KB. Las tareas terminadas se pueden archivar con: operation compact --root ${context.root} --id ${context.id} (sin apply solo muestra qué movería).${basename(operationStatePath(context.root, context.id).file) === "FASES.md" ? ` Para sacar las operaciones de FASES.md: operation migrate --root ${context.root}.` : ""}\n`);
   } catch {}
   return artifact;
 }
@@ -380,6 +382,11 @@ async function execute(sub, flags, stdout) {
 
   // `entry` es la unica puerta y por eso va antes de `load`: no pide un id, porque lo que responde
   // es si hay algo abierto. Sin `--root` sigue fallando con el mismo mensaje que el resto.
+  if (sub === "migrate") {
+    const result = await migrateOperationsFile(requiredRoot(flags), { apply: payload.apply === true });
+    return emit(stdout, { ok: true, ...result, ...(result.applied || result.moved.length === 0 ? {} : { next: "repite con {\"apply\":true} para mover las operaciones" }) });
+  }
+
   if (sub === "entry") {
     const root = requiredRoot(flags);
     const entrada = operationEntry({ root });
@@ -798,7 +805,7 @@ export async function runOperationCli(argv = [], { stdout = process.stdout, stde
     if (sub === "card" && !["offer", "answer", "arbitrate"].includes(list[1])) throw new Error("card needs offer, answer or arbitrate");
     const flags = parseFlags(list.slice(sub === "card" ? 2 : 1));
     if (sub === "card") flags.cardAction = list[1];
-    if (["entry", "recommend", "status", "capability", "trust", "effect-permission"].includes(sub)) return await execute(sub, flags, stdout);
+    if (["entry", "recommend", "status", "capability", "trust", "effect-permission", "migrate"].includes(sub)) return await execute(sub, flags, stdout);
     return await withOperationLock(requiredRoot(flags), () => execute(sub, flags, stdout));
   } catch (error) {
     return fail(stdout, error, stderr);

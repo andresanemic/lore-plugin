@@ -13,7 +13,7 @@ export const OPERATIONS_HEADING = "## Operaciones";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -402,10 +402,10 @@ export function operationStatePath(root, id) {
   assertOperationId(id);
   return {
     directory: resolve(root),
-    file: fasesFileOf(root),
+    file: operationsFileOf(root),
     // POSIX separators on purpose: this string travels in a receipt, and a Windows path is not what
     // the person who reads it can click.
-    relative: `${fasesFileOf(root).split(/[\\/]/).at(-1)}#${id}`,
+    relative: `${operationsFileOf(root).split(/[\\/]/).at(-1)}#${id}`,
   };
 }
 
@@ -428,6 +428,17 @@ export function fasesFileOf(root) {
     try { if (lstatSync(path).isFile()) return path; } catch {}
   }
   return join(base, FASES_FILE);
+}
+
+// El estado de las operaciones vive en OPERACIONES.md cuando ese archivo existe junto a FASES.md, y en el propio FASES.md cuando no
+// (proyectos que todavía no migraron). Un archivo aparte evita que cada sesión pague el JSON de las operaciones al reabrir: FASES.md
+// queda con el estado legible y una sola línea que apunta a este.
+export const OPERATIONS_FILE = "OPERACIONES.md";
+export function operationsFileOf(root) {
+  const fases = fasesFileOf(root);
+  const sibling = join(dirname(fases), OPERATIONS_FILE);
+  try { if (lstatSync(sibling).isFile()) return sibling; } catch {}
+  return fases;
 }
 
 // statePath: the shortest legal walk from one state to another, or null when there is none.
@@ -695,7 +706,7 @@ async function retireStaleLock(lockFile) {
 }
 
 export async function withOperationLock(root, work) {
-  const lockFile = `${fasesFileOf(root)}.lock`;
+  const lockFile = `${operationsFileOf(root)}.lock`;
   const held = heldLocks.getStore();
   if (held?.has(lockFile)) return work();
   await mkdir(dirname(lockFile), { recursive: true });
@@ -836,14 +847,14 @@ function readFasesNow(file) {
 }
 
 export async function loadOperationState(root, id) {
-  return parseBlock(await readFases(fasesFileOf(root)), id);
+  return parseBlock(await readFases(operationsFileOf(root)), id);
 }
 
 // El mismo lector, sin promesa. El hook que abre la sesion vive dentro de una funcion sincrona y
 // no puede esperar una sin reescribir el adaptador entero que lo invoca; este es el unico modo de
 // que el recordatorio de la apertura pueda devolver el veredicto y no el lugar donde vive.
 export function loadOperationStateSync(root, id) {
-  return parseBlock(readFasesNow(fasesFileOf(root)), id);
+  return parseBlock(readFasesNow(operationsFileOf(root)), id);
 }
 
 // Las operaciones que FASES.md declara, en el orden en que estan. El marcador cuenta con la misma
@@ -853,7 +864,7 @@ export function loadOperationStateSync(root, id) {
 const OPERATION_MARKER = /^<!-- vespi:operacion ([a-z0-9]+(?:-[a-z0-9]+)*) -->[ \t]*$/gm;
 
 export function listOperationIds(root) {
-  const text = readFasesNow(fasesFileOf(root));
+  const text = readFasesNow(operationsFileOf(root));
   return [...new Set([...text.matchAll(OPERATION_MARKER)].map((match) => match[1]))];
 }
 
@@ -955,7 +966,7 @@ export function operationEntry({ root } = {}) {
     else abiertas.push({ artifact, verdict });
   }
   if (abiertas.length === 0) {
-    return { open: false, state: "none", file: FASES_FILE, file_to_open: fasesFileOf(root), closed: cerradas.length };
+    return { open: false, state: "none", file: FASES_FILE, file_to_open: operationsFileOf(root), closed: cerradas.length };
   }
   const [{ artifact, verdict }] = abiertas;
   const { file, relative } = operationStatePath(root, artifact.id);
@@ -1046,4 +1057,55 @@ export function successor(artifact, { reason, authority }) {
     loaded: [],
     checkpoints: [{ id: "R1-genesis", at: now, note: "R1-genesis", validity: {} }],
   };
+}
+
+// Saca de FASES.md los bloques de operación y los deja en OPERACIONES.md, junto a él. Sin `apply` solo cuenta qué movería. Con `apply`
+// escribe primero OPERACIONES.md, comprueba que cada operación se lee idéntica desde allí y solo entonces reescribe FASES.md, donde
+// deja una línea que apunta al archivo nuevo. No borra ni cambia el contenido de ninguna operación.
+export const OPERATIONS_POINTER = "El estado de las operaciones vive en `OPERACIONES.md`, junto a este archivo. Se abre solo para coordinar una operación y no se relee al reabrir una sesión.";
+
+export async function migrateOperationsFile(root, { apply = false } = {}) {
+  const fases = fasesFileOf(root);
+  const target = join(dirname(fases), OPERATIONS_FILE);
+  if (existsSync(target)) throw new Error(`${OPERATIONS_FILE} already exists next to ${basename(fases)}; nothing was moved`);
+  return withOperationLock(root, async () => {
+    const text = readFasesNow(fases);
+    const ids = [...new Set([...text.matchAll(OPERATION_MARKER)].map((match) => match[1]))];
+    if (ids.length === 0) return { applied: false, moved: [], target, note: "no operation blocks in " + basename(fases) };
+    const endings = text.match(/\r\n|\n|\r/g) ?? [];
+    const eol = ["\r\n", "\n", "\r"].sort((a, b) => endings.filter((x) => x === b).length - endings.filter((x) => x === a).length)[0];
+    const spans = ids.map((id) => ({ id, ...locateBlock(text, id) })).sort((a, b) => a.start - b.start);
+    const originals = new Map(spans.map((span) => [span.id, parseBlock(text, span.id)]));
+    const blocks = spans.map((span) => text.slice(span.start, span.end));
+    const targetText = `# Operaciones${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${blocks.join(eol + eol)}${eol}`;
+    let rest = "", cursor = 0;
+    for (const span of spans) {
+      rest += text.slice(cursor, span.start);
+      cursor = span.end;
+      const tail = text.slice(cursor).match(/^(?:\r\n|\n|\r)+/);
+      if (tail) cursor += tail[0].length;
+    }
+    rest += text.slice(cursor);
+    const heading = operationsHeading(rest);
+    const fasesNext = heading
+      ? rest.slice(0, heading.end) + (heading.ending ? "" : eol) + eol + OPERATIONS_POINTER + eol + rest.slice(heading.end)
+      : rest.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${OPERATIONS_POINTER}${eol}`;
+    for (const id of ids) {
+      if (JSON.stringify(parseBlock(targetText, id)) !== JSON.stringify(originals.get(id))) throw new Error(`operation ${id} did not read back identical from ${OPERATIONS_FILE}; nothing was moved`);
+    }
+    const summary = { applied: false, moved: ids, target, fases_bytes_before: Buffer.byteLength(text), fases_bytes_after: Buffer.byteLength(fasesNext), operations_bytes: Buffer.byteLength(targetText) };
+    if (!apply) return summary;
+    const write = async (file, content) => {
+      const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+      try { await writeFile(temporary, content, { encoding: "utf8", flag: "wx" }); await rename(temporary, file); }
+      catch (error) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+    };
+    await write(target, targetText);
+    const back = readFileSync(target, "utf8");
+    for (const id of ids) {
+      if (JSON.stringify(parseBlock(back, id)) !== JSON.stringify(originals.get(id))) { await rm(target, { force: true }); throw new Error(`operation ${id} did not read back identical after writing ${OPERATIONS_FILE}; FASES.md was not changed`); }
+    }
+    await write(fases, fasesNext);
+    return { ...summary, applied: true };
+  });
 }
