@@ -75,7 +75,7 @@ try {
     }
     const missing = expected.filter((file) => !read.has(key(file)));
     // Un solo bloqueo por compactación: una vez devuelto el agente, el aviso no vuelve en los turnos siguientes aunque falte algo.
-    const marker = data.session_id ? join(tmpdir(), "lore-plugin-reopen", createHash("sha1").update(`${data.session_id}:${entries[boundary].uuid ?? entries[boundary].timestamp ?? boundary}`).digest("hex")) : null;
+    const marker = data.session_id ? join(tmpdir(), "lore-plugin-reopen", createHash("sha256").update(`${data.session_id}:${entries[boundary].uuid ?? entries[boundary].timestamp ?? boundary}`).digest("hex")) : null;
     if (missing.length && !(marker && existsSync(marker))) {
       if (marker) { try { mkdirSync(join(tmpdir(), "lore-plugin-reopen"), { recursive: true }); writeFileSync(marker, new Date().toISOString()); } catch {} }
       // Corto a propósito: lo que sale aquí lo ve también la persona. El agente necesita las rutas y la orden; nada más.
