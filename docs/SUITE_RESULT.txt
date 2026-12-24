@@ -1,13 +1,13 @@
 Lore Plugin kit suite result
-Version: 2.6.2-rc.2
-Date (UTC): 2026-12-24T20:50:13.257Z
+Version: 2.6.2
+Date (UTC): 2026-12-24T22:50:52.652Z
 Node version: v24.22.1
-HEAD SHA: 9bb0ab86f0cb7ed760222313340c233645bef47f
+HEAD SHA: 52fbc63366d1589a9962c5ec030f43ca97c9bb61
 The HEAD SHA is the commit the suite ran on: the parent of the commit that stores this file.
 Command: node scripts/test-release.mjs --release
-Tests: 2242
-Passed: 2235
+Tests: 2244
+Passed: 2236
 Failed: 0
-Skipped: 7
+Skipped: 8
 Todo: 0
 Cancelled: 0
