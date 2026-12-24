@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 
-import { unnamedBodies } from "../hooks/lore-state.mjs";
+import { resolveContract, snapshot, unnamedBodies } from "../hooks/lore-state.mjs";
 
 // La pregunta que MYCELIUM no tenía: ¿el contrato del árbol nombra su propio `lore/`?
 //
@@ -198,4 +198,59 @@ test("no emite veredicto nuevo: dice que no miró, nunca que falte o que haya de
     assert.ok(!flat.includes(word), `la cobertura no juzga: apareció «${word}»`);
   }
   rmSync(dir, { recursive: true, force: true });
+});
+
+// --- la cadena resuelta (2.6.2) -----------------------------------------------
+
+const PROYECTO = "- `lore/identidad.md`\n- `lore/principios.md`\n- `lore/index.md`";
+const arbol = (t, files) => { const dir = tree(files); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
+const INDICE = "# Índice\n\n- `norte` · al decidir · [identidad](identidad.md)\n- `leyes` · siempre · [principios.md](principios.md)\n";
+// La forma literal que `create-project` da como ejemplo.
+const CULTURA = "- Proyecto: [`AGENTS.md`](AGENTS.md), [`lore/index.md`](lore/index.md), [`FASES.md`](FASES.md).\n- Si aparece criterio nuevo, invoca `save-to-lore`.";
+const PUNTERO = "Abre `CLAUDE.md`: ahí está el contrato de este árbol.\n";
+
+test("un contrato que es un puntero @AGENTS.md se sigue, también con CRLF y con marca de orden de bytes", (t) => {
+  for (const puntero of ["@AGENTS.md\n", "@AGENTS.md\r\n", "\uFEFF@AGENTS.md\n", "@AGENTS.md"]) {
+    const dir = arbol(t, { ...LORE, "CLAUDE.md": puntero, "AGENTS.md": withBlock(PROYECTO) }); const r = unnamedBodies(dir);
+    assert.deepEqual([r.unnamed, r.dead, r.contract, r.source, r.hasBlock], [[], [], "CLAUDE.md", "AGENTS.md", true]);
+    assert.ok(snapshot(dir).alwaysOnBytes > 0);
+  }
+  assert.equal(unnamedBodies(arbol(t, { ...LORE, "CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": withBlock("- `FASES.md`") })).unnamed.length, 3);
+  assert.deepEqual(unnamedBodies(arbol(t, { ...LORE, "CLAUDE.md": "@AGENTS.md\n" })).dead, ["AGENTS.md"], "el puntero no lleva a ninguna parte");
+});
+test("la cadena contrato, índice y pieza cuenta; si el índice no enlaza la pieza, se informa", (t) => {
+  const con = (indice) => unnamedBodies(arbol(t, { ...LORE, "lore/index.md": indice, "FASES.md": "# Fases\n", "AGENTS.md": withBlock(CULTURA) }));
+  assert.deepEqual([con(INDICE).unnamed, con(INDICE).dead], [[], []]);
+  assert.deepEqual(con(INDICE.replace("[principios.md](principios.md)", "las leyes, en principios.md, se leen siempre")).unnamed, ["lore/principios.md"]);
+});
+test("nombrar la pieza del área no nombra la propia", (t) => {
+  const area = PROYECTO.replaceAll("`lore/", "`../../lore/");
+  assert.equal(unnamedBodies(arbol(t, { ...LORE, "CLAUDE.md": withBlock(area) })).unnamed.length, 3);
+});
+test("un módulo que el índice solo menciona en una frase no está alcanzado; con enlace, comillas o campo propio, sí", (t) => {
+  const con = (texto) => unnamedBodies(arbol(t, { ...LORE, "lore/index.md": `${INDICE}\n${texto}\n`, "lore/animation.md": "# A\n", "lore/layout.md": "# L\n", "CLAUDE.md": withBlock(PROYECTO) })).unindexed;
+  assert.deepEqual(con("Algún día habrá que ordenar animation.md y layout.md."), ["lore/animation.md", "lore/layout.md"]);
+  assert.deepEqual(con("- [a](animation.md)\n- mover · `layout.md`"), []); assert.deepEqual(con("- a · animation.md\n| b | ./layout.md |"), []);
+  assert.deepEqual(con("- [a](../../otro/lore/animation.md) · `layout.md`"), ["lore/animation.md"]);
+});
+test("un puntero que no resuelve se informa aparte, sea archivo o carpeta, y un nombre suelto no es un puntero", (t) => {
+  const con = (linea, mas = {}) => unnamedBodies(arbol(t, { ...LORE, ...mas, "CLAUDE.md": withBlock(`${PROYECTO}\n${linea}`) })).dead;
+  assert.deepEqual(con("- `lore/no-existe.md`"), ["lore/no-existe.md"]); assert.deepEqual(con("- `lore/no-existe/`"), ["lore/no-existe/"]);
+  assert.deepEqual(con("- [el área](../../no-hay/lore/index.md)"), ["../../no-hay/lore/index.md"]);
+  assert.deepEqual(con("- `FASES.md`"), ["FASES.md"]); assert.deepEqual(con("- `FASES.md`", { "FASES.md": "# F\n" }), []);
+  assert.deepEqual(con("- `canon/`"), ["canon/"]); assert.deepEqual(con("- `canon/`", { "canon/x.md": "# X\n" }), []);
+  assert.deepEqual(con("- el `identidad.md` del área, `lore/<dominio>.md`, `*.md` y https://x.io/a.md"), []);
+});
+test("un AGENTS.md de una línea que manda abrir CLAUDE.md no es un segundo contrato, y que falte no es un hallazgo", (t) => {
+  const con = arbol(t, { ...LORE, "CLAUDE.md": withBlock(PROYECTO), "AGENTS.md": PUNTERO }); const r = unnamedBodies(con);
+  assert.deepEqual([r.unnamed, r.dead, r.source, resolveContract(con).both], [[], [], "CLAUDE.md", false]);
+  assert.deepEqual(unnamedBodies(arbol(t, { ...LORE, "CLAUDE.md": withBlock(PROYECTO) })).unnamed, []);
+  const dos = arbol(t, { ...LORE, "CLAUDE.md": withBlock(PROYECTO), "AGENTS.md": withBlock(PROYECTO) });
+  assert.equal(resolveContract(dos).both, true); assert.match(bodies(dos).stdout, /both carry a full contract; this read CLAUDE\.md/);
+});
+test("las dos entradas imprimen lo mismo, con los punteros muertos en su línea, y salen con 0", (t) => {
+  const dir = arbol(t, { ...LORE, "CLAUDE.md": "@AGENTS.md\n", "AGENTS.md": withBlock("- `lore/index.md`\n- `lore/no-existe.md`") });
+  const una = bodies(dir); const otra = spawnSync(process.execPath, [resolve(import.meta.dirname, "../scripts/lore-cli.mjs"), "mycelium", "bodies", "--tree", dir], { encoding: "utf8" });
+  assert.equal(una.stdout, otra.stdout); assert.deepEqual([una.status, otra.status], [0, 0]);
+  assert.match(una.stdout, /named by CLAUDE\.md -> AGENTS\.md, and nothing is there: lore\/no-existe\.md/); assert.match(una.stdout, /not named by CLAUDE\.md -> AGENTS\.md: lore\/identidad\.md/);
 });

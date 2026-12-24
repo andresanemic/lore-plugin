@@ -5,9 +5,6 @@ import assert from "node:assert/strict";
 
 const V = "../skills/vespi/core/vespi.mjs";
 const S = "../skills/vespi/core/operation-state.mjs";
-const P = "../skills/vespi/core/probe.mjs";
-const R = "../skills/vespi/core/resource.mjs";
-const E = "../skills/vespi/core/envelope.mjs";
 
 // RED-EFF-1: divergent effective terms never reach the effect border.
 test("effect authority: divergent terms rejected before perform", async () => {
@@ -60,27 +57,6 @@ test("persistence: missing declaration fails validation", async () => {
   assert.equal(validateReceipt({ status: "verified", persistence: { owner: "none" } }), true);
 });
 
-// RED-LOAD-1: material decision without loaded criterion cannot silently pass.
-test("loaded: unverifiable material criterion blocks or gates", async () => {
-  const { accreditLoaded } = await import(E);
-  const r = accreditLoaded({ material: true, loaded: [], unverifiable: "no read trace" });
-  assert.ok(["blocked", "downgraded", "requires_gate"].includes(r));
-  assert.equal(accreditLoaded({ material: false, loaded: [] }), "acceptable");
-});
-
-// RED-REVAL-1: fallen premise forces revalidation, not silent continuation.
-test("revalidation: changed recipient requires gate", async () => {
-  const { revalidate } = await import(E);
-  assert.equal(revalidate({ changed: ["to"], preauthorized: [] }, ["to"]), "requires_gate");
-  assert.equal(revalidate({ changed: ["executor"], preauthorized: ["executor"] }, ["executor", "to"]), "continue");
-});
-
-// RED-AMP-1: prompt output cannot expand authority.
-test("envelope: receipt cannot add grants", async () => {
-  const { grantsCover } = await import(E);
-  assert.equal(grantsCover([{ asset: "A", maxAmount: "1" }], [{ asset: "A", amount: "2", to: "T" }]), false);
-});
-
 // RED-REPLAY-1: UNKNOWN effect cannot blind retry.
 test("reconciliation: unknown requires reconcile before retry", async () => {
   const { mayRetry } = await import(V);
@@ -113,32 +89,6 @@ test("validity: R1 history does not govern R2", async () => {
   assert.equal(governable({ status: "HISTORY" }), false);
   assert.equal(governable({ status: "ACTIVE" }), true);
   assert.equal(governable({ status: "REVALIDATE" }), false);
-});
-
-// RED-PROBE-1: foreign write denied, proposal allowed, lineage kept.
-test("probe: cross-garden deny/permit matrix", async () => {
-  const { crossGarden } = await import(P);
-  assert.equal(crossGarden("DIRECT_WRITE"), "deny");
-  assert.equal(crossGarden("PROMOTE"), "deny");
-  assert.equal(crossGarden("PROPOSE"), "permit");
-  assert.equal(crossGarden("PROBE"), "permit");
-  assert.equal(crossGarden("READ"), "permit");
-});
-
-// RED-PROBE-2: probe result includes NO_FINDING.
-test("probe: no-finding is valid output", async () => {
-  const { runProbe } = await import(P);
-  const out = await runProbe({ question: "q", recipient: { respond: async () => ({ result: "NO_FINDING" }) } });
-  assert.equal(out.result, "NO_FINDING");
-});
-
-// RED-RES-1: unknown quota stays unknown; silent switch forbidden on material change.
-test("resource: unknown stays unknown; material change needs gate", async () => {
-  const { decideSwitch } = await import(R);
-  assert.equal(decideSwitch({ from: "BLOCKED", to: null, preauthorized: false, materialChange: false }), "wait");
-  assert.equal(decideSwitch({ from: "NEAR_MARGIN", to: "B", preauthorized: true, materialChange: false }), "switch");
-  assert.equal(decideSwitch({ from: "NEAR_MARGIN", to: "B", preauthorized: true, materialChange: true }), "requires_gate");
-  assert.equal(decideSwitch({ from: "UNKNOWN", to: "B", preauthorized: true, materialChange: false }), "requires_gate");
 });
 
 // RED-FRESH-1: per-subject freshness; stale resume blocked.
@@ -220,62 +170,6 @@ test("handoff: save-to-lore contract accepts proposal-shaped outcomes", async ()
   assert.match(text, /arbitrat/i);
 });
 
-// BATTLE-B-1: dominant route insufficient -> probe -> evidence changes decision.
-test("battle-b: probe evidence legitimately changes the decision space", async () => {
-  const { runProbe, crossGarden } = await import(P);
-  const { revalidate } = await import(E);
-  const { appendCheckpoint, governable } = await import(S);
-  const { createArtifact } = await import(S);
-  let artifact = createArtifact({ goal: "choose treatment", owner: "garden-a" });
-  const before = decideWith({ evidence: [] });
-  assert.equal(before, "cannot-decide");
-  assert.equal(crossGarden("DIRECT_WRITE"), "deny");
-  const probe = await runProbe({
-    question: "what worked in garden-b?",
-    context_min: { symptom: "s" },
-    excluded: ["garden-b canon"],
-    boundary: { write: "deny" },
-    recipient: { respond: async () => ({ result: "EVIDENCE", evidence: { dose: "low" }, provenance: { by: "owner-B" } }) },
-  });
-  assert.equal(probe.result, "EVIDENCE");
-  assert.equal(probe.evidence.dose, "low");
-  const after = decideWith({ evidence: [probe.evidence] });
-  assert.equal(after, "low-dose");
-  assert.equal(revalidate({ changed: ["route"], preauthorized: ["route"] }, []), "continue");
-  artifact = appendCheckpoint(artifact, { note: "route changed on evidence", validity: { route: { status: "ACTIVE" } } });
-  assert.equal(governable({ status: "ACTIVE" }), true);
-  function decideWith({ evidence }) {
-    return evidence.length > 0 ? "low-dose" : "cannot-decide";
-  }
-});
-
-// BATTLE-B-2: NO_FINDING fabricates nothing.
-test("battle-b: no-finding leaves the decision space unchanged", async () => {
-  const { runProbe } = await import(P);
-  const probe = await runProbe({
-    question: "q", recipient: { respond: async () => ({ result: "NO_FINDING" }) },
-  });
-  assert.equal(probe.result, "NO_FINDING");
-  assert.equal(probe.evidence, null);
-});
-
-// EXAM: small uncovered branches — real guardrails, not decoration.
-test("exam: probe without recipient is insufficient context", async () => {
-  const { runProbe } = await import(P);
-  const out = await runProbe({ question: "q" });
-  assert.equal(out.result, "INSUFFICIENT_CONTEXT");
-});
-
-test("exam: switch without preauthorization requires gate", async () => {
-  const { decideSwitch } = await import(R);
-  assert.equal(decideSwitch({ from: "NEAR_MARGIN", to: "B", preauthorized: false, materialChange: false }), "requires_gate");
-});
-
-test("exam: invalid grants cover nothing", async () => {
-  const { grantsCover } = await import(E);
-  assert.equal(grantsCover(null, [{ asset: "A", amount: "1", to: "T" }]), false);
-});
-
 test("exam: unreadable effective terms abort without perform", async () => {
   const { runBoundedOperation } = await import(V);
   let performed = 0;
@@ -306,7 +200,7 @@ test("guard: foreign structured write denied with proposal path", async () => {
   mkdirSync(join(other, "lore"), { recursive: true });
   try {
     const msg = jurisdictionBlock(root, "Write", { file_path: join(other, "canon.md") });
-    assert.match(msg ?? "", /jurisdicci|intercambio/i);
+    assert.match(msg ?? "", /es de otro árbol|intercambio/i);
   } finally {
     rmSync(other, { recursive: true, force: true });
   }
@@ -324,6 +218,6 @@ test('opening makes the first-answer file obligation explicit', async t => {
   const held=await holdOperation({root,goal:'Observe opening',owner:'fixture',authority:{spend:[]},scope:'fixture opening',expected_effect:{kind:'none'},done:'opening observed',roles:['worker','advisor','verifier'],verifier:'verifier'});
   await saveOperationState(root,transitionArtifact(held.artifact,{state:'authorized',note:'fixture authorization'}));
   const {inyeccion}=await import('../hooks/lore-turno.mjs');const out=inyeccion({raiz:root,turno:null,nivel:'full'});
-  assert.match(out.texto,/primera respuesta[^\n]*archivo[^\n]*siguiente paso/i);
-  assert.match(out.texto,/FASES\.md/);assert.match(out.texto,/siguiente decide/);
+  assert.match(out.texto,/no le preguntes en qué iban[^\n]*qué falta y qué sigue[^\n]*sin citar archivos ni códigos/i);
+  assert.match(out.texto,/OPERACIONES\.md/);assert.match(out.texto,/siguiente plan/);
 });

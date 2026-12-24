@@ -6,6 +6,7 @@
  *   node crystallize.mjs pack    --bot <dir> --out <snapshot.md>
  *   node crystallize.mjs extract --from <snapshot.md> --out <folder>
  */
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
@@ -171,7 +172,8 @@ function validityFor(extractPath) {
   return /(^|\/)FASES\.md$/i.test(extractPath) ? "mixed" : "current";
 }
 
-function addFile(files, seen, abs, extractPath, owner, dest, provenance) {
+/** Anota un archivo que podría viajar. Su cuerpo se lee después de preguntar a git, en `leer`. */
+function addFile(candidates, seen, tree, abs, extractPath, owner, dest, provenance) {
   if (!existsSync(abs)) return;
   const st = lstatSync(abs);
   if (st.isSymbolicLink()) throw new Error(`symbolic link skipped while packing: ${abs}`);
@@ -181,24 +183,94 @@ function addFile(files, seen, abs, extractPath, owner, dest, provenance) {
   if (!isSafeExtractPath(path)) return;
   if (skipRel(path)) return;
   if (seen.has(path)) return;
+  seen.add(path);
+  candidates.push({ path, tree, abs, owner: owner || "", dest: dest || "", source: provenance?.source || "live" });
+}
+
+function leer({ path, abs, owner, dest, source }) {
   const body = readFileSync(abs, "utf8");
   const secret = SECRET_PATTERNS.find(([, pattern]) => pattern.test(body));
   if (secret) throw new Error(`possible secret (${secret[0]}) in ${path}`);
-  seen.add(path);
-  files.push({
-    path,
-    owner: owner || "",
-    dest: dest || "",
-    source: provenance?.source || "live",
-    validity: validityFor(path),
-    abs,
-    bytes: Buffer.byteLength(body, "utf8"),
-    sha: sha256(abs),
-    body,
-  });
+  return { path, owner, dest, source, validity: validityFor(path), abs, bytes: Buffer.byteLength(body, "utf8"), sha: sha256(abs), body };
 }
 
-export function collect(botDir) {
+/** El repositorio que contiene a una carpeta, o null. Se busca aquí y no con git para conservar la forma en que está escrita la ruta. */
+function repoDe(dir, vistos) {
+  if (vistos.has(dir)) return vistos.get(dir);
+  const padre = dirname(dir);
+  const repo = existsSync(join(dir, ".git")) ? dir : padre === dir ? null : repoDe(padre, vistos);
+  vistos.set(dir, repo);
+  return repo;
+}
+
+/** Las rutas que git ignora en `repo`, entre las que se le dan. Null si git no responde: no está, o rechaza el repositorio.
+ *  Sin `--no-index`: un archivo seguido no está ignorado aunque un patrón lo nombre. */
+function gitIgnored(repo, rutas) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+  const r = spawnSync("git", ["check-ignore", "-z", "--stdin"], {
+    cwd: repo, env, input: rutas.map((ruta) => `./${ruta}\0`).join(""), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true,
+  });
+  if (r.error || (r.status !== 0 && r.status !== 1)) return null;
+  return r.stdout.split("\0").filter(Boolean).map((ruta) => ruta.replace(/^\.\//, ""));
+}
+
+/** Los `.gitignore` de adentro de un árbol que viaja sin filtrar. Git no los aplica en una carpeta que otro repositorio ignora, así que
+ *  se nombran: ahí suele estar escrito lo que la persona no quiere que salga. */
+function reglasSinAplicar(tree, items) {
+  const dirs = new Set([tree]);
+  for (const { abs } of items) for (let dir = dirname(abs); dir !== tree && dir.length > tree.length; dir = dirname(dir)) dirs.add(dir);
+  return [...dirs].map((dir) => join(dir, ".gitignore")).filter((path) => existsSync(path));
+}
+
+/** Aparta lo que git ignora, preguntando a cada repositorio por lo suyo. Un árbol que su repositorio ignora entero detiene el paquete,
+ *  salvo que la persona lo haya nombrado en `incluidos`: entonces viaja sin filtrar y queda en `unchecked`. */
+function apartarIgnorados(candidates, incluidos) {
+  const vistos = new Map();
+  const porRepo = new Map();
+  const unchecked = new Set();
+  for (const item of candidates) {
+    const repo = repoDe(dirname(item.abs), vistos);
+    if (repo === null) unchecked.add(item.tree);
+    else if (porRepo.has(repo)) porRepo.get(repo).push(item);
+    else porRepo.set(repo, [item]);
+  }
+  const fuera = new Map();
+  const reglas = [];
+  const enteros = [];
+  for (const [repo, items] of porRepo) {
+    const rel = (abs) => posix(relative(repo, abs));
+    const trees = [...new Set(items.map((item) => item.tree))];
+    const rutas = [...items.map((item) => item.abs), ...trees].map(rel).filter((ruta) => ruta && !ruta.startsWith(".."));
+    const respuesta = gitIgnored(repo, [...new Set(rutas)]);
+    if (respuesta === null) { for (const tree of trees) unchecked.add(tree); continue; }
+    const ignoradas = new Set(respuesta);
+    for (const tree of trees) {
+      const suyos = items.filter((item) => item.tree === tree);
+      const ignorados = suyos.filter((item) => ignoradas.has(rel(item.abs)));
+      // Un patrón como `*.md` ignora cada archivo sin nombrar la carpeta: el árbol tampoco viajaría, aunque se salve uno que no es criterio.
+      const criterio = suyos.filter((item) => /\.md$/i.test(item.abs)), medida = criterio.length ? criterio : suyos;
+      if (medida.some((item) => !ignorados.includes(item))) for (const item of ignorados) fuera.set(item, repo);
+      else if (incluidos.some((dir) => relative(dir, tree) === "")) { unchecked.add(tree); reglas.push(...reglasSinAplicar(tree, suyos)); }
+      else enteros.push({ tree, repo });
+    }
+  }
+  if (enteros.length) {
+    throw new Error([
+      "git ignores whole trees this bot routes to, so the snapshot would go out without them:",
+      ...enteros.map(({ tree, repo }) => `  ${tree} (ignored by the repository at ${repo})`),
+      "Give each one its own repository, or, if the person approves that it travels unfiltered, name it:",
+      `  ${enteros.map(({ tree }) => `--include-ignored "${posix(tree)}"`).join(" ")}`,
+    ].join("\n"));
+  }
+  return {
+    viajan: candidates.filter((item) => !fuera.has(item)),
+    ignored: [...fuera].map(([item, repo]) => ({ path: item.path, repo })),
+    unchecked: [...unchecked],
+    unappliedRules: reglas,
+  };
+}
+
+export function collect(botDir, { includeIgnored = [] } = {}) {
   const ecoPath = join(botDir, "scripts", "ecosistema.json");
   if (!existsSync(ecoPath)) {
     throw new Error(`no scripts/ecosistema.json in ${botDir}`);
@@ -208,7 +280,7 @@ export function collect(botDir) {
   const botName = botDir.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
   const botRel = botRelFrom(raiz, botDir);
   const botOwner = botName;
-  const files = [];
+  const candidates = [];
   const seen = new Set();
   const holes = [];
 
@@ -225,11 +297,11 @@ export function collect(botDir) {
     const absItem = join(botDir, ...item.split("/"));
     if (!existsSync(absItem)) continue;
     if (lstatSync(absItem).isFile()) {
-      addFile(files, seen, absItem, `${botRel}/${item}`, botOwner, "", { source: "live" });
+      addFile(candidates, seen, botDir, absItem, `${botRel}/${item}`, botOwner, "", { source: "live" });
     } else {
       for (const f of walkFiles(absItem)) {
         const rel = posix(relative(botDir, f));
-        addFile(files, seen, f, `${botRel}/${rel}`, botOwner, "", { source: "live" });
+        addFile(candidates, seen, botDir, f, `${botRel}/${rel}`, botOwner, "", { source: "live" });
       }
     }
   }
@@ -242,7 +314,7 @@ export function collect(botDir) {
         /SKILL\.md$/i.test(rel) ||
         /(^|\/)canon\//.test(rel);
       if (!keep) continue;
-      addFile(files, seen, f, `${botRel}/${rel}`, botOwner, "", { source: "live" });
+      addFile(candidates, seen, botDir, f, `${botRel}/${rel}`, botOwner, "", { source: "live" });
     }
   }
 
@@ -274,18 +346,20 @@ export function collect(botDir) {
         continue;
       }
       if (lstatSync(absItem).isFile()) {
-        addFile(files, seen, absItem, `${row.origen}/${item}`, owner, row.destino || "", { source });
+        addFile(candidates, seen, base, absItem, `${row.origen}/${item}`, owner, row.destino || "", { source });
       } else {
         for (const f of walkFiles(absItem)) {
           const rel = posix(relative(base, f));
-          addFile(files, seen, f, `${row.origen}/${rel}`, owner, row.destino || "", { source });
+          addFile(candidates, seen, base, f, `${row.origen}/${rel}`, owner, row.destino || "", { source });
         }
       }
     }
   }
 
+  const { viajan, ignored, unchecked, unappliedRules } = apartarIgnorados(candidates, includeIgnored.map((dir) => resolve(raiz, dir)));
+  const files = viajan.map(leer);
   files.sort((a, b) => a.path.localeCompare(b.path));
-  return { eco, raiz, botName, botRel, files, holes };
+  return { eco, raiz, botName, botRel, files, holes, ignored, unchecked, unappliedRules };
 }
 
 export function compose({ botName, botRel, files, holes = [], generatedAt }) {
@@ -344,8 +418,9 @@ export function compose({ botName, botRel, files, holes = [], generatedAt }) {
   w("## Regenerar / extraer");
   w("");
   w("```text");
-  w("node skills/transmute-lore/scripts/crystallize.mjs pack --bot <bot-dir> --out <este-archivo>");
-  w("node skills/transmute-lore/scripts/crystallize.mjs extract --from <este-archivo> --out <carpeta>");
+  w("# LORE_CLI: ~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs, con Lore Plugin instalado");
+  w("node \"$LORE_CLI\" crystallize pack --bot <bot-dir> --out <este-archivo>");
+  w("node \"$LORE_CLI\" crystallize extract --from <este-archivo> --out <carpeta>");
   w("```");
   w("");
   return lines.join("\n");
@@ -545,7 +620,7 @@ export function verifySnapshot(mdText, botDir, raizOverride) {
 
 function usage() {
   console.log(`Usage:
-  node crystallize.mjs pack    --bot <dir> --out <snapshot.md>
+  node crystallize.mjs pack    --bot <dir> --out <snapshot.md> [--include-ignored <dir>]...
   node crystallize.mjs extract --from <snapshot.md> --out <folder>
   node crystallize.mjs verify  --from <snapshot.md> --bot <live-dir>`);
 }
@@ -559,7 +634,8 @@ function main(argv) {
       process.exit(2);
     }
     const botDir = resolve(args.bot);
-    const collected = collect(botDir);
+    const includeIgnored = argv.flatMap((arg, i) => (arg === "--include-ignored" && argv[i + 1] && !argv[i + 1].startsWith("--") ? [argv[i + 1]] : []));
+    const collected = collect(botDir, { includeIgnored });
     const md = compose({
       ...collected,
       generatedAt: new Date().toISOString().slice(0, 10),
@@ -573,6 +649,12 @@ function main(argv) {
       bot: collected.botRel,
       files: collected.files.length,
       bytes,
+      // Lo que git ignora no viaja. `unchecked`: carpetas donde no se pudo preguntar (sin git o sin repositorio).
+      ignored: collected.ignored.length,
+      ignored_paths: collected.ignored.map((item) => item.path),
+      unchecked: collected.unchecked,
+      // La persona nombró esa carpeta y viajó entera: lo que estos archivos apartarían también va en el paquete.
+      unapplied_gitignore: collected.unappliedRules,
       out: resolve(args.out),
     }, null, 2));
     return;

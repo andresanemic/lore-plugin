@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -14,7 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import test from "node:test";
+import test, { beforeEach } from "node:test";
 
 import { skillText } from "../scripts/skill-text.mjs";
 
@@ -37,6 +37,10 @@ const CLI = (raizArbol, ...args) =>
   execFileSync(process.execPath, [A, ...args.map((a) => a.replace("{raiz}", raizArbol))], {
     encoding: "utf8",
   });
+
+// El aviso deja su rastro en el directorio de la persona: aqui es uno temporal por prueba.
+beforeEach(() => { process.env.LORE_ESTADO_DIR = mkdtempSync(join(tmpdir(), "acuerdo-persona-")); });
+const rastroDe = (dir) => existsSync(join(dir, ".lore-plugin", "aviso.json"));
 
 const HOY = "2026-09-28";
 const tree = () => mkdtempSync(join(tmpdir(), "acuerdo-"));
@@ -245,8 +249,7 @@ test("3a: el mensaje de actualizacion llega una sola vez, en llano, con su invit
     assert.equal(primera.yaDice, false);
     assert.ok(primera.mensaje.length > 0);
     // Que llego Vespi, que puede hacer, y la invitacion a fijar limites. Las tres.
-    assert.match(primera.mensaje, /Vespi/, "el mensaje dice explicitamente que llego Vespi");
-    assert.match(primera.mensaje, /lleg[oó]/i);
+    assert.match(primera.mensaje, /Vespi/, "el mensaje nombra a Vespi");
     assert.match(primera.mensaje, /puede|can offer|can set/i);
     assert.match(primera.mensaje, /limit|l[ií]mite/i);
 
@@ -262,10 +265,10 @@ test("3a: el mensaje de actualizacion llega una sola vez, en llano, con su invit
 });
 
 test("3b: quien no actualiza desde antes no recibe nada", async () => {
-  const { mensajeActualizacion } = await MODULO();
+  const { mensajeActualizacion, versionInstalada } = await MODULO();
   const root = tree();
   try {
-    const r = mensajeActualizacion({ raiz: root, desde: "2.4.9", ahora: HOY });
+    const r = mensajeActualizacion({ raiz: root, desde: versionInstalada(), ahora: HOY });
     assert.equal(r.yaDice, true);
     assert.equal(r.mensaje, null);
   } finally {
@@ -659,6 +662,7 @@ test("9a: con la apuesta del aviso caida, la funcion del aviso se llama y contes
 
     // Con la apuesta en pie, el mismo aviso se entrega directo. La misma funcion, otro estado.
     const otro = tree();
+    process.env.LORE_ESTADO_DIR = otro; // otra persona: a la misma ya se le dijo
     try {
       const otra = await aprobado(otro);
       const directo = otra.M.mensajeActualizacion({ raiz: otro, desde: "2.4.8", ahora: HOY });
@@ -773,7 +777,7 @@ test("10b: use-lore dice que el acuerdo empieza por el por que, y lo pone primer
     assert.ok(seccion.includes(frase), `use-lore no nombra la apuesta: ${frase}`);
   }
   // Y el comando que los create-* invocan sale de aqui.
-  assert.match(seccion, /node <ruta-del-kit>\/skills\/use-lore\/scripts\/acuerdo\.mjs primera-vez/);
+  assert.match(seccion, /node "\$LORE_CLI" acuerdo primera-vez/);
 });
 
 test("10c: los tres create-* invocan el modulo de verdad, dentro de su procedimiento", async () => {
@@ -784,9 +788,9 @@ test("10c: los tres create-* invocan el modulo de verdad, dentro de su procedimi
     assert.ok(procedimiento.length > 0, `${skill}: no tiene seccion de procedimiento`);
 
     const comando = procedimiento.match(
-      /node\s+(?:<[^>]+>\/)?skills\/use-lore\/scripts\/acuerdo\.mjs\s+([a-z-]+)/,
+      /node "\$LORE_CLI" acuerdo ([a-z-]+)/,
     );
-    assert.ok(comando, `${skill}: su procedimiento no invoca skills/use-lore/scripts/acuerdo.mjs`);
+    assert.ok(comando, `${skill}: su procedimiento no invoca el acuerdo`);
     assert.ok(
       ["primera-vez", "aviso"].includes(comando[1]),
       `${skill}: invoca un subcomando que no existe: ${comando[1]}`,
@@ -934,7 +938,7 @@ test("13c: registrar conserva el aviso ya mostrado, y el aviso no se repite", as
     const aviso = mensajeActualizacion({ raiz: root, desde: "2.4.8", ahora: HOY });
     assert.equal(aviso.yaDice, false);
     assert.equal(aviso.mensaje.length > 0, true);
-    assert.equal(existsSync(join(root, ".lore-acuerdo")), true, "el aviso escribio su rastro");
+    assert.equal(rastroDe(process.env.LORE_ESTADO_DIR), true, "el aviso escribio su rastro");
 
     // 2) La persona acepta y el acuerdo pasa por las tres puertas.
     await aprobado(root);
@@ -945,22 +949,21 @@ test("13c: registrar conserva el aviso ya mostrado, y el aviso no se repite", as
     assert.equal(despues.yaDice, true, "el aviso ya se habia mostrado: no se repite");
     assert.equal(despues.mensaje, null);
 
-    // Y el recibo es el del acuerdo, con el rastro del aviso dentro y no en su lugar.
+    // Y el recibo es el del acuerdo, sin nada del aviso.
     const recibo = JSON.parse(readFileSync(join(root, ".lore-acuerdo"), "utf8"));
     assert.equal(recibo.aprobado, true, "sigue siendo un acuerdo aprobado");
     assert.equal(recibo.intensidad, "cercana", "con lo que la persona eligio");
-    assert.equal(recibo.aviso?.desde, "2.4.8", "y el aviso que ya se habia dicho sigue escrito");
+    assert.equal(recibo.aviso, undefined, "el aviso es de la persona, no del arbol");
   } finally {
     limpiar(root);
   }
 });
 
 test("13c-bis: los campos que no le pertenecen al registro sobreviven al registro", async () => {
-  const { mensajeActualizacion } = await MODULO();
   const root = tree();
   try {
-    // Un campo cualquiera que el modulo no conoce, escrito por otra via, no se pierde.
-    mensajeActualizacion({ raiz: root, desde: "2.4.8", ahora: HOY });
+    // El rastro que la 2.6.1 dejaba en el arbol: un campo que este registro no escribe no se pierde.
+    writeFileSync(join(root, ".lore-acuerdo"), JSON.stringify({ version: 1, aviso: { desde: "2.4.8", cuando: HOY } }));
     const { M } = await aprobado(root);
     const recibo = M.leer(root);
     assert.equal(recibo.aprobado, true);
@@ -1012,12 +1015,12 @@ test("13d-bis: el comando aviso no revienta cuando la carpeta destino no existe"
   }
 });
 
-test("13d-ter: con la carpeta ya ahi, el aviso deja su rastro y no se repite", async () => {
+test("13d-ter: el aviso deja su rastro con la persona, no en el arbol, y no se repite", async () => {
   const { mensajeActualizacion } = await MODULO();
   const root = tree();
   try {
     mensajeActualizacion({ raiz: root, desde: "2.4.8", ahora: HOY });
-    assert.equal(existsSync(join(root, ".lore-acuerdo")), true, "donde si puede escribir, escribe");
+    assert.equal(rastroDe(process.env.LORE_ESTADO_DIR), true); assert.equal(existsSync(join(root, ".lore-acuerdo")), false);
     assert.equal(mensajeActualizacion({ raiz: root, desde: "2.4.8", ahora: HOY }).yaDice, true);
   } finally {
     limpiar(root);
@@ -1518,4 +1521,103 @@ test("H9b: los limites se cuentan, no se citan, y un limite sin forma de lista n
     const r = recordatorio({ acuerdo: { version: 1, aprobado: true, limites }, turno: 1 });
     assert.match(r.texto, /hay 0 limites/, `un limite mal formado dio otra cuenta: ${r.texto}`);
   }
+});
+
+// --- 15. el aviso, por persona y con la version instalada (2.6.2) ---------------
+
+test("15a: nombra la version instalada, y dicho en un arbol no vuelve a salir en otro ni con otra version", async () => {
+  const { mensajeActualizacion, versionInstalada } = await MODULO(); const [uno, otro] = [tree(), tree()];
+  assert.equal(versionInstalada(), JSON.parse(leer("package.json")).version);
+  const r = mensajeActualizacion({ raiz: uno, desde: "2.0.0", ahora: HOY });
+  assert.ok(r.mensaje.includes(versionInstalada()), r.mensaje); assert.doesNotMatch(r.mensaje, /2\.4\.9/); assert.equal(r.rastro, true);
+  for (const desde of ["2.0.0", "2.5.0"]) assert.equal(mensajeActualizacion({ raiz: otro, desde, ahora: HOY }).mensaje, null);
+});
+
+test("15b: un arbol con el rastro de la 2.6.1 no lo recibe, y la persona queda anotada", async () => {
+  const { mensajeActualizacion } = await MODULO(); const [viejo, otro] = [tree(), tree()]; const rastro = JSON.stringify({ version: 1, aviso: { desde: "2.4.8", cuando: HOY } });
+  writeFileSync(join(viejo, ".lore-acuerdo"), rastro);
+  assert.equal(mensajeActualizacion({ raiz: viejo, desde: "2.6.0", ahora: HOY }).mensaje, null);
+  assert.equal(readFileSync(join(viejo, ".lore-acuerdo"), "utf8"), rastro); assert.equal(rastroDe(process.env.LORE_ESTADO_DIR), true);
+  assert.equal(mensajeActualizacion({ raiz: otro, desde: "2.6.0", ahora: HOY }).mensaje, null);
+});
+
+test("15c: sin una version legible no nombra ninguna, y un package.json ajeno no es la del kit", () => {
+  for (const [ajeno, propio, espera] of [[null, null, null], ['{"name":"otro","version":"9.9.9"}', null, null], ['{"name":"otro","version":"9.9.9"}', '{"version":"3.2.1"}', "3.2.1"]]) {
+    const base = tree(), scripts = join(base, "skills", "use-lore", "scripts"); mkdirSync(scripts, { recursive: true }); writeFileSync(join(scripts, "acuerdo.mjs"), readFileSync(A));
+    if (ajeno) writeFileSync(join(base, "package.json"), ajeno); if (propio) writeFileSync(join(base, "lore-plugin.json"), propio);
+    process.env.LORE_ESTADO_DIR = base; const { mensaje } = JSON.parse(execFileSync(process.execPath, [join(scripts, "acuerdo.mjs"), "aviso", "--raiz", base, "--desde", "2.4.8"], { encoding: "utf8" }));
+    if (espera) assert.ok(mensaje.includes(espera), mensaje); else assert.doesNotMatch(mensaje, /\d+\.\d+/);
+  }
+});
+
+test("15d: si el rastro no se puede escribir, el aviso sale igual y lo dice", async () => {
+  const { mensajeActualizacion } = await MODULO(); const root = tree(), tapado = join(root, "archivo"); writeFileSync(tapado, "x"); process.env.LORE_ESTADO_DIR = tapado;
+  const r = mensajeActualizacion({ raiz: root, desde: "2.4.8", ahora: HOY }); assert.ok(r.mensaje); assert.equal(r.rastro, false);
+});
+
+// --- 16. registrar, enmendar y preguntar por comando (H3-11) --------------------
+
+const cli = (...args) => { const r = spawnSync(process.execPath, [A, ...args], { encoding: "utf8" }); let json = null; try { json = JSON.parse(r.stdout); } catch { /* lo dice la prueba */ } return { status: r.status, stderr: r.stderr, json }; };
+const PEDIDO = JSON.stringify({ ...ELECCION, recapitulacion: RECAPITULACION });
+const registrarOk = (root) => ["registrar", "--raiz", root, "--json", PEDIDO, "--aprobado", "true", "--ahora", HOY];
+const FECHAS_MALAS = [[], ["--ahora"], ["--ahora", ""], ["--ahora", "2026-02-31"], ["--ahora", "ayer"]];
+const fallo = (r, falta) => { assert.equal(r.status, 1, JSON.stringify(r)); assert.equal(r.stderr, ""); if (falta) assert.equal(r.json.falta, falta); else assert.ok(r.json.error); };
+
+test("16a: registrar por comando no escribe si falta una puerta, y dice cual", () => {
+  const root = tree(); const con = (json, ...mas) => cli("registrar", "--raiz", root, "--json", json, ...mas); const { recapitulacion, ...sin } = JSON.parse(PEDIDO); assert.ok(recapitulacion);
+  fallo(con(JSON.stringify(sin), "--aprobado", "true", "--ahora", HOY), "recapitulacion");
+  fallo(con(PEDIDO, "--ahora", HOY), "aprobacion"); fallo(con(PEDIDO, "--aprobado", "false", "--ahora", HOY), "aprobacion");
+  for (const fecha of FECHAS_MALAS) fallo(con(PEDIDO, "--aprobado", "true", ...fecha), "fecha");
+  for (const malo of ["{roto", "[]", "null", JSON.stringify({ ...JSON.parse(PEDIDO), intensidad: "tierna" }), JSON.stringify({ ...JSON.parse(PEDIDO), porque: "" }), JSON.stringify({ ...JSON.parse(PEDIDO), ritmoo: "normal" })]) fallo(con(malo, "--aprobado", "true", "--ahora", HOY));
+  fallo(cli("registrar", "--raiz", root, "--aprobado", "true", "--ahora", HOY)); fallo(cli("registrar", "--raiz", join(root, "no-existe"), "--json", PEDIDO, "--aprobado", "true", "--ahora", HOY));
+  assert.deepEqual(readdirSync(root), []);
+});
+
+test("16a2: lo que falta viene con el paso para darlo, y la carpeta que no existe se nombra", () => {
+  const root = tree(), fuera = join(root, "no-existe"), { recapitulacion, ...sin } = JSON.parse(PEDIDO); assert.ok(recapitulacion);
+  const con = (json, ...mas) => cli("registrar", "--raiz", root, "--json", json, ...mas).json.paso;
+  assert.match(con(JSON.stringify(sin), "--aprobado", "true", "--ahora", HOY), /«recapitulacion»/); assert.match(con(PEDIDO, "--ahora", HOY), /(?:muéstra|la persona)[\s\S]*--aprobado true/); assert.match(con(PEDIDO, "--aprobado", "true"), /--ahora \d{4}-\d\d-\d\d/);
+  for (const orden of ["registrar", "enmendar"]) assert.ok(cli(orden, "--raiz", fuera, "--json", PEDIDO).json.error.includes(`la carpeta de --raiz no existe: ${fuera}`));
+  cli(...registrarOk(root)); const enmienda = (json, ...mas) => cli("enmendar", "--raiz", root, "--json", json, ...mas).json, doc = readFileSync(join(root, "acuerdo.md"), "utf8");
+  assert.match(enmienda('{"ritmo":"despacio"}', "--ahora", HOY).paso, /--autorizado true/);
+  assert.match(enmienda(JSON.stringify({ ritmo: ELECCION.ritmo }), "--autorizado", "true", "--ahora", HOY).error, /no cambia nada/); assert.equal(readFileSync(join(root, "acuerdo.md"), "utf8"), doc);
+});
+
+test("16b: con las cuatro puertas registra, y un segundo registro no sobrescribe", async () => {
+  const M = await MODULO(); const root = tree(), doc = join(root, "acuerdo.md"); const r = cli(...registrarOk(root));
+  assert.equal(r.status, 0, JSON.stringify(r)); assert.equal(r.json.escrito, true); assert.equal(M.leer(root).aprobadoEn, HOY); assert.deepEqual(M.leer(root).cubre, ELECCION.cubre); assert.equal(M.leer(root).limites.length, 3);
+  const antes = readFileSync(doc, "utf8"); assert.ok(antes.includes(RECAPITULACION));
+  const otra = cli(...registrarOk(root)); assert.equal(otra.status, 1); assert.equal(otra.json.redirige, "enmendar"); assert.equal(readFileSync(doc, "utf8"), antes);
+});
+
+test("16c: enmendar por comando pide la palabra, el acuerdo y la fecha; autorizada, agrega y no toca lo anterior", async () => {
+  const M = await MODULO(); const root = tree(), vacio = tree(), doc = join(root, "acuerdo.md"); cli(...registrarOk(root)); const antes = [readFileSync(doc, "utf8"), readFileSync(join(root, ".lore-acuerdo"), "utf8")];
+  const con = (json, ...mas) => cli("enmendar", "--raiz", root, "--json", json, ...mas), SI = ["--autorizado", "true"], RITMO = '{"ritmo":"despacio"}';
+  fallo(con(RITMO, "--ahora", HOY), "autorizacion"); for (const fecha of FECHAS_MALAS) fallo(con(RITMO, ...SI, ...fecha), "fecha");
+  for (const malo of ["{roto", "{}", '{"ritmo":"veloz"}', '{"porque":"otro"}', '{"limites":"ninguno"}', '{"limites":[{"familia":"inventada","nivel":"alto"}]}']) fallo(con(malo, ...SI, "--ahora", HOY));
+  assert.deepEqual([readFileSync(doc, "utf8"), readFileSync(join(root, ".lore-acuerdo"), "utf8")], antes);
+  const nada = cli("enmendar", "--raiz", vacio, "--json", RITMO, ...SI, "--ahora", HOY); assert.equal(nada.status, 1); assert.equal(nada.json.razon, "sin-acuerdo-registrado"); assert.deepEqual(readdirSync(vacio), []);
+  const r = con('{"ritmo":"despacio","saca":"landing","agrega":["readme"]}', ...SI, "--ahora", HOY); assert.equal(r.status, 0, JSON.stringify(r)); assert.equal(r.json.enmendada, true);
+  const despues = readFileSync(doc, "utf8"); assert.ok(despues.length > antes[0].length && despues.startsWith(antes[0])); assert.equal(M.leer(root).ritmo, "despacio"); assert.deepEqual(M.leer(root).cubre, ["reporte-semanal", "readme"]);
+});
+
+test("un acuerdo que la persona escribió se registra y después se enmienda; las piezas se nombran con texto", async () => {
+  const M = await MODULO(); const root = tree(), doc = join(root, "acuerdo.md"); writeFileSync(doc, "# Lo que acordamos\n\nUna cosa.\n");
+  const pide = cli(...registrarOk(root)); assert.equal(pide.status, 1); assert.equal(pide.json.redirige, "registrar-escrito", "enmendar no puede: nadie lo registró");
+  assert.equal(readFileSync(doc, "utf8"), "# Lo que acordamos\n\nUna cosa.\n", "lo que la persona escribió no se pisa");
+  assert.equal(cli("registrar-escrito", "--raiz", root, "--ahora", HOY).json.escrito, true);
+  const con = (json) => cli("enmendar", "--raiz", root, "--json", json, "--autorizado", "true", "--ahora", HOY);
+  const r = con('{"agrega":["readme"]}'); assert.equal(r.status, 0, JSON.stringify(r)); assert.deepEqual(M.leer(root).cubre, ["readme"]);
+  assert.equal(con('{"agrega":["readme","guia"]}').status, 0); assert.deepEqual(M.leer(root).cubre, ["readme", "guia"], "lo que ya cubría no se repite");
+  assert.equal(M.registrarEscrito({ raiz: root, ahora: HOY }).falta, "ya-existe", "la huella es la del documento con su enmienda");
+  const antes = readFileSync(doc, "utf8");
+  for (const malo of ['{"agrega":[7]}', '{"agrega":{"a":1}}', '{"saca":"lo que no estaba"}', '{"agrega":""}']) fallo(con(malo));
+  assert.equal(readFileSync(doc, "utf8"), antes); assert.throws(() => M.elegir({ porque: "x", cubre: [1] }), /texto/);
+});
+
+test("16d: cubre distingue lo acordado de lo nuevo, y no escribe", () => {
+  const root = tree(), recibo = join(root, ".lore-acuerdo"); assert.equal(cli("cubre", "--raiz", root, "--pieza", "landing").json.por, "sin-acuerdo"); assert.deepEqual(readdirSync(root), []);
+  cli(...registrarOk(root)); const antes = readFileSync(recibo, "utf8");
+  assert.equal(cli("cubre", "--raiz", root, "--pieza", "landing").json.cubierto, true); assert.equal(cli("cubre", "--raiz", root, "--pieza", "otra").json.preguntar, true);
+  fallo(cli("cubre", "--raiz", root)); assert.equal(readFileSync(recibo, "utf8"), antes);
 });

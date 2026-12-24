@@ -24,6 +24,19 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" turn_start",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" turn_start"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "apply_patch|Edit|Write|MultiEdit|NotebookEdit",
@@ -38,7 +51,19 @@
         ]
       },
       {
-        "matcher": "Agent|Task|spawn_agent",
+        "matcher": "Bash|PowerShell|exec_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "read -r input; shopt -s nocasematch; tool=\"${input#*\\\"tool_input\\\"}\"; w='(^|[^[:alnum:]_]|[\\][nrt])'; moves=\"$w(rm|mv|rd|ri|mi|rni|del|move|erase|rmdir|unlink|(remove|move|rename)-item)([[:space:]]|\\\"|[;|&)}])\"; inside='\"cwd\"[[:space:]]*:[[:space:]]*\"[^\"]*[\\/](lore|canon)[\\/\"]'; writes=\">|$w(tee|cp|sed|sc|ac|ni|clc|cpi|copy|truncate)[[:space:]]|(set|add|clear)-content|out-file|tee-object|(copy|new)-item\"; if [[ $tool == *--accept-always-on* || $tool =~ $moves || ( $tool =~ $writes && ( $tool =~ (lore|canon|operaciones|[*?[]) || $input =~ $inside ) ) || ( $input == *\\\"agent_id\\\"* && ( $tool =~ $writes || $tool == *operation* ) ) ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" pre_tool_use; fi",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" pre_tool_use"
+          }
+        ]
+      },
+      {
+        "matcher": "Agent|Task|spawn_agent|collaborationspawn_agent|multi_agent_v1spawn_agent",
         "hooks": [
           {
             "type": "command",
@@ -50,11 +75,11 @@
         ]
       },
       {
-        "matcher": "Bash|PowerShell|exec_command|Agent|Task|spawn_agent",
+        "matcher": "Bash|PowerShell|exec_command|Agent|Task|spawn_agent|SendMessage|collaborationspawn_agent|collaborationsend_message|collaborationfollowup_task|multi_agent_v1spawn_agent|send_input|multi_agent_v1send_input",
         "hooks": [
           {
             "type": "command",
-            "command": "read -r input; shopt -s nocasematch; pattern='codex(\\.exe)?|opencode(\\.exe)?|claude(\\.exe)?|spawn_agent|\\.sh([^[:alnum:]_]|$)|\\.ps1([^[:alnum:]_]|$)|\"tool_name\"[[:space:]]*:[[:space:]]*\"(agent|task|powershell)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
+            "command": "read -r input; shopt -s nocasematch; pattern='codex(\\.exe)?|opencode(\\.exe)?|claude(\\.exe)?|spawn_agent|\\.(sh|ps1|cmd|bat)([^[:alnum:]_]|$)|(node|bun|tsx)(\\.exe)?[[:space:]]|\"tool_name\"[[:space:]]*:[[:space:]]*\"(agent|task|powershell|sendmessage|send_input|collaboration[a-z_]+|multi_agent_v[0-9]+[a-z_]+)\"'; if [[ $input =~ $pattern ]]; then printf '%s' \"$input\" | node \"${CLAUDE_PLUGIN_ROOT}/hooks/delegation-guard.mjs\"; fi",
             "shell": "bash",
             "async": false,
             "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delegation-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\""
@@ -64,7 +89,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Agent|Task|spawn_agent",
+        "matcher": "Agent|Task|spawn_agent|collaborationspawn_agent|multi_agent_v1spawn_agent",
         "hooks": [
           {
             "type": "command",
@@ -87,6 +112,26 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/delivery-observer.mjs\" start",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delivery-observer.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" start"
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/delivery-observer.mjs\" start-method",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','delivery-observer.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" start-method"
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -96,6 +141,13 @@
             "shell": "bash",
             "async": false,
             "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','postcompact-read-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\""
+          },
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" stop",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" stop"
           }
         ]
       }

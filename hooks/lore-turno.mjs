@@ -29,10 +29,10 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { leer as leerAcuerdo, recordatorio } from "../skills/use-lore/scripts/acuerdo.mjs";
-import { operationEntry } from "../skills/vespi/core/operation-state.mjs";
+import { operationEntry, operationsFileOf } from "../skills/vespi/core/operation-state.mjs";
 
 // Vocabulario cerrado, como el de intensidad y ritmo: un nivel que solo existe en
 // una sesion no es una perilla, es un remembered typo que nadie va a recuperar.
@@ -214,12 +214,15 @@ const PUNTERO = "el estado vive en FASES.md";
 // Por eso el fallo se dice, con el motivo y el archivo. Sigue sin lanzar: el techo no se cambia,
 // lo que cambia es que el silencio no es una de las respuestas posibles.
 function puertaDeOperacion(raiz) {
-  let entrada;
+  let entrada, archivo = join(raiz, "FASES.md");
   try {
+    archivo = operationsFileOf(raiz);
     entrada = operationEntry({ root: raiz });
   } catch (error) {
-    return `la puerta no pudo leer el estado · revisa ${join(raiz, "FASES.md")} a mano antes de coordinar`;
+    return `la puerta no pudo leer el estado · revisa ${archivo} a mano antes de coordinar`;
   }
+  // El nombre del documento sale del contrato del proyecto y no entra al turno: lo dice `operation entry`.
+  if (!entrada?.open && entrada?.misplaced?.some(({ open }) => open.length > 0)) return "hay operaciones abiertas fuera del archivo de estado · corre operation entry antes de coordinar";
   if (!entrada?.open) return PUNTERO;
   const rolesValidos = new Set(["coordinator", "coordenador", "coordinador", "daimon", "advisor", "worker", "verifier", "verificador", "unknown"]);
   const estadosValidos = new Set(["prepared", "authorized", "queued", "running", "received", "reviewed", "verified", "integrated", "blocked", "waiting", "deferred", "unknown", "requires_decision", "paused", "closed", "cancelled", "proposed", "accepted"]);
@@ -227,23 +230,26 @@ function puertaDeOperacion(raiz) {
   const idSeguro = (id) => typeof id === "string" && /^op-[a-z0-9]+-[0-9]+(?:-[a-f0-9]{8})?$/i.test(id) ? id : "operacion";
   const tareaSegura = (id) => id === "valid-task" || (typeof id === "string" && /^t[1-9][0-9]{0,2}$/.test(id));
   const idOperacion = idSeguro(entrada.id);
+  const nombreSeguro = /^[\w-]+\.md$/.test(basename(archivo)) ? basename(archivo) : "FASES.md";
   const estadoSeguro = (state) => estadosValidos.has(state) ? state : "estado";
   const siguienteSeguro = (step) => {
-    if (["authorize", "close", "decide", "resume"].includes(step)) return step;
-    const match = typeof step === "string" && /^(dispatch|prompt|receive|resolve|review|verify|integrate) (t[1-9][0-9]{0,2})$/.exec(step);
+    // Sin comando que seguir se dice así, con palabras fijas: lo que la operación guarda como texto libre no entra al turno.
+    if (step === null) return entrada.next_note?.includes("reconciliar") ? "sin comando, reconciliar el efecto incierto" : "sin comando, decide quien coordina";
+    if (["authorize", "close", "resume", "plan", "retry-search", "arbitrate", "status"].includes(step)) return step;
+    const match = typeof step === "string" && /^(dispatch|prompt|receive|review|verify|integrate) (t[1-9][0-9]{0,2})$/.exec(step);
     return match ? `${match[1]} ${match[2]}` : "paso";
   };
   const pendiente = (entrada.pending_by_role ?? [])
     .map(({ role, tasks }) => `${rolesValidos.has(role) ? role : "rol"}: ${tasks.map((task) => `${tareaSegura(task.id) ? task.id : "tarea"} (${estadoSeguro(task.state)})`).join(", ")}`)
     .join("; ");
-  return `operacion ${idOperacion} abierta en FASES.md#${idOperacion} · estado ${estadoSeguro(entrada.state)} · veredicto ${veredictosValidos.has(entrada.reason) ? entrada.reason : "veredicto"}`
-    + ` · siguiente ${siguienteSeguro(entrada.next_step)}`
+  return `operacion ${idOperacion} abierta en ${nombreSeguro}#${idOperacion} · estado ${estadoSeguro(entrada.state)} · veredicto ${veredictosValidos.has(entrada.reason) ? entrada.reason : "veredicto"}`
+    + ` · siguiente${entrada.next_step === null ? ":" : ""} ${siguienteSeguro(entrada.next_step)}`
     + (pendiente ? ` · pendiente ${pendiente}` : "")
     + (Array.isArray(entrada.also_open) && entrada.also_open.length > 0
       ? ` · tambien abiertas ${entrada.also_open.map(idSeguro).join(", ")}`
       : "")
-    + ` · primera respuesta: nombra este archivo y el siguiente paso en menos de diez palabras, sin afirmar una acción aún no ejecutada`
-    + ` · antes de coordinar, abre FASES.md#${idOperacion}`;
+    + ` · si la persona retoma ese trabajo, no le preguntes en qué iban: dile en una frase corriente qué falta y qué sigue, sin citar archivos ni códigos y sin afirmar una acción aún no ejecutada`
+    + ` · antes de coordinar, abre ${nombreSeguro}#${idOperacion}`;
 }
 
 // La semilla de la puerta: lo que la puerta dice cuando HAY algo que abrir, y `null` cuando no.

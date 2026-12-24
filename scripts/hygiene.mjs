@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 
 const DEFAULT_FS = { existsSync, lstatSync, readFileSync, readdirSync };
-const EXTRA_CAMPAIGN = /(?:campaign|campana|informe|report|plan|brief|lanzamiento|launch|retro|retrospectiva)/i;
+const EXTRA_CAMPAIGN = /(?:campaign|campana|informe|report|plan(?:es|s|ning|ificaci[oó]n)?(?![a-zñáéíóú])|brief|lanzamiento|launch|retro|retrospectiva)/i;
 const STANDARD_AREA_FILES = new Set([
   "claude.md", "agents.md", "fases.md", "phases.md", "identity.md", "identidad.md",
   "principles.md", "principios.md", "index.md", "golden-paths.md",
@@ -28,8 +28,15 @@ export function scanHygiene(root, { fs = DEFAULT_FS } = {}) {
   };
   const add = (findingClass, path, why) => findings.push({ class: findingClass, path: normalPath(relative(absoluteRoot, path)), why });
 
+  // Una carpeta que no se deja leer (otro usuario, una caja de Codex en Windows) no tumba el
+  // recorrido ni se calla: queda nombrada entre lo no cubierto. La raíz sí se informa como error.
+  const unreadable = (path, error) => notCovered.push({ class: "carpeta-ilegible", path: normalPath(relative(absoluteRoot, path)), why: `no se pudo leer (${error?.code ?? "error"})` });
+  const entriesOrNote = (path) => { try { return entriesAt(path); } catch (error) { unreadable(path, error); return null; } };
+
   function walk(path) {
-    const entries = entriesAt(path).filter((entry) => ![".git", "node_modules"].includes(entry.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const listed = path === absoluteRoot ? entriesAt(path) : entriesOrNote(path);
+    if (!listed) return;
+    const entries = listed.filter((entry) => ![".git", "node_modules"].includes(entry.name)).sort((a, b) => a.name.localeCompare(b.name));
     const names = new Set(entries.map((entry) => entry.name));
     if (names.has("canon") && names.has("lore")) {
       const lorePath = join(path, "lore");
@@ -37,7 +44,7 @@ export function scanHygiene(root, { fs = DEFAULT_FS } = {}) {
       const standardBotLayout = realDirectory(lorePath)
         && ["enrutamiento.md", "routing.md"].some((name) => regularFile(join(lorePath, name)))
         && realDirectory(canonPath)
-        && fs.readdirSync(canonPath, { withFileTypes: true }).some((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"));
+        && (entriesOrNote(canonPath) ?? []).some((entry) => entry.isFile() && entry.name.toLowerCase().endsWith(".md"));
       const declarations = ["CLAUDE.md", "AGENTS.md"]
         .filter((name) => fs.existsSync(join(path, name)))
         .flatMap((name) => fs.readFileSync(join(path, name), "utf8").split(/\r?\n/));
@@ -129,7 +136,7 @@ export function scanHygiene(root, { fs = DEFAULT_FS } = {}) {
     } else {
       coverage.push("hook-sin-recepcion");
       const bench = join(absoluteRoot, "bench");
-      const testFiles = readdirTree(fs, bench).filter((file) => /\.(?:test|spec)\.[cm]?js$/i.test(file)).map((file) => fs.readFileSync(file, "utf8"));
+      const testFiles = readdirTree(fs, bench, unreadable).filter((file) => /\.(?:test|spec)\.[cm]?js$/i.test(file)).map((file) => fs.readFileSync(file, "utf8"));
       for (const [event, groups] of Object.entries(hookData.hooks)) {
         for (const group of groups) {
           for (const hook of group.hooks) {
@@ -148,12 +155,14 @@ export function scanHygiene(root, { fs = DEFAULT_FS } = {}) {
   return { root: absoluteRoot, findings, coverage, notCovered };
 }
 
-function readdirTree(fs, root) {
+function readdirTree(fs, root, unreadable) {
   const files = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+  let entries;
+  try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch (error) { unreadable(root, error); return files; }
+  for (const entry of entries) {
     if (entry.name === ".git" || entry.name === "node_modules") continue;
     const path = join(root, entry.name);
-    if (entry.isDirectory()) files.push(...readdirTree(fs, path));
+    if (entry.isDirectory()) files.push(...readdirTree(fs, path, unreadable));
     else if (entry.isFile()) files.push(path);
   }
   return files;
@@ -166,7 +175,7 @@ function readdirTree(fs, root) {
 // mintiendo sobre lo que cubre. Una lista de líneas, y las dos la recorren igual.
 export function salidaHygiene(result, { json = false } = {}) {
   if (json) return [JSON.stringify(result, null, 2)];
-  const omittedLinks = result.notCovered.some((item) => item.why === "enlace no seguido");
+  const omittedLinks = result.notCovered.some((item) => item.why === "enlace no seguido" || item.class === "carpeta-ilegible");
   return [
     `${result.findings.length} hallazgos; cubiertas${omittedLinks ? " con omisiones" : ""}: ${result.coverage.join(", ")}; no cubiertas: ${result.notCovered.map((item) => `${item.class}${item.path ? ` ${item.path}` : ""} (${item.why})`).join("; ") || "ninguna"}.`,
     ...result.findings.map((finding) => `  ${finding.class}: ${finding.path} - ${finding.why}`),

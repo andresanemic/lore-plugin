@@ -1,10 +1,11 @@
 {
   "name": "lore",
-  "version": "2.6.1",
+  "version": "2.6.2",
   "description": "Provider-neutral project criterion that persists across agents, models, and sessions - written by you, one constraint at a time. Nine skills operate it: use-lore, brainstorming-lore, create-area, create-project, create-bot, save-to-lore, transmute-lore, stale-lore, vespi.",
   "author": {
     "name": "andresanemic"
   },
+  "hooks": "./hooks/claude-hooks.json",
   "keywords": [
     "spec-driven-development",
     "spec-kit",

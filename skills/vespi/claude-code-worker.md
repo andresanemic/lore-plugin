@@ -1,10 +1,10 @@
 # Launching a worker on Claude Code
 
-The kit ships its own worker type, `lore:lore-worker` (`agents/lore-worker.md`, generated from `method.md`). Its definition carries the method; its prompt carries only the commission. Do not paste the commission or the method into an agent prompt yourself: a long copy loses bytes, and an auto-mode classifier may refuse a prompt that carries the whole method.
+The kit ships a worker type, `lore:lore-worker` (`agents/lore-worker.md`, generated from `method.md`). Its definition carries the method; its prompt carries only the commission. The commands use the CLI of [`SKILL.md`](./SKILL.md). Do not paste the commission or the method into an agent prompt: a long copy loses bytes, and an auto-mode classifier may refuse a prompt that carries the whole method.
 
-1. Run `lore-plugin operation prompt --root <dir> --id <op> --task <t>` and take `worker_reference` from its output.
-2. Launch one subagent with the Agent tool, `subagent_type` `lore:lore-worker`, with that single line as its prompt, unchanged. The plugin's PreToolUse hook expands it on the host into the commission when its fingerprint matches the operation and the worker definition carries the pinned method; otherwise it does not expand, and the hook never decides the permission.
-3. When the tool returns, run `lore-plugin operation confirm-delivery --root <dir> --id <op> --task <t>`. The task runs only when the host's Pre/Post pair, the session transcript, the worker's own transcript, its agent type and the definition's method fingerprint agree; otherwise it stays blocked with the cause.
+1. Run `operation prompt --root <dir> --id <op> --task <t>` and take its `worker_reference`.
+2. Launch one subagent with the Agent tool, `subagent_type` `lore:lore-worker`, with that line as its prompt, unchanged. The plugin's PreToolUse hook expands it on the host into the commission when its fingerprint matches the operation and the worker definition carries the pinned method; otherwise it does not expand, and the hook never decides the permission.
+3. When the tool returns, run `operation confirm-delivery --root <dir> --id <op> --task <t>`. The task runs only when the host's Pre/Post pair, the session transcript, the worker's own transcript, its agent type and the definition's method fingerprint agree; otherwise it stays blocked with the cause.
 4. Report host denials. For a permitted terminal launch, record its evidence with `operation dispatch` and the fields `externalExecutor` and `launchEvidence`. Then use `receive`.
 
 Use the operation's `--root` as the working directory so the hook can resolve the commission and write observations. For several deliverables, use `operation obligations` first, plan tasks with their `obligation`, and record evidence with `operation fulfill`.

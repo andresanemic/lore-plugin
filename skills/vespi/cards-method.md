@@ -6,4 +6,4 @@ Offer via `operation card offer` with decisionBefore and decisionPoint (dimensio
 
 The receipt is not a phenomenological declaration. Cards never grant authority, change scope, clear retry stops or replace domain verification.
 
-The async prompt helper requires root and operation ID, reads the persisted offer, and records prompt_prepared_at before returning. It prepares once in the agreed sequential coordinator; it does not attest actual delivery to a host or concurrent process exclusion. Without a persisted offer it returns null.
+A worker task draws its card when it is planned, and the card travels inside the commission; `operation prompt` shows it, writes nothing. The card does not attest delivery to a host. At `operation close`, say what each card or spark moved in `perturbation_effects`; whatever is not named stays unobserved.

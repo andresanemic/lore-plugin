@@ -56,7 +56,7 @@ for (const cli of entradas) {
   test(`${nombre}: bodies con un modulo sin conectar dice que no cierra el barrido`, () => {
     const dir = arbol(base({ "lore/suelto.md": "# Un modulo que nadie nombra\n" }));
     const r = correr(cli, "bodies", dir);
-    assert.match(r.out, /not named by lore\/index\.md: .*suelto\.md/);
+    assert.match(r.out, /not linked by lore\/index\.md: .*suelto\.md/);
     assert.match(r.out, NO_CIERRA);
   });
 
@@ -129,6 +129,24 @@ for (const cli of entradas) {
     assert.equal(readFileSync(join(dir, ".lore-mycelium"), "utf8"), previo,
       "un chequeo no reescribe el estado de otro barrido");
   });
+
+  test(`${nombre}: el recibo full dice que el barrido fue declarado y que nadie aprobó, y el archivo dice lo mismo`, () => {
+    const dir = arbol(base()); const r = correr(cli, "receipt", dir, "--sweep-type", "full");
+    const recibo = JSON.parse(readFileSync(join(dir, ".lore-mycelium"), "utf8")); assert.deepEqual([recibo.sweepType, recibo.approval], ["full", "none"]);
+    assert.match(r.out, /declared as full by whoever recorded it/i); assert.match(r.out, /no one approved this state/i);
+    assert.doesNotMatch(r.out, /This records the state of the tree after the FULL MYCELIUM sweep\./);
+  });
+
+  test(`${nombre}: ninguna bandera escribe asked ni bootstrap, tampoco con crecimiento material`, () => {
+    for (const extra of [["--approval", "asked"], ["--approved"], ["--approved-by", "persona"], ["--sweep-type", "bootstrap"]]) {
+      const dir = arbol(base()); correr(cli, "receipt", dir, ...extra); const archivo = join(dir, ".lore-mycelium");
+      assert.equal(existsSync(archivo), false, `${extra.join(" ")}: una bandera que no existe se rechaza sin escribir`);
+    }
+    const dir = arbol(base()); correr(cli, "receipt", dir); writeFileSync(join(dir, "lore", "principios.md"), "x".repeat(9_000));
+    const r = correr(cli, "receipt", dir); assert.equal(JSON.parse(readFileSync(join(dir, ".lore-mycelium"), "utf8")).approval, "none"); assert.match(r.out, /no one approved this state/i);
+  });
+
+  test(`${nombre}: la ayuda nombra --accept-always-on y no ofrece bootstrap`, () => { const ayuda = spawnSync("node", [cli, "--help"], { encoding: "utf8" }); const texto = ayuda.stdout + ayuda.stderr; assert.match(texto, /mycelium receipt.*--accept-always-on/); assert.doesNotMatch(texto, /bootstrap/); });
 
   test(`${nombre}: receipt sigue declarando su límite con la opción`, () => {
     const dir = arbol(base());

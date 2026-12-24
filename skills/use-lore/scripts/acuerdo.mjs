@@ -33,16 +33,25 @@
 //      informacion. Las tres se comprueban.
 
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, lstatSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ACUERDO = "acuerdo.md";
 export const RECIBO = ".lore-acuerdo";
 
-// La version que trae el acuerdo. Coincide con `package.json` desde que 2.4.9 se publica; el aviso a quien actualiza
-// sigue siendo sobre la pieza, no sobre el bump.
-export const ACTUAL = "2.4.9";
+// La version del kit instalado: la de su `package.json` o, en OpenCode, que no lo copia, la del recibo que deja el instalador.
+// Null si no se puede saber: ahi puede haber un `package.json` que no es del kit.
+export function versionInstalada() {
+  for (const [archivo, esDelKit] of [["package.json", (x) => /(?:^|\/)lore-plugin$/.test(x.name)], ["lore-plugin.json", () => true]]) {
+    try {
+      const dato = JSON.parse(readFileSync(fileURLToPath(new URL(`../../../${archivo}`, import.meta.url)), "utf8"));
+      if (esDelKit(dato) && /^\d+\.\d+\.\d+/.test(dato.version)) return dato.version;
+    } catch { /* se prueba con el siguiente */ }
+  }
+  return null;
+}
 
 // Vocabulario cerrado. Un valor fuera de estas listas no es una eleccion: es un error visible,
 // porque un "carinosa" que solo existe en una sesion no es un registro.
@@ -226,13 +235,20 @@ export function vigente(limite, hoy) {
   return hoy <= limite.vence;
 }
 
+// Una pieza es su nombre: un número o un objeto quedaría registrado y no cubriría nada.
+function piezas(lista) {
+  const mala = lista.find((pieza) => typeof pieza !== "string" || pieza.trim() === "");
+  if (mala !== undefined || lista.includes(undefined)) throw new TypeError(`Una pieza se nombra con texto; recibi ${JSON.stringify(mala)}.`);
+  return lista;
+}
+
 export function elegir({ porque, trabajo = null, intensidad, ritmo, cubre = [], limites = [] } = {}) {
   // El por que va primero porque la enmienda de RC4 lo exige: el acuerdo que ofrece el kit
   // empieza por el por que. Un acuerdo sin el no se puede redactar, y no es una puerta nueva -
   // es que el documento no tendria la gravedad que lo hace un acuerdo y no una lista de ajustes.
   const elPorque = typeof porque === "string" ? porque.trim() : "";
   if (elPorque === "") {
-    throw new TypeError("El acuerdo empieza por el por que: sin el, no hay nada que acordar.");
+    throw new TypeError("El acuerdo empieza por el por que: sin el, no hay nada que acordar. Escribelo en el campo `porque`.");
   }
   if (intensidad !== undefined && !INTENSIDADES.includes(intensidad)) {
     throw new TypeError(`Intensidad desconocida: «${intensidad}». Vale ${INTENSIDADES.join(" o ")}.`);
@@ -243,6 +259,7 @@ export function elegir({ porque, trabajo = null, intensidad, ritmo, cubre = [], 
   if (!Array.isArray(cubre) || !Array.isArray(limites)) {
     throw new TypeError("Las piezas cubiertas y los limites son listas.");
   }
+  piezas(cubre);
   return {
     porque: elPorque,
     trabajo,
@@ -402,7 +419,8 @@ export function registrar(acuerdo, { raiz, aprobado, recapitulacion, ahora } = {
   // recapitulacion de la persona, y esa puerta no se vuelve a pasar. Lo que cambia despues
   // entra por `enmendar`, que agrega al final y deja lo de arriba byte a byte.
   if (existsSync(join(raiz, ACUERDO)) || leerRecibo(raiz)?.aprobado === true) {
-    return { escrito: false, falta: "ya-existe", ruta: ACUERDO, redirige: "enmendar" };
+    // Un documento que la persona escribió y nadie registró se registra; enmendarlo exige que ya lo esté.
+    return { escrito: false, falta: "ya-existe", ruta: ACUERDO, redirige: leerRecibo(raiz)?.aprobado === true ? "enmendar" : "registrar-escrito" };
   }
   const ruta = join(raiz, ACUERDO);
   writeFileSync(ruta, documento(acuerdo, { recapitulacion, ahora }), "utf8");
@@ -701,16 +719,21 @@ export function enmendar(acuerdo, { cambio, autorizado, ahora, raiz } = {}) {
   // Las dos aceptan una pieza sola o una lista: pedir a quien enmienda que sepa cual de las dos
   // formas espera el modulo es una formality que solo produce errores.
   if (cambio?.saca !== undefined) {
-    const fuera = Array.isArray(cambio.saca) ? cambio.saca : [cambio.saca];
-    siguiente.cubre = siguiente.cubre.filter((pieza) => !fuera.includes(pieza));
+    const fuera = piezas(Array.isArray(cambio.saca) ? cambio.saca : [cambio.saca]);
+    const ausentes = fuera.filter((pieza) => !(siguiente.cubre ?? []).includes(pieza));
+    if (ausentes.length > 0) throw new TypeError(`El acuerdo no cubre ${ausentes.join(", ")}: no hay nada que sacar.`);
+    siguiente.cubre = (siguiente.cubre ?? []).filter((pieza) => !fuera.includes(pieza));
   }
   if (cambio?.agrega !== undefined) {
-    const dentro = Array.isArray(cambio.agrega) ? cambio.agrega : [cambio.agrega];
-    siguiente.cubre = [...new Set([...siguiente.cubre, ...dentro])];
+    const dentro = piezas(Array.isArray(cambio.agrega) ? cambio.agrega : [cambio.agrega]);
+    siguiente.cubre = [...new Set([...(siguiente.cubre ?? []), ...dentro])];
   }
   if (Array.isArray(cambio?.limites)) {
     siguiente.limites = cambio.limites.map(limite);
   }
+  // Una enmienda que deja todo igual no se anota: quedaría fechado un cambio que no ocurrió.
+  const mismo = (campo) => JSON.stringify(siguiente[campo] ?? null) === JSON.stringify(acuerdo?.[campo] ?? null);
+  if (["intensidad", "ritmo", "cubre", "limites"].every(mismo)) return { ...acuerdo, enmendada: false, razon: "sin-cambio" };
 
   if (raiz) {
     // Se AGREGA al final del documento. El acuerdo original queda byte a byte como estaba, que
@@ -719,7 +742,9 @@ export function enmendar(acuerdo, { cambio, autorizado, ahora, raiz } = {}) {
     // El mismo merge que registrar(): el disco manda para lo que esta enmienda no toca. Sin esto,
     // un `acuerdo` en memoria que no traia `aviso` lo borraba al escribir, el mismo bug que
     // registrar() ya habia cerrado por otro camino (Codex, revision de S4v3).
-    escribirRecibo(raiz, { ...(leerRecibo(raiz) ?? {}), ...siguiente, version: 1, aprobado: true });
+    // Con huella anotada, la que vale es la del documento con la enmienda puesta.
+    const previo = leerRecibo(raiz) ?? {}, huella = previo.documentoDigest === undefined ? {} : { documentoDigest: huellaDocumento(readFileSync(join(raiz, ACUERDO), "utf8")) };
+    escribirRecibo(raiz, { ...previo, ...siguiente, ...huella, version: 1, aprobado: true });
   }
   return siguiente;
 }
@@ -767,18 +792,38 @@ export function cubrir(acuerdo, pieza) {
 
 // --- 3. el aviso unico a quien actualiza ---------------------------------------
 
-export function mensajeActualizacion({ raiz, desde, ahora } = {}) {
-  const recibo = leerRecibo(raiz) ?? {};
-  if (avisoRegistrado(recibo)) return { mensaje: null, yaDice: true, modo: "directo", bloquea: false };
-  if (!desde || desde === ACTUAL) {
-    return { mensaje: null, yaDice: true, modo: "directo", bloquea: false };
+// El rastro es de la persona y no del arbol: dicho una vez, no vuelve a salir en otro ni con otra version (Andres, 2026-12-23).
+const rastroPersona = (estadoDir) => join(estadoDir, ".lore-plugin", "aviso.json");
+function anotarAviso(estadoDir, { desde, ahora }) {
+  const destino = rastroPersona(estadoDir), temporal = `${destino}.${randomUUID()}.tmp`;
+  try {
+    mkdirSync(join(estadoDir, ".lore-plugin"), { recursive: true });
+    writeFileSync(temporal, `${JSON.stringify({ desde: desde ?? null, cuando: ahora ?? null })}\n`, { flag: "wx" });
+    renameSync(temporal, destino);
+    return true;
+  } catch {
+    // Es un mensaje, no un documento: sin donde anotarlo se dice igual, y puede volver a salir.
+    try { unlinkSync(temporal); } catch { /* no alcanzo a existir */ }
+    return false;
   }
+}
 
-  // Tres cosas, en llano y en este orden: que llego, que puede hacer, y la invitacion. La ultima
-  // frase es la que importa: sin limites declarados, el kit corre con lo que el host ofrece, y
-  // eso no es una decision que la persona haya tomado.
+export function mensajeActualizacion({ raiz, desde, ahora, estadoDir = process.env.LORE_ESTADO_DIR || homedir() } = {}) {
+  const callado = { mensaje: null, yaDice: true, modo: "directo", bloquea: false };
+  if (existsSync(rastroPersona(estadoDir))) return callado;
+  // Hasta la 2.6.1 el rastro quedaba en el arbol: quien lo tiene ahi ya lo leyo.
+  const enElArbol = leerRecibo(raiz)?.aviso;
+  if (enElArbol?.desde) {
+    anotarAviso(estadoDir, { desde: enElArbol.desde, ahora: enElArbol.cuando });
+    return callado;
+  }
+  const version = versionInstalada();
+  if (!desde || desde === version) return callado;
+
+  // Que hay, que puede hacer, y la invitacion. La ultima frase es la que importa: sin limites
+  // declarados, el kit corre con lo que el host ofrece, y eso no es algo que la persona haya decidido.
   const mensaje = [
-    `Llegó Vespi con el kit ${ACTUAL}.`,
+    `Actualizaste Lore Plugin${version ? ` a la ${version}` : ""}, que incluye Vespi.`,
     "Puede ofrecerte un acuerdo de trabajo: en el primer uso te lo pone delante,",
     "y obliga solo si tú lo aceptas; hasta entonces todo funciona como antes.",
     "Es tuyo para fijarlo ahora, si quieres: cómo te hablan las skills (sobria o cercana),",
@@ -787,30 +832,10 @@ export function mensajeActualizacion({ raiz, desde, ahora } = {}) {
   ].join(" ");
 
   // La apuesta de avisar sin bloquear decide COMO se entrega, no SI se entrega. Sin ella, el
-  // aviso no se puede emitir suelto y queda disponible para acompanar lo proximo que el kit ya
-  // vaya a decir. Bloquear nunca fue la apuesta, asi que en ninguno de los dos casos bloquea.
-  const caidaAviso = caida(leer(raiz), "avisar-sin-bloquear");
-  const modo = caidaAviso ? "disponible" : "directo";
-
-  // Nótese lo que este recibo NO lleva: `aprobado: true`. Mostrar el aviso no aprueba un
-  // acuerdo, y escribirlo aqui era exactamente el defecto - preguntar despues "hay acuerdo"
-  // contestaba que si, sobre un arbol donde nadie habia aprobado nada.
-  //
-  // Y nótese lo que este recibo SÍ puede no tener: donde escribirse. `create-area` y `create-bot`
-  // corren este comando en su umbral, ANTES del `mkdir` de la carpeta destino, y ahi la
-  // escritura era una ENOENT que tumbaba el flujo de creacion entero por un mensaje informativo.
-  // El aviso es un mensaje, no un documento: se calcula, se dice, y el rastro es un extra. Donde
-  // no se pudo escribir, se devuelve `rastro: false` y el aviso puede volver a salir la proxima
-  // vez - que es el precio honesto de no tener arbol donde anotarlo.
-  const rastro = escribirRecibo(raiz, {
-    ...recibo,
-    version: recibo.version ?? 1,
-    aviso: { desde, cuando: ahora ?? null },
-  }, { opcional: true });
-  return { mensaje, yaDice: false, modo, bloquea: false, rastro };
+  // aviso queda disponible para acompanar lo proximo que el kit ya vaya a decir.
+  const modo = caida(leer(raiz), "avisar-sin-bloquear") ? "disponible" : "directo";
+  return { mensaje, yaDice: false, modo, bloquea: false, rastro: anotarAviso(estadoDir, { desde, ahora }) };
 }
-
-const avisoRegistrado = (recibo) => Boolean(recibo?.aviso?.desde);
 
 // --- las apuestas, y lo que cada una sostiene -------------------------------
 
@@ -944,7 +969,52 @@ export function decision(acuerdo, cosa) {
 // funcion importada. `primera-vez` es la oferta (y trae el hueco del por que, que es por donde el
 // acuerdo empieza); `aviso` es el mensaje unico a quien actualiza.
 
-const OPCIONES = ["primera-vez", "aviso", "registrar-escrito", "enmendar-prosa"];
+const OPCIONES = ["primera-vez", "aviso", "registrar", "enmendar", "cubre", "registrar-escrito", "enmendar-prosa"];
+const CAMPOS = {
+  registrar: ["porque", "trabajo", "intensidad", "ritmo", "cubre", "limites", "recapitulacion"],
+  enmendar: ["intensidad", "ritmo", "saca", "agrega", "limites"],
+};
+
+// Un campo que nadie lee pareceria aceptado: se nombra en vez de callarlo.
+function pedido(op, subcomando) {
+  let dato = null;
+  try { dato = JSON.parse(op.json); } catch { /* lo dice la linea siguiente */ }
+  if (!dato || typeof dato !== "object" || Array.isArray(dato)) throw new TypeError(`--json tiene que traer un objeto JSON. Para ${subcomando} vale: ${CAMPOS[subcomando].join(", ")}`);
+  const ajenos = Object.keys(dato).filter((campo) => !CAMPOS[subcomando].includes(campo));
+  if (ajenos.length > 0) throw new TypeError(`${subcomando} no usa ${ajenos.join(", ")}; vale ${CAMPOS[subcomando].join(", ")}`);
+  return dato;
+}
+const dicho = (valor) => valor === true || valor === "true";
+// Lo que falta, dicho como el paso siguiente: quien lee la respuesta no tiene que abrir este archivo para saber qué poner.
+const PASO = {
+  recapitulacion: "agrega «recapitulacion» al JSON: lo acordado, en una frase que la persona haya leído",
+  aprobacion: "muéstrale la recapitulación a la persona y, con su sí, agrega --aprobado true",
+  autorizacion: "muéstrale el cambio a la persona y, con su sí, agrega --autorizado true",
+  fecha: "agrega --ahora con la fecha de hoy, así: --ahora 2026-12-23",
+};
+const conPaso = (respuesta) => (respuesta.ok || !PASO[respuesta.salida.falta] ? respuesta
+  : { ...respuesta, salida: { ...respuesta.salida, paso: PASO[respuesta.salida.falta] } });
+
+function registrarPorComando(raiz, op) {
+  const { recapitulacion, ...eleccion } = pedido(op, "registrar");
+  const falta = typeof recapitulacion !== "string" || recapitulacion.trim() === "" ? "recapitulacion"
+    : !dicho(op.aprobado) ? "aprobacion" : !fechaReal(op.ahora) ? "fecha" : null;
+  if (falta) return { ok: false, salida: { escrito: false, falta, ruta: ACUERDO } };
+  const salida = registrar(elegir(eleccion), { raiz, aprobado: true, recapitulacion, ahora: op.ahora.trim() });
+  return { ok: salida.escrito, salida };
+}
+
+function enmendarPorComando(raiz, op) {
+  const cambio = pedido(op, "enmendar"), acuerdo = leer(raiz), nada = { enmendada: false };
+  if (!dicho(op.autorizado)) return { ok: false, salida: { ...nada, falta: "autorizacion" } };
+  if (!acuerdo) return { ok: false, salida: { ...nada, razon: "sin-acuerdo-registrado" } };
+  if (!fechaReal(op.ahora)) return { ok: false, salida: { ...nada, falta: "fecha" } };
+  const igual = (campo) => JSON.stringify(cambio[campo]) === JSON.stringify(acuerdo[campo]);
+  if (Object.keys(cambio).every(igual)) throw new TypeError("la enmienda no cambia nada: el acuerdo ya dice eso");
+  if (cambio.limites !== undefined && !Array.isArray(cambio.limites)) throw new TypeError("los limites son una lista");
+  const salida = enmendar(acuerdo, { cambio, autorizado: true, ahora: op.ahora, raiz });
+  return { ok: salida.enmendada, salida };
+}
 
 function banderas(argv) {
   const salida = {};
@@ -962,10 +1032,21 @@ export function lineaDeComandos(argv = process.argv.slice(2)) {
   const op = banderas(resto);
   const raiz = typeof op.raiz === "string" ? op.raiz : null;
   if (!raiz) return { ok: false, salida: { error: "falta --raiz" } };
+  if (["registrar", "enmendar"].includes(subcomando) && !existsSync(raiz)) return { ok: false, salida: { error: `la carpeta de --raiz no existe: ${raiz}` } };
 
   if (subcomando === "primera-vez") {
     const sesiones = Number(op.sesiones ?? Number.NaN);
     return { ok: true, salida: primeraVez({ raiz, trabajo: { sesiones } }) };
+  }
+  if (["registrar", "enmendar", "cubre"].includes(subcomando)) {
+    try {
+      if (subcomando === "registrar") return conPaso(registrarPorComando(raiz, op));
+      if (subcomando === "enmendar") return conPaso(enmendarPorComando(raiz, op));
+      if (typeof op.pieza !== "string" || op.pieza.trim() === "") throw new TypeError("falta --pieza");
+      return { ok: true, salida: cubrir(leer(raiz), op.pieza) };
+    } catch (error) {
+      return { ok: false, salida: { error: error.message } };
+    }
   }
   if (subcomando === "registrar-escrito") {
     // El registro de un acuerdo que la persona ya escribió. Se ofrece y no se dispara: quien

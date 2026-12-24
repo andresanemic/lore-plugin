@@ -9,6 +9,7 @@
 // real lo prueba `claude --plugin-dir` con el hook vivo, que esta en el informe y
 // no en este archivo: un test unitario no acredita recepcion.
 
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -316,10 +317,10 @@ test("la linea de estado con la entrada rota no escribe nada y no revienta", () 
 
 test("Claude Code NO recibe el recordatorio por prompt: la ley de 2.4.7 sigue", () => {
   const hooks = JSON.parse(readFileSync(join(repo, "hooks", "hooks.json"), "utf8"));
-  assert.equal(hooks.hooks?.UserPromptSubmit, undefined,
+  assert.deepEqual(hooks.hooks?.UserPromptSubmit?.flatMap((entry) => entry.hooks.map((hook) => hook.command)), ['node "${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs" turn_start'],
     "UserPromptSubmit en hooks.json devuelve a Claude Code el recordatorio que el agente narra");
-  assert.ok(hooks.hooks.Stop.every((entry) => entry.hooks.every((hook) => /postcompact-read-guard\.mjs/.test(hook.command))),
-    "Stop solo verifica lecturas postcompact, nunca entrega el recordatorio de turno");
+  assert.ok(hooks.hooks.Stop.every((entry) => entry.hooks.every((hook) => hook.command === 'node "${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs" stop' || /postcompact-read-guard\.mjs/.test(hook.command))),
+    "Stop comprueba lecturas y Lore sin registrar, nunca entrega el recordatorio de turno");
   // La apertura entrega el estado; Stop solo corrige lecturas pendientes tras compactar.
   const dir = arbol();
   acuerdoAprobado(dir);
@@ -520,7 +521,7 @@ test("el aviso de la guardia y el registro del turno salen juntos, no se pisan",
     const output = { system: ["base"] };
     await plugin["experimental.chat.system.transform"]({ sessionID, model: { id: "probe" } }, output);
     const joined = output.system.join(".");
-    assert.match(joined, /Lore Plugin: escritura fuera/);
+    assert.match(joined, /Quedó anotada una escritura fuera/);
     assert.match(joined, /nivel full/);
     // Y la peticion siguiente ya no repite ninguno de los dos.
     const siguiente = { system: ["base"] };
@@ -604,7 +605,7 @@ test("una apertura con operacion abierta nombra el archivo exacto que hay que ab
   acuerdoAprobado(dir);
   const { id } = operacionAbierta(dir);
   const r = inyeccion({ raiz: dir, turno: null, nivel: "full" });
-  assert.match(r.texto, new RegExp(`FASES\\.md#${id}`));
+  assert.match(r.texto, new RegExp(`OPERACIONES\\.md#${id}`));
 });
 
 test("el turno que sigue NO repite el veredicto: la puerta abre una vez por sesion", () => {
@@ -664,7 +665,7 @@ test("RC2: la semilla de la puerta no se dice dos veces en la misma peticion", a
     const salida = { system: ["base"] };
     await plugin["experimental.chat.system.transform"]({ sessionID, model: { id: "probe" } }, salida);
     const unido = salida.system.join(".");
-    const apariciones = unido.split("abierta en FASES.md#").length - 1;
+    const apariciones = unido.split("abierta en OPERACIONES.md#").length - 1;
     assert.equal(apariciones, 1, `el veredicto de ${id} tiene que llegar una vez, no repetido: ${unido}`);
   } finally {
     if (previo === undefined) delete process.env.LORE_ESTADO_DIR;
@@ -682,8 +683,8 @@ test("RC2: la semilla de la puerta no se dice dos veces en la misma peticion", a
 // apertura de verdad: quien lee no tiene forma de saber que la puerta esta caida.
 
 function fasesIlegible(dir) {
-  rmSync(join(dir, "FASES.md"), { force: true, recursive: true });
-  mkdirSync(join(dir, "FASES.md"), { recursive: true });
+  rmSync(join(dir, "OPERACIONES.md"), { force: true, recursive: true });
+  mkdirSync(join(dir, "OPERACIONES.md"), { recursive: true });
 }
 
 // El hook como lo corre el host, y lo que de verdad le llega: el arreglo `system` entero. Cuando
@@ -708,7 +709,7 @@ async function transformSinCanal(plugin, sessionID) {
   return errores.join("");
 }
 
-test("si FASES.md no se puede leer, la apertura lo dice y no vuelve al puntero", async () => {
+test("si OPERACIONES.md no se puede leer, la apertura lo dice y no vuelve al puntero", async () => {
   const dir = arbol();
   acuerdoAprobado(dir);
   const { id } = operacionAbierta(dir);
@@ -730,7 +731,7 @@ test("un bloque de operacion ilegible tambien se dice, no se disimula", async ()
   const dir = arbol();
   acuerdoAprobado(dir);
   operacionAbierta(dir);
-  writeFileSync(join(dir, "FASES.md"), "<!-- vespi:operacion op-corrupto -->\n\nun bloque sin estructura\n");
+  writeFileSync(join(dir, "OPERACIONES.md"), "<!-- vespi:operacion op-corrupto -->\n\nun bloque sin estructura\n");
   process.env.LORE_ESTADO_DIR = estadoTmp();
   const plugin = await LorePlugin({ directory: dir });
   const salida = { system: ["base"] };
@@ -739,7 +740,7 @@ test("un bloque de operacion ilegible tambien se dice, no se disimula", async ()
   await plugin["experimental.chat.system.transform"]({ sessionID, model: { id: "probe" } }, salida);
   const unido = salida.system.join(".");
   assert.match(unido, /op-corrupto|no (se pudo|pudo) leer|no se leyo/i,
-    `un FASES.md que no se puede parsear tiene que nombrarse: ${unido}`);
+    `un OPERACIONES.md que no se puede parsear tiene que nombrarse: ${unido}`);
 });
 
 test("la puerta caida no tumba el turno: sigue habiendo texto y el host no se rompe", () => {
@@ -753,15 +754,15 @@ test("la puerta caida no tumba el turno: sigue habiendo texto y el host no se ro
   assert.ok(r.texto.length > 0);
 });
 
-test("si el host no admite la escritura, el hook deja rastro en stderr", async () => {
+test("si el host no admite la escritura, el fallo queda en el registro del kit y no en la terminal", async () => {
   const dir = arbol();
   acuerdoAprobado(dir);
   operacionAbierta(dir);
-  process.env.LORE_ESTADO_DIR = estadoTmp();
+  const estado = process.env.LORE_ESTADO_DIR = estadoTmp();
   const plugin = await LorePlugin({ directory: dir });
-  const rastro = await transformSinCanal(plugin, idOpenCode());
-  assert.match(rastro, /Lore Plugin/,
-    `el fallo del canal tiene que quedar en stderr, no en la nada: ${JSON.stringify(rastro)}`);
+  assert.equal(await transformSinCanal(plugin, idOpenCode()), "", "OpenCode dibuja su pantalla en la terminal: nada suelto ahí");
+  const registro = readFileSync(join(process.env.LORE_HOOK_LOG_DIR || join(estado, ".lore-plugin"), "hooks.jsonl"), "utf8");
+  assert.match(registro, /"event":"[^"]*system[^"]*","root":"[^"]*","host":"opencode","result":"falló","cause":"TypeError"/, "el fallo del canal tiene que quedar en alguna parte");
 });
 
 test("sin acuerdo en vigor el hook sigue callado: el fallo no se confunde con una apuesta", () => {

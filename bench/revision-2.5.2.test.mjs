@@ -1,5 +1,6 @@
 // Pruebas de la superreview que dio origen a 2.5.2 (hallazgos 1, 2, 3 y 4 de
 // hooks/, comprobados contra el código antes de arreglarlos).
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,14 +30,6 @@ test("2.5.2 · UserPromptSubmit sin recordatorio termina sin armar la línea bas
   });
   assert.equal(out, "", "sin recordatorio no hay salida");
   assert.equal(readSessionBaseline(sessionId, own), null, "un turno humano no arma la línea base");
-});
-
-// Hallazgo 1: en OpenChamber el arreglo `pendiente` solo se escribía; los avisos no llegaban a nadie.
-test("2.5.2 · OpenChamber entrega lo que encola en el hook de contexto", () => {
-  const src = readFileSync(join(repo, "hooks", "openchamber-plugin.mjs"), "utf8");
-  const ctx = src.slice(src.indexOf('ctx.session.hook("context"'), src.indexOf("// 4. Guardia"));
-  assert.match(ctx, /pendiente\.shift\(\)/, "el hook de contexto vacía `pendiente`");
-  assert.match(ctx, /output\.system\.push\(aviso\)/, "y lo entrega al sistema del modelo");
 });
 
 // Hallazgo 3: la puerta de cada turno mostraba una sola operación y callaba `also_open`.

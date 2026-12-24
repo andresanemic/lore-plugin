@@ -1,3 +1,4 @@
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,7 +9,8 @@ import test from "node:test";
 import { CONTENT_RECEIPT, codexBundleHash, expectedCodexHooks, inspectCodexContent, inspectCodexHooks, pluginContentHash, reportCodexHooks } from "./doctor-codex.mjs";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const fixtures = join(tmpdir(), "lore-doctor-codex");
+const fixtures = mkdtempSync(join(tmpdir(), "lore-doctor-codex-"));
+test.after(() => rmSync(fixtures, { recursive: true, force: true }));
 const cli = join(kit, "scripts", "lore-plugin.mjs");
 
 function fixture(config = "") {
@@ -26,6 +28,13 @@ function fixture(config = "") {
   const configPath = join(codexHome, "config.toml");
   writeFileSync(configPath, config, "utf8");
   return { root, pluginRoot, codexHome, configPath };
+}
+
+/** La entrada local de Codex en esa versión: el doctor la compara con la del plugin. */
+function entradaEn(home, version) {
+  const raiz = join(home, ".lore-plugin", "entry", "codex"); mkdirSync(raiz, { recursive: true });
+  writeFileSync(join(raiz, "package.json"), JSON.stringify({ version }));
+  mkdirSync(join(raiz, "scripts"), { recursive: true }); writeFileSync(join(raiz, "scripts", "lore-cli.mjs"), "");
 }
 
 function trustedConfig(hooks, pluginRoot) {
@@ -60,10 +69,12 @@ test("todos los hooks declarados tienen confianza vigente", (t) => {
 test("doctor codex sale con 0 cuando coinciden las definiciones y el recibo local", (t) => {
   const f = fixture(); t.after(() => rmSync(f.root, { recursive: true, force: true }));
   const hooks = expectedCodexHooks(f.pluginRoot);
+  // Una versión que no es la de este kit: con la misma, el doctor exige además todos los archivos de la entrada, que aquí no se montan.
+  writeFileSync(join(f.pluginRoot, "package.json"), '{"version":"9.9.9"}'); entradaEn(f.root, "9.9.9");
   writeFileSync(join(f.pluginRoot, CONTENT_RECEIPT), `${pluginContentHash(f.pluginRoot)}\n`);
   writeFileSync(f.configPath, trustedConfig(hooks, f.pluginRoot), "utf8");
   const output = execFileSync(process.execPath, [cli, "doctor", "codex", "--plugin-root", f.pluginRoot], {
-    encoding: "utf8", env: { ...process.env, CODEX_HOME: f.codexHome },
+    encoding: "utf8", env: { ...process.env, USERPROFILE: f.root, HOME: f.root, CODEX_HOME: f.codexHome },
   });
   assert.match(output, /coincide con la config local/);
   assert.match(output, /\/hooks en Codex es la autoridad para confianza y carga/);
@@ -74,6 +85,7 @@ test("doctor codex por defecto verifica la caché cargada aunque la fuente siga 
   writeFileSync(join(f.pluginRoot, "package.json"), '{"version":"2.6.0-rc.5"}');
   writeFileSync(join(f.pluginRoot, CONTENT_RECEIPT), `${pluginContentHash(f.pluginRoot)}\n`);
   writeFileSync(f.configPath, trustedConfig(expectedCodexHooks(f.pluginRoot), f.pluginRoot));
+  entradaEn(f.root, "2.6.0-rc.5");
   const source = join(f.root, ".agents", "plugins", "plugins", "lore");
   const cache = join(f.codexHome, "plugins", "cache", "personal", "lore", "2.6.0-rc.5");
   cpSync(f.pluginRoot, source, { recursive: true });
@@ -183,13 +195,14 @@ test("lore-plugin doctor codex expone el resultado y sale con 1 si falta confian
   let output;
   try {
     output = execFileSync(process.execPath, [cli, "doctor", "codex", "--plugin-root", f.pluginRoot], {
-      encoding: "utf8", env: { ...process.env, CODEX_HOME: f.codexHome },
+      encoding: "utf8", env: { ...process.env, CODEX_HOME: f.codexHome, LORE_HOOK_LOG_DIR: join(f.root, "registro") },
     });
     assert.fail(`debe salir 1; stdout: ${output}`);
   } catch (error) {
     assert.equal(error.status, 1);
     assert.match(String(error.stdout), /no figura en la config local/);
     assert.match(String(error.stdout), /\/hooks en Codex es la autoridad/);
+    assert.match(String(error.stdout), /Registro de ejecuciones: .*registro/);
   }
 });
 

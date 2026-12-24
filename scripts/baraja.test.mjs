@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { tirarCarta, tirarMultiples, listarFuentes, cargarBaraja } from './baraja.mjs';
-import { inyectarCartaEnPrompt } from '../hooks/baraja-entry.mjs';
+import { tirarCarta, tirarMultiples, listarFuentes, cargarBaraja } from '../skills/vespi/core/card-deck.mjs';
 import { attemptWall, createArtifact, saveOperationState, loadOperationState } from '../skills/vespi/core/operation-state.mjs';
 import { mkdtemp, cp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,27 +16,6 @@ test('cartas funcionan desde la skill instalada sin scripts externos', async t =
 });
 
 const decisionPoint = { dimension: 'sequence', options: [{ id: 'a', viable: true, consequence: 'build then check' }, { id: 'b', viable: true, consequence: 'check before build' }] };
-test('el helper no muestra cartas sin recibo durable', async () => {
-  assert.equal(await inyectarCartaEnPrompt({ historial: [{ text: 'stuck no sé qué hacer' }] }), null);
-  assert.equal(await inyectarCartaEnPrompt({ operacion: { id: 'fixture', perturbations: [] }, decisionPoint, semilla: 19 }), null);
-});
-
-test('helper prepara una sola vez el prompt de una oferta persistida', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'cards-prompt-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const { offerOperationCard, cardEligibility } = await import('../skills/vespi/core/cards.mjs');
-  let op = createArtifact({ goal: 'fixture choice', owner: 'fixture-owner' });
-  assert.ok(cardEligibility(op, decisionPoint));
-  assert.equal(cardEligibility(op, { ...decisionPoint, options: decisionPoint.options.map(x => ({ ...x, consequence: 'same' })) }), null);
-  op = offerOperationCard(op, { decisionPoint, semilla: 19, decisionBefore: 'build then check' });
-  await saveOperationState(root, op);
-  const prompt = await inyectarCartaEnPrompt({ root, operacion: op });
-  assert.equal(prompt.cardId, op.perturbations[0].id);
-  assert.equal(await inyectarCartaEnPrompt({ root, operacion: op }), null);
-  const stored = await loadOperationState(root, op.id);
-  assert.ok(stored.perturbations[0].prompt_prepared_at);
-});
-
 test('una tarea iniciada recibe una carta silenciosa registrada, no un prompt para la persona', async () => {
   const api = await import('../skills/vespi/core/cards.mjs');
   const { offerTaskCard } = api;
@@ -48,40 +26,9 @@ test('una tarea iniciada recibe una carta silenciosa registrada, no un prompt pa
   assert.equal(started.perturbations[0].silent, true);
   assert.ok(started.perturbations[0].estimated_tokens > 0);
   let op = started;
-  for (const [taskId, source] of [['task-2', 'Schmidt'], ['task-3', 'baraja-entre']]) {
-    op = offerTaskCard(op, { taskId, semilla: 19 });
-    assert.equal(op.perturbations.at(-1).card.fuente, source);
-  }
+  for (const taskId of ['task-2', 'task-3']) op = offerTaskCard(op, { taskId, semilla: 19 });
+  assert.deepEqual(op.perturbations.map(({ card }) => card.fuente), Array(3).fill('baraja-entre'));
   assert.throws(() => offerTaskCard(op, { taskId: 'task-1' }), /no unsolicited repetition/);
-});
-
-test('el hook persiste la carta al iniciar y la entrega solo al prompt interno', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'cards-silent-start-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const op = { ...createArtifact({ goal: 'fixture task', owner: 'fixture-owner' }), state: 'running' };
-  await saveOperationState(root, op);
-  const prompt = await inyectarCartaEnPrompt({ root, operacion: op, taskId: 'task-1', semilla: 19 });
-  assert.equal(prompt.role, 'system');
-  assert.equal(Object.hasOwn(prompt, 'request'), false);
-  assert.equal(JSON.stringify(prompt).includes('elige'), false);
-  const stored = await loadOperationState(root, op.id);
-  assert.equal(stored.perturbations[0].silent, true);
-  assert.equal(stored.perturbations[0].response_status, 'offered');
-});
-
-test('la carta de inicio queda ligada a la tarea y releer el prompt es idempotente', async t => {
-  const root = await mkdtemp(join(tmpdir(), 'cards-task-identity-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const op = { ...createArtifact({ goal: 'fixture task identity', owner: 'fixture-owner' }), state: 'running' };
-  await saveOperationState(root, op);
-  const first = await inyectarCartaEnPrompt({ root, operacion: op, taskId: 't1', semilla: 19 });
-  const second = await inyectarCartaEnPrompt({ root, operacion: op, taskId: 't2', semilla: 19 });
-  const repeated = await inyectarCartaEnPrompt({ root, operacion: op, taskId: 't2', semilla: 19 });
-  assert.match(first.cardId, /-t1-card$/);
-  assert.match(second.cardId, /-t2-card$/);
-  assert.equal(repeated.cardId, second.cardId);
-  assert.equal(repeated.content, second.content);
-  assert.equal((await loadOperationState(root, op.id)).perturbations.length, 2);
 });
 
 test('oferta y respuesta no determinan clase; regla aprobada exige evidencia posterior', async () => {
@@ -136,9 +83,9 @@ test('tirarCarta devuelve una carta válida', () => {
   assert.ok(typeof carta.fuente === 'string');
 });
 
-test('tirarCarta con filtro por fuente solo devuelve cartas de esa fuente', () => {
-  const carta = tirarCarta({ fuente: 'Eno' });
-  assert.equal(carta.fuente, 'Eno');
+test('pedir una fuente que no existe se rechaza diciendo cuáles hay', () => {
+  for (const pedir of [() => tirarCarta({ fuente: 'Eno' }), () => tirarMultiples(2, { fuente: 'Eno' })]) assert.throws(pedir, /Eno.*baraja-entre/);
+  assert.equal(tirarCarta({ fuente: 'baraja-entre' }).fuente, 'baraja-entre');
 });
 
 test('tirarCarta con semilla es determinista', () => {
@@ -161,8 +108,14 @@ test('tirarMultiples no excede el total de cartas', () => {
 });
 
 test('listarFuentes devuelve las fuentes únicas', () => {
-  const fuentes = listarFuentes();
-  assert.ok(Array.isArray(fuentes));
-  assert.ok(fuentes.includes('Eno'));
-  assert.ok(fuentes.length >= 3);
+  assert.deepEqual(listarFuentes(), ['baraja-entre']);
+});
+
+test('la carta de un encargo no gasta la de la operación; esa sigue siendo una', async () => {
+  const { offerTaskCard, offerOperationCard } = await import('../skills/vespi/core/cards.mjs');
+  const planificada = offerTaskCard({ id: 'op-x', state: 'running', perturbations: [] }, { taskId: 't1', semilla: 1 });
+  const pedida = offerOperationCard(planificada, { decisionPoint, semilla: 2, decisionBefore: 'build then check' });
+  assert.deepEqual(pedida.perturbations.map(p => p.id), ['op-x-t1-card', 'op-x-card-2']);
+  assert.throws(() => offerOperationCard(pedida, { decisionPoint, decisionBefore: 'x' }), /already offered/);
+  assert.throws(() => offerTaskCard({ id: 'op-x', state: 'closed' }, { taskId: 't1' }), /open operation/);
 });

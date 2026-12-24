@@ -162,5 +162,4 @@ note.
 - A bot is the permanent recommended home for cross-Area notes.
 - The root never has an inbox.
 - The inbox is not federated; what survives lands with its owning Area or project.
-- This conditional note flow overrides the main skill's batch-commit default: no automatic commit or
-  push. Commit only when the user explicitly asks for one.
+- No automatic commit or push. Commit only when the user explicitly asks for one.

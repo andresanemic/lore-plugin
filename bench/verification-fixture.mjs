@@ -1,7 +1,8 @@
 // Test-only commission: exercises state and execution plumbing, not an agent's semantic judgment.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
+import { operationsFileOf } from '../skills/vespi/core/operation-state.mjs';
 import { executeNodeVerification } from '../skills/vespi/core/verification-execution.mjs';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 export function proofFor(artifact, taskId = 't1') {
@@ -19,14 +20,15 @@ export function proofFor(artifact, taskId = 't1') {
   writeFileSync(path, body);
   task.proof_runner = { adapter: 'node-test', path, sha256: hash(body), source_files,
     required_tests: ['fixture delivery is the commissioned byte sequence', 'fixture sources were actually supplied to the checker'] };
-  return executeNodeVerification(artifact, taskId, { root: dirname(task.received.path) });
+  return executeNodeVerification(artifact, taskId, { root: task.received.root });
 }
 export function proofAt(root, id, taskId = 't1') {
-  const path = join(root, 'FASES.md'), markdown = readFileSync(path, 'utf8');
+  const path = operationsFileOf(root), markdown = readFileSync(path, 'utf8');
   const matches = [...markdown.matchAll(/```json\s*([\s\S]*?)```/g)];
   const match = matches.find(item => JSON.parse(item[1]).id === id);
   const artifact = JSON.parse(match[1]), evidence = proofFor(artifact, taskId);
   // Fixture setup commissions the runner before the CLI consumes the genuine execution receipt.
-  writeFileSync(path, markdown.replace(match[0], `\`\`\`json\n${JSON.stringify(artifact,null,2)}\n\`\`\``));
+  // Escribe por fuera del kit, así que quita el sello: no es una edición que haya que notar.
+  writeFileSync(path, markdown.replace(/^<!-- vespi:sello .*-->\r?\n/gm, '').replace(match[0], `\`\`\`json\n${JSON.stringify(artifact,null,2)}\n\`\`\``));
   return evidence;
 }

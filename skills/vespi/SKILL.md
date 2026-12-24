@@ -6,7 +6,7 @@ description: >-
 
 # Vespi — bounded operation under authority
 
-Invoke `vespi` with the Skill tool. Human phrases route through `use-lore`. An ordinary operation is still an operation: retain criterion, owner, gate, receipt, distinct verification and next step. Sparse work skips the bounded wrapper below.
+Invoke `vespi` with the Skill tool. An ordinary operation is still an operation: retain criterion, owner, gate, receipt, distinct verification and next step.
 
 **How the coordinator works.** Read [`method.md`](./method.md): classify, define done, gather evidence, decide, act surgically, verify by observation, report outcome first. Retry: [`retry-method.md`](./retry-method.md). Choice/trust: [`capabilities.md`](./capabilities.md).
 
@@ -14,7 +14,7 @@ Invoke `vespi` with the Skill tool. Human phrases route through `use-lore`. An o
 
 Keep saved choices. Direct: exact allowed edit, no `fuentes`/`entregables`/`acciones` or effects, at most one relevant Pista. Else Acompañada with final review. Roles alone never select Party. No verifier: review pending. Revalidate before dispatch. Explain reason/cost in Spanish tú. No TDD/SDD question before approval. A critical question after failure diagnoses only. A correction adds a new task and keeps the prior task. Exploration yields candidates, never approval or execution.
 
-Run `operation-cli.mjs recommend` with instruction, Pistas (or why none), observed catalog/source and skill IDs/purposes. Set `contexto.especialidades` to `evidencia` and/or `revision-tecnica` in a list for evidence tracing and implementation review. A missing role stays pending even when the modality is available.
+Run `operation recommend` with instruction, Pistas (or why none), observed catalog/source and skill IDs/purposes. Set `contexto.especialidades` to `evidencia` and/or `revision-tecnica` in a list for evidence tracing and implementation review. A missing role stays pending even when the modality is available.
 
 On task changes, apply project criteria first. Choose an available practice (typo: read-back; defect: regression plus minimal fix). Explain conflicts; record the practice, criterion and check. Reading siblings grants no write authority. LUS: [`lus-method.md`](./lus-method.md). Cards: [`cards-method.md`](./cards-method.md).
 
@@ -26,13 +26,13 @@ Give each ready, authorized operation a bounded stretch; name the served and nex
 
 Pause/resume retains operation identity, served stretch, budget, attempts, pending review and uncertain effects. Recheck authority/continuity; a fresh name/worker grants no fresh budget or priority.
 
-Before concurrent work, optionally run `node skills/vespi/core/host-resources.mjs` for local time/memory/parallelism. It is not quota or permission; if unavailable say “not measured” and sequence conservatively. No default per-turn probe or private host details in public Lore.
+Before concurrent work, optionally run this skill's `core/host-resources.mjs` with node for local time/memory/parallelism. It is not quota or permission; if unavailable say “not measured” and sequence conservatively. No default per-turn probe or private host details in public Lore.
 
 The unit is not the agent. The unit is the operation.
 
 ## What Vespi owns
 
-A live bounded operation: declare its effect, prove authority before the border, perform once, verify separately, return a truthful receipt, checkpoint durable state, and — when a material premise falls — revalidate before continuing. It may wait, defer, move laterally through existing routing, or stop. Waiting is a legitimate result, not a failure.
+A live bounded operation: declare its effect, prove authority before the border, perform once, verify separately, return a truthful receipt, checkpoint durable state, and — when a material premise falls — revalidate before continuing. It may wait, defer, move laterally through existing routing, or stop.
 
 ## What Vespi never owns
 
@@ -63,21 +63,23 @@ Sparse opens no operation: a single step with no external effect is reported in 
 
 ## Delegation — what the host gives, and what it does not
 
-Use the kernel's `createDelegation` with a `medium`: granted area and forbidden material. The host's message is a claim, not a receipt/verification. Fill `touched` from observed evidence; outside-area work is a violation that survives later clean answers. Relaunch a delegate unable to read its assignment rather than resume it. This protocol neither delegates automatically nor assumes the host polices the medium. Exit spark: at most twenty words; longer is a result/report.
+Use the kernel's `createDelegation` with a `medium`: granted area and forbidden material. The host's message is a claim, not a receipt/verification. Fill `touched` from observed evidence; outside-area work is a violation. Relaunch a delegate unable to read its assignment rather than resume it. This protocol neither delegates automatically nor assumes the host polices the medium. Exit spark: at most twenty words; longer is a result/report.
 
 ### Launching a delegate on OpenCode
 
-For a non-interactive OpenCode delegate, prepare its directory with `lore-plugin opencode-sandbox <dir>`, or configure routed sibling access with `lore-plugin opencode-permissions --project <dir> --from-routing [--write]`. A run that ends because OpenCode rejected a permission request is blocked by that permission cause, not failed work; record the cause in the operation task or receipt, if used. Claude Code: [`claude-code-worker.md`](./claude-code-worker.md).
+For a non-interactive OpenCode delegate, prepare its directory with `node "$LORE_CLI" opencode-sandbox <dir>`, or routed sibling access with `node "$LORE_CLI" opencode-permissions --project <dir> --from-routing [--write]`. A run OpenCode ended by rejecting a permission is blocked by that cause, not failed work; record it. Claude Code: [`claude-code-worker.md`](./claude-code-worker.md).
 
 ## Holding an operation that outlives the session
 
 Import `vespi.mjs`: its `operation-state.mjs` surface exposes `holdOperation({root,goal,owner,authority,scope,expected_effect,done,roles,verifier})`, `runDurableOperation({root,goal,owner,authority,capability,io,intent,host,id,effect,economy,chain,...contract})`, `resumeOperation({root,id,freshness})` and `readOperation({root,id})`. Hold writes prepared state; run executes one step with a complete Gate B contract. No root means ephemeral receipt owner `none`; id resumes disk state, not a new identity. Resume returns the artifact verdict; terminal, stale or invalid-authority refusal writes nothing. Read attaches no verdict.
 
-State is one block in the `## Operaciones` section of `FASES.md`, inside the supplied root under host permissions. No second checkpoint or folder policy is imposed. The receipt carries the path written at that checkpoint; the host and coordinator must reread and compare it before relying on it later. A capability's verified receipt cannot close work without reviewed, verified, integrated tasks; closure belongs to the owner. Resume preserves authority/goal/effect; external effects need durable, agreed and inspectable terms.
+State is one block per operation in `OPERACIONES.md` beside `FASES.md` (in `FASES.md` until `operation migrate`), inside the supplied root under host permissions. The receipt carries the path written at that checkpoint; the host and coordinator must reread and compare it before relying on it later. Closure belongs to the owner. Resume preserves authority/goal/effect; external effects need durable, agreed and inspectable terms.
+
+**After compaction**, before deciding, read the operation sheet (`HOJA-<op>.md`), the criterion sections the reopen notice names and the plan; reread nothing else. The notice names the operation this session last changed or declared, not necessarily the one you serve: a helper launched without a kit commission can move it. If not yours, run `operation current --id <op>` and take the sheet, criterion and plan of your own. At each checkpoint, update the sheet's step in progress (`pasoEnCurso`): rewrite it whole with `sheet --root <dir> --id <op> --json`.
 
 ## Routes follow the host, not a provider's willingness
 
-`routeOperation({ intent, host })` reports what the host actually exposes. `direct` runs in this process; `delegation`, `advisor` and `daimon` each need a host tool, and a tool the host does not expose is never stood in for. There is no stand-in delegate, no stand-in decision model, and above all no stand-in approval: the gate belongs to the person, and a function returning `{approved: true}` is not a person. A declared route whose tool is missing comes back `blocked`, naming the tool that is missing, and `perform` is never reached. An intent the kit does not declare is refused by name rather than falling back to `direct`.
+`routeOperation({ intent, host })` reports what the host actually exposes. `direct` runs in this process; `delegation`, `advisor` and `daimon` each need a host tool, and a tool the host does not expose is never stood in for. No stand-in delegate, decision model or approval: the gate belongs to the person, and a function returning `{approved: true}` is not a person. A declared route whose tool is missing comes back `blocked`, naming the tool that is missing, and `perform` is never reached. An intent the kit does not declare is refused by name rather than falling back to `direct`.
 
 ## Tasks inside an operation: the coordinator flow
 
@@ -85,15 +87,15 @@ An operation can carry tasks, each with one role and its own commission: **daimo
 
 Record time; calibrate after three samples. Earlier, say “not measured”; dated references orient, never promise or limit. Effect inspectors report adapter claims, not independently authenticated effects.
 
-If the host does not expose the tool a role needs, the task comes back `blocked` with the missing tool and the next action; nothing is simulated. The operation also declares its effect up front: `none`, or `external` with its economy (cost, grant, settlement) and whether it goes on chain; an on-chain placement without a reason of distrust is recorded as a defect, not rejected silently.
+Number what a delivery must answer in `criteria` and where its worker may write in `writable_paths`; Claude Code and Codex deny the rest. The operation also declares its effect up front: `none`, or `external` with its economy (cost, grant, settlement) and whether it goes on chain; an on-chain placement without a reason of distrust is recorded as a defect, not rejected silently.
 
-CLI: `node scripts/operation-cli.mjs <command> --root <dir> --id <op> [--task <t>] --json <payload>`. Commission pinned Node tests or authorized Luna medium/high; see `docs/VERIFICATION-EXECUTION.md`. `verify` executes after review. Owner criterion needs native judgment, including Node-check adequacy; missing sources or authority stops verification. Rejection persists in FASES. Integration/closure recheck signed inputs. Place verified bytes at the project destination before `integrate`; closure and `trust` recheck it. Reverify compositions; uncovered work stays partial. Labels do not prove identity.
+CLI: `node "$LORE_CLI" operation <command> --root <dir> --id <op> [--task <t>] --json <payload>`; `LORE_CLI` is this host's `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`. Verify after review with another agent of this host (`operation verify`, `prepare:true`), pinned Node tests or authorized Luna medium/high; see `docs/VERIFICATION-EXECUTION.md`. Owner criterion needs an agent's judgment, not only Node; a source or rule nobody can open leaves closure partial. Rejection persists; `operation reopen` redoes a task, `operation cancel` ends a task or the operation. Integration/closure recheck signed inputs. Place verified bytes at the project destination before `integrate`; closure and `trust` recheck it. Reverify compositions; uncovered work stays partial.
 
 ## The relational trace is not the operation receipt
 
 Gate B requires intent, owner, authority, scope, expected effect, done, roles/tasks, verifier, receipt, state and next action before execution/advance. Missing fields block by name. Closure needs reviewed, independently verified, integrated work; all-blocked work cannot close. Terminal state preserves identity, agreement, uncertainty, coordination, receipt and evidence channels.
 
-Record the observed Advisor `decide` route and observer. Absence durably blocks the same task with cause/recovery, never a fabricated review. On return, `receive` requires the original path/SHA-256, preserves the receipt and checks delivery failures; dispatch cannot replace an unreviewed delivery. Review requires `accepted`, `changes_requested` or `rejected`; negatives need reasons and block verification. Only acceptance of the received SHA permits verification. Corrections, including after redispatch, archive rejected bytes/review in `review_history`; closure keeps `task_reviews`. Route, identity and verdict are coordinator attestations, not authenticated Advisor invocation or domain proof.
+`receive` requires the original path/SHA-256, preserves the receipt and checks delivery failures; dispatch cannot replace an unreviewed delivery. Review requires `accepted`, `changes_requested` or `rejected`; negatives need reasons and block verification. Only acceptance of the received SHA permits verification. Corrections, including after redispatch, archive rejected bytes/review in `review_history`; closure keeps `task_reviews`. Reviewer identity and verdict are coordinator attestations, not domain proof.
 
 Link and log separate interaction events in order: mismatch → correction received → reply revised without echo → distinction proposed → corrected by the other party → later decision applied. Separate effect, verification, receipt, optional literal user `self-report` and `attest` (coordinator testimony). Reports may be absent, negative, uncertain or undeclared. Never infer yo–tú, fertility, simplicity or recommendation from success or trace.
 
@@ -103,11 +105,11 @@ For external effects, `request-effect` names exact action/destination. Record th
 
 For a transfer, point [`RETOMAR.md`](../use-lore/handoff.md) to the checkpoint.
 
-Anything worth keeping leaves as evidence, artifact, proposal, question, refusal, or nothing — handed to `save-to-lore` arbitration with source and provenance. Nothing here auto-becomes Lore.
+Anything worth keeping leaves as evidence, artifact, proposal, question, refusal, or nothing — handed to `save-to-lore` arbitration with source and provenance.
 
-Project state and operation state stay apart: `FASES.md` owns the project's phase, roadmap, and open work; this operation keeps its single checkpoint as a delimited block inside that same `FASES.md`, so there is one place to look; resuming still requires reconciliation of changed authority, evidence and effects.
+Project state and operation state stay apart: `FASES.md` owns the project's phase, roadmap, and open work; resuming still requires reconciliation of changed authority, evidence and effects.
 
-Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. Operation, envelope, validity, and probe stay below the conversation unless the user asks for technical detail.
+Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. Operation, envelope, validity, and probe stay below the conversation unless the user asks for technical detail.
 
 ## Core provenance
 

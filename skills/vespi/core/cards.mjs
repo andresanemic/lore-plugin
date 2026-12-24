@@ -5,7 +5,6 @@ const nonempty = value => typeof value === "string" && value.trim().length > 0;
 const dimensions = new Set(["scope", "sequence", "authority", "artifact", "reversibility", "commitment"]);
 export const CARD_RULE = "owner-approved-2026-10-08";
 
-const taskDecks = ["Eno", "Schmidt", "baraja-entre"];
 const estimatedTokens = text => Math.ceil(text.length / 4);
 
 export function renderTaskCard(offer) {
@@ -15,11 +14,10 @@ export function renderTaskCard(offer) {
 }
 
 export function offerTaskCard(operation, { taskId, semilla = null } = {}) {
-  if (!operation?.id || !["running", "authorized"].includes(operation.state)) throw new Error("task card requires a started operation");
+  if (!operation?.id || ["closed", "cancelled"].includes(operation.state)) throw new Error("task card requires an open operation");
   if (typeof taskId !== "string" || !taskId.trim()) throw new Error("task card requires a task id");
   if ((operation.perturbations ?? []).some(item => item.task_id === taskId)) throw new Error("a card was already offered; no unsolicited repetition");
-  const index = (operation.perturbations ?? []).length % taskDecks.length;
-  const card = tirarCarta({ semilla, fuente: taskDecks[index] });
+  const card = tirarCarta({ semilla });
   const perturbation = {
     id: `${operation.id}-${taskId}-card`, task_id: taskId, card, offered_at: new Date().toISOString(),
     eligibility: { kind: "task-start" }, decision_before: null, response_status: "offered", response_at: null,
@@ -41,7 +39,8 @@ export function cardEligibility(operation, decisionPoint = null) {
 }
 
 export function offerOperationCard(operation, input = {}) {
-  if ((operation.perturbations ?? []).length && !input.request) throw new Error("a card was already offered; no unsolicited repetition");
+  // La carta que trae cada encargo no gasta esta: una por operación, y otra solo si la persona la pide.
+  if ((operation.perturbations ?? []).some((item) => !item.task_id) && !input.request) throw new Error("a card was already offered; no unsolicited repetition");
   if (input.request && (!nonempty(input.request.by) || !nonempty(input.request.words))) throw new Error("another card requires a recorded human request");
   const eligibility = cardEligibility(operation, input.decisionPoint);
   if (!eligibility) throw new Error("card requires an eligible wall with lookup or material decision");

@@ -1,207 +1,86 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import {
-  leeCapacidadesCentrales,
-  buscaRastroCapacidad,
-  diasSinRastro,
-  marcaEjercido,
-  verificaStale,
-  ejecutaRetiro,
-  ejecutaStaleLore,
-  STALE_POR_DEFECTO_DIAS,
-} from './stale-lore.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import * as modulo from './stale-lore.mjs';
+const { buscaRastroCapacidad, informeStaleLore, leeCapacidadesCentrales } = modulo;
 
-// --- fixtures ---
-
-function arbolTemporal() {
-  const root = mkdtempSync(join(tmpdir(), 'stale-lore-'));
-  const cleanup = () => rmSync(root, { recursive: true, force: true });
-  return { root, cleanup };
+const kit = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+function arbol(t, archivos = {}) {
+  const raiz = mkdtempSync(join(tmpdir(), 'stale-lore-')); t.after(() => rmSync(raiz, { recursive: true, force: true }));
+  for (const [ruta, texto] of Object.entries(archivos)) { mkdirSync(dirname(join(raiz, ruta)), { recursive: true }); writeFileSync(join(raiz, ruta), texto); }
+  return raiz;
 }
+const de = (informe, capacidad) => informe.evaluadas.find((x) => x.capacidad === capacidad);
+const huella = (raiz) => { const h = createHash('sha256'); for (const rel of readdirSync(raiz, { recursive: true }).map(String).sort()) { h.update(rel); const p = join(raiz, rel); if (statSync(p).isFile()) h.update(readFileSync(p)); } return h.digest('hex'); };
+const recibo = (sweepType) => ({ '.lore-mycelium': `${JSON.stringify({ version: 2, digest: 'a'.repeat(64), alwaysOnBytes: 10, sweepType, approval: 'none' })}\n` });
+const operacion = (id) => `# Estado\n\n<!-- vespi:operacion ${id} -->\n### Operacion ${id}\n\n\`\`\`json\n${JSON.stringify({ id, state: 'prepared', working_goal: 'Prueba', checkpoints: [{ id: 'R1-genesis', at: '2026-11-28T12:00:00.000Z', note: 'iniciado', validity: {} }] }, null, 2)}\n\`\`\`\n<!-- /vespi:operacion ${id} -->\n`;
 
-function escribe(raiz, ruta, contenido) {
-  const full = join(raiz, ruta);
-  const dir = join(full, '..');
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(full, contenido);
-}
-
-// --- tests ---
-
-test('STALE_POR_DEFECTO_DIAS es 7', () => {
-  assert.equal(STALE_POR_DEFECTO_DIAS, 7);
+test('el informe no escribe en ninguna de las dos raíces, ni en las skills del kit', (t) => {
+  const mio = arbol(t, { 'CHANGELOG.md': '# Cambios\n', 'FASES.md': '# F\n', ...recibo('full') }), publicado = arbol(t, { 'skills/use-lore/SKILL.md': 'x', 'skills/create-bot/SKILL.md': 'x', 'CHANGELOG.md': '# Cambios\n' });
+  const antes = [huella(publicado), huella(mio)]; assert.equal(informeStaleLore({ kit: publicado, arbol: mio }).evaluadas.length, 2);
+  assert.deepEqual([huella(publicado), huella(mio)], antes);
 });
 
-test('leeCapacidadesCentrales deriva capacidades de las skills del arbol', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'skills/create-area/SKILL.md', `---\nname: create-area\n---\n# Create Area\n`);
-  escribe(root, 'skills/use-lore/SKILL.md', `---\nname: use-lore\n---\n# Use Lore\n`);
-  escribe(root, 'skills/vespi/SKILL.md', `---\nname: vespi\n---\n# Vespi\n`);
-  const caps = leeCapacidadesCentrales(root);
-  assert.ok(caps.includes('create-area'), 'create-area debe estar en capacidades centrales');
-  assert.ok(caps.includes('use-lore'), 'use-lore debe estar en capacidades centrales');
-  assert.ok(caps.includes('vespi'), 'vespi debe estar en capacidades centrales');
+test('con una sola raíz no informa y dice cuál falta', (t) => {
+  const mio = arbol(t);
+  assert.deepEqual(informeStaleLore({ kit }), { evaluadas: [], falta: 'arbol' }); assert.deepEqual(informeStaleLore({ arbol: mio }), { evaluadas: [], falta: 'kit' });
+  assert.equal(informeStaleLore({ kit: mio, arbol: mio }).falta, 'kit', 'una carpeta sin skills no es el kit'); assert.equal(informeStaleLore({ kit, arbol: join(mio, 'no-existe') }).falta, 'arbol'); assert.equal(informeStaleLore().falta, 'kit');
 });
 
-test('leeCapacidadesCentrales lee skills con lore:always-on', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'CLAUDE.md', `# Proyecto\n\n<!-- lore:always-on -->\nLore gobierna aqui. lore/ en la raiz. FASES.md en la raiz.\n<!-- /lore:always-on -->\n`);
-  mkdirSync(join(root, 'skills', 'stale-lore'), { recursive: true });
-  escribe(root, 'skills/stale-lore/SKILL.md', `---\nname: stale-lore\n---\n# Stale Lore\n`);
-  const caps = leeCapacidadesCentrales(root);
-  // debe incluir la capacidad stale-lore anunciada por su skill
-  assert.ok(caps.length > 0, 'debe encontrar al menos una capacidad derivada del arbol');
+test('las capacidades salen del kit y el rastro, del árbol de la persona', (t) => {
+  const r = informeStaleLore({ kit, arbol: arbol(t, { 'lore/x.md': '**Pista:** algo\n' }) });
+  assert.equal(r.falta, undefined); assert.equal(r.evaluadas.length, 9); assert.equal(de(r, 'save-to-lore').encontrado, true); assert.equal(de(r, 'use-lore').encontrado, false); assert.equal(de(r, 'use-lore').sinDetector, false);
+  assert.deepEqual(leeCapacidadesCentrales(arbol(t, { 'skills/nueva-inventada/SKILL.md': 'x', 'skills/sin-archivo/otro.md': 'x' })), ['nueva-inventada']);
+  assert.deepEqual(leeCapacidadesCentrales(arbol(t)), []);
 });
 
-test('buscaRastroCapacidad encuentra rastro en recibos del kernel (vespi)', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  const recibo = {
-    capability: 'vespi',
-    at: new Date().toISOString(),
-    status: 'verified',
-    operation: { id: 'op-1', goal: 'resolver conflicto' },
-  };
-  escribe(root, '.lore/receipts/vespi.json', JSON.stringify([recibo]));
-  const rastro = buscaRastroCapacidad('vespi', root, { ahora: new Date() });
-  assert.equal(rastro.encontrado, true);
-  assert.equal(rastro.fuentes.includes('recibos:kernel'), true);
+test('el módulo no exporta nada que retire, marque ni cuente días', () => assert.deepEqual(Object.keys(modulo).sort(), ['buscaRastroCapacidad', 'informeStaleLore', 'leeCapacidadesCentrales']));
+
+test('un bot con cualquiera de los dos contratos está ejercido', (t) => {
+  for (const contrato of ['AGENTS.md', 'CLAUDE.md']) assert.equal(buscaRastroCapacidad('create-bot', arbol(t, { [contrato]: '# B\n', 'lore/x.md': 'x', 'canon/y.md': 'y' })).encontrado, true, contrato);
+  assert.equal(buscaRastroCapacidad('create-bot', arbol(t, { 'lore/x.md': 'x', 'canon/y.md': 'y' })).encontrado, false);
 });
 
-test('buscaRastroCapacidad NO cuenta una mencion en FASES.md como uso', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'FASES.md', `# Estado\n\nPendiente: revisar use-lore en algun momento.\n`);
-  const rastro = buscaRastroCapacidad('use-lore', root, { ahora: new Date() });
-  assert.equal(rastro.encontrado, false, 'una mencion textual no es un artefacto de uso');
-  assert.deepEqual(rastro.fuentes, []);
+test('un recibo que nadie barrió no prueba el uso de transmute-lore; uno completo o una cristalización, sí', (t) => {
+  for (const tipo of ['structural', 'bootstrap']) assert.equal(buscaRastroCapacidad('transmute-lore', arbol(t, recibo(tipo))).encontrado, false, tipo);
+  assert.deepEqual(buscaRastroCapacidad('transmute-lore', arbol(t, recibo('full'))).fuentes, ['mycelium:full']);
+  assert.deepEqual(buscaRastroCapacidad('transmute-lore', arbol(t, { 'cristalizaciones/a.md': 'x' })).fuentes, ['cristalizaciones']);
 });
 
-test('una operacion Vespi legible en FASES aporta evidencia y no se propone retirarla', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'skills/vespi/SKILL.md', `---\nname: vespi\n---\n# Vespi\n`);
-  const artifact = { id: 'op-prueba-1', state: 'prepared', working_goal: 'Prueba', checkpoints: [{ id: 'R1-genesis', at: '2026-11-28T12:00:00.000Z', note: 'iniciado', validity: {} }] };
-  escribe(root, 'FASES.md', `# Estado\n\n<!-- vespi:operacion ${artifact.id} -->\n### Operacion ${artifact.id}\n\n\`\`\`json\n${JSON.stringify(artifact, null, 2)}\n\`\`\`\n<!-- /vespi:operacion ${artifact.id} -->\n`);
-  const r = ejecutaStaleLore(root, { dryRun: true });
-  const evaluada = r.evaluadas.find((x) => x.capacidad === 'vespi');
-  assert.equal(evaluada.encontrado, true);
-  assert.equal(evaluada.nuncaEjercida, false);
-  assert.equal(r.retiros.some((x) => x.capacidad === 'vespi'), false);
+test('un Lore en inglés con su línea de evidencia cuenta para save-to-lore; un ejemplo cercado, no', (t) => {
+  assert.equal(buscaRastroCapacidad('save-to-lore', arbol(t, { 'lore/m.md': '## A clue\n\nText.\n\nevidencia: ../notes/case.md\n' })).encontrado, true);
+  assert.equal(buscaRastroCapacidad('save-to-lore', arbol(t, { 'lore/m.md': '## A clue\n\n```\nevidencia: ../notes/case.md\n```\n' })).encontrado, false);
 });
 
-test('buscaRastroCapacidad no encuentra rastro cuando no existe', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  const rastro = buscaRastroCapacidad('use-lore', root, { ahora: new Date() });
-  assert.equal(rastro.encontrado, false);
-  assert.deepEqual(rastro.fuentes, []);
+test('lo que no tiene detector se dice, y no pasa por falta de uso', (t) => {
+  const r = informeStaleLore({ kit, arbol: arbol(t, { 'specs/acuerdo.md': '# Acuerdo de algo\n' }) });
+  for (const capacidad of ['brainstorming-lore', 'create-project', 'stale-lore']) assert.deepEqual(de(r, capacidad), { capacidad, encontrado: false, fuentes: [], sinDetector: true });
+  assert.equal(buscaRastroCapacidad('inventada', arbol(t)).sinDetector, true);
 });
 
-test('diasSinRastro calcula dias correctamente', () => {
-  const ahora = new Date('2026-10-06T12:00:00Z');
-  const hace10Dias = new Date('2026-09-26T12:00:00Z').toISOString();
-  assert.equal(diasSinRastro(hace10Dias, ahora), 10);
-  const hoy = ahora.toISOString();
-  assert.equal(diasSinRastro(hoy, ahora), 0);
+test('una mención en FASES.md no cuenta como uso', (t) => {
+  const r = informeStaleLore({ kit, arbol: arbol(t, { 'FASES.md': '# Estado\n\nPendiente: revisar use-lore, save-to-lore y create-bot.\n' }) });
+  for (const capacidad of ['use-lore', 'save-to-lore', 'create-bot', 'vespi']) assert.equal(de(r, capacidad).encontrado, false, capacidad);
 });
 
-test('diasSinRastro retorna null cuando no hay rastro', () => {
-  assert.equal(diasSinRastro(null, new Date()), null);
+test('una operación legible cuenta para vespi, viva en OPERACIONES.md o en FASES.md; un recibo del núcleo también', (t) => {
+  for (const archivo of ['OPERACIONES.md', 'FASES.md']) assert.deepEqual(buscaRastroCapacidad('vespi', arbol(t, { [archivo]: operacion('op-prueba-1') })).fuentes, ['operacion:op-prueba-1'], archivo);
+  const terminada = operacion('op-prueba-2').replace('"state": "prepared"', '"state": "closed"').replace(/,\s*"checkpoints": \[[\s\S]*?\n {2}\]/, '');
+  assert.ok(!terminada.includes('checkpoints'), 'una terminada se guarda sin ellos');
+  assert.deepEqual(buscaRastroCapacidad('vespi', arbol(t, { 'OPERACIONES.md': `${operacion('op-prueba-1')}${terminada.replace('# Estado', '')}` })).fuentes, ['operacion:op-prueba-1', 'operacion:op-prueba-2']);
+  assert.equal(buscaRastroCapacidad('vespi', arbol(t, { 'OPERACIONES.md': operacion('op-prueba-1').replace('"state": "prepared"', '"state": ') })).sinDetector, true, 'una ilegible no es falta de uso');
+  assert.deepEqual(buscaRastroCapacidad('vespi', arbol(t, { '.lore/receipts/vespi.json': '[]' })).fuentes, ['recibos:kernel']);
+  assert.equal(buscaRastroCapacidad('vespi', arbol(t)).sinDetector, true);
 });
 
-test('marcaEjercido actualiza el campo en el recibo', () => {
-  const recibo = {
-    capability: 'use-lore',
-    status: 'verified',
-    at: new Date().toISOString(),
-  };
-  const actualizado = marcaEjercido(recibo, 'ejercido');
-  assert.equal(actualizado.ejercido, 'ejercido');
-  assert.ok(actualizado.ejercido_en, 'debe registrar fecha de evaluacion');
-});
-
-test('marcaEjercido soporta estado stale', () => {
-  const recibo = { capability: 'use-lore', status: 'verified' };
-  const actualizado = marcaEjercido(recibo, 'stale');
-  assert.equal(actualizado.ejercido, 'stale');
-});
-
-test('verificaStale retorna stale cuando pasan mas dias que el umbral', () => {
-  const hace10Dias = new Date(Date.now() - 10 * 86400000).toISOString();
-  const resultado = verificaStale('use-lore', { ultimoUso: hace10Dias, umbralDias: 7, ahora: new Date() });
-  assert.equal(resultado.stale, true);
-  assert.equal(resultado.dias, 10);
-});
-
-test('verizaStale retorna no-stale cuando esta dentro del umbral', () => {
-  const hace3Dias = new Date(Date.now() - 3 * 86400000).toISOString();
-  const resultado = verificaStale('use-lore', { ultimoUso: hace3Dias, umbralDias: 7, ahora: new Date() });
-  assert.equal(resultado.stale, false);
-  assert.equal(resultado.dias, 3);
-});
-
-test('verificaStale usa el umbral por defecto cuando no se pasa uno', () => {
-  const hace8Dias = new Date(Date.now() - 8 * 86400000).toISOString();
-  const resultado = verificaStale('use-lore', { ultimoUso: hace8Dias, ahora: new Date() });
-  assert.equal(resultado.stale, true);
-  assert.equal(resultado.umbral, STALE_POR_DEFECTO_DIAS);
-});
-
-test('verizaStale declara stale cuando nunca se ejercio', () => {
-  const resultado = verificaStale('use-lore', { ultimoUso: null, ahora: new Date() });
-  assert.equal(resultado.stale, true);
-  assert.equal(resultado.nuncaEjercida, true);
-});
-
-test('ejecutaRetiro escribe entrada en changelog', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'CHANGELOG.md', `# Changelog\n`);
-  const entradas = [{
-    capacidad: 'brainstorming-lore',
-    fecha: '2026-10-06',
-    diasSinUso: 15,
-    razon: 'sin rastro en 15 dias',
-    reemplazo: null,
-  }];
-  ejecutaRetiro(root, entradas);
-  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /brainstorming-lore/);
-  assert.match(changelog, /15 dias/);
-  assert.match(changelog, /sin soporte/);
-});
-
-test('ejecutaRetiro declara migracion cuando hay reemplazo', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'CHANGELOG.md', `# Changelog\n`);
-  const entradas = [{
-    capacidad: 'save-to-legacy',
-    fecha: '2026-10-06',
-    diasSinUso: 20,
-    razon: 'sin rastro en 20 dias',
-    reemplazo: 'save-to-lore',
-  }];
-  ejecutaRetiro(root, entradas);
-  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-  assert.match(changelog, /save-to-legacy/);
-  assert.match(changelog, /migracion.*save-to-lore/i);
-  assert.match(changelog, /20 dias/);
-});
-
-test('end-to-end: un arbol con Pista en lore/ deja save-to-lore como ejercida', () => {
-  const { root, cleanup } = arbolTemporal();
-  test.after(cleanup);
-  escribe(root, 'skills/save-to-lore/SKILL.md', `---\nname: save-to-lore\n---\n# Save\n`);
-  escribe(root, 'lore/principios.md', `# Principios\n\n## Una leccion — \`confirmed\`\n\n**Pista.** ...\n`);
-  const r = ejecutaStaleLore(root, { dryRun: true });
-  const evaluada = r.evaluadas.find((x) => x.capacidad === 'save-to-lore');
-  assert.equal(evaluada.nuncaEjercida, false);
-  assert.equal(evaluada.encontrado, true);
+test('la tabla de la skill nombra las nueve capacidades y dice sin detector donde el código no tiene', (t) => {
+  const skill = readFileSync(join(kit, 'skills', 'stale-lore', 'SKILL.md'), 'utf8'), filas = [...skill.matchAll(/^\| `([a-z-]+)` \| (.+) \|$/gm)].map(([, nombre, que]) => [nombre, /^\*\*no detector/.test(que)]);
+  assert.deepEqual(filas.map(([nombre]) => nombre).sort(), leeCapacidadesCentrales(kit));
+  const r = informeStaleLore({ kit, arbol: arbol(t, { 'FASES.md': '# F\n' }) });
+  for (const [nombre, sinDetector] of filas) assert.equal(de(r, nombre).sinDetector, sinDetector, nombre);
+  assert.doesNotMatch(skill, /marcaEjercido|ejecutaRetiro|kernel 0\.1|umbralDias|7 days/);
 });

@@ -57,7 +57,9 @@ for (const f of informe) (porTipo[f.tipo] ??= []).push(f);
 /* Dónde se define el comportamiento del bot depende de si está empaquetado, y el bot SIN
  * empaquetar es el caso por defecto: ahí no hay skill y la ley vive en su contrato. Nombrar
  * «la skill» siempre mandaba al lector, en el caso más común, a un archivo que no existe. */
-const contrato = fs.existsSync(path.join(RAIZ, 'CLAUDE.md')) ? '`CLAUDE.md`' : '`AGENTS.md`';
+// Un `CLAUDE.md` que solo trae `@AGENTS.md` es un puntero: la ley está en el otro.
+const claude = path.join(RAIZ, 'CLAUDE.md');
+const contrato = fs.existsSync(claude) && !/^\s*@AGENTS\.md\s*$/.test(fs.readFileSync(claude, 'utf8')) ? '`CLAUDE.md`' : '`AGENTS.md`';
 const LEY = fs.existsSync(path.join(RAIZ, 'skills')) ? 'la skill del bot' : `el ${contrato} del bot`;
 
 const tabla = `# Enrutamiento — a qué Lore va cada tarea
@@ -139,4 +141,10 @@ console.log(`\n${revisar ? '(revisión, no se escribió nada) ' : ''}` +
 if (!revisar) {
   console.log(`Tabla de enrutamiento → lore/enrutamiento.md`);
   console.log(`Acceso a los árboles vivos → .claude/settings.local.json (${vivos.length} directorio(s))`);
+  // OpenCode guarda sus permisos en su propia configuración: aquí se imprime la orden, y quien la corre ve cada árbol que concede.
+  if (vivos.length) {
+    const entrada = path.join(require('os').homedir(), '.lore-plugin', 'entry', 'opencode', 'scripts', 'lore-cli.mjs').replace(/\\/g, '/');
+    console.log(`En OpenCode, ese acceso se concede con:\n  node "${entrada}" opencode-permissions --project "${RAIZ.replace(/\\/g, '/')}" ` +
+                vivos.map(d => `--allow "${d}"`).join(' ') + ' --write');
+  }
 }

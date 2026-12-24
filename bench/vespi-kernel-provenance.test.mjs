@@ -33,7 +33,9 @@ const VENDORED = kernelModules(kernelDir);
 // Dónde vive la fuente canónica, para leer los bytes EN el commit fijado y no desde el directorio
 // de trabajo, que puede estar adelantado, atrasado o sucio. Es relativo a propósito: nada de rutas
 // absolutas de una máquina en un archivo que se distribuye. Se puede anular con VESPI_KERNEL_ROOT o VESPI_KERNEL_DIR (la misma variable que usa method-provenance).
-const kernelRoot = [process.env.VESPI_KERNEL_ROOT, process.env.VESPI_KERNEL_DIR, resolve(kit, "..", "..", "..", "founder", "proyectos", "vespi", "kernel")]
+// Las dos variables admiten una ruta o una URL file:, como en method-provenance: leerla de una sola forma dejaba estas tres sin correr en el corte.
+const comoRuta = (valor) => valor?.startsWith("file:") ? fileURLToPath(valor) : valor;
+const kernelRoot = [comoRuta(process.env.VESPI_KERNEL_ROOT), comoRuta(process.env.VESPI_KERNEL_DIR), resolve(kit, "..", "..", "..", "founder", "proyectos", "vespi", "kernel")]
   .find((candidate) => candidate && existsSync(join(candidate, ".git")));
 
 // H18: sin la fuente canonica, estas tres preguntas no tienen respuesta, y un `t.skip` callado
@@ -52,11 +54,11 @@ if (!kernelRoot) {
     ""].join(" ") + String.fromCharCode(10));
 }
 
-export function exigirFuente(t, que, { hayFuente = Boolean(kernelRoot), esCI = process.env.CI === "true" } = {}) {
+export function exigirFuente(t, que, { hayFuente = Boolean(kernelRoot), esCI = process.env.CI === "true" || process.env.LORE_RELEASE_GATE === "1" } = {}) {
   if (hayFuente) return true;
   const motivo = `${MARCA_SIN_FUENTE}: ${que} necesita el repositorio canonico del kernel, que no esta en esta corrida`;
   if (esCI) {
-    assert.fail(`${motivo}. En CI esto es un fallo a proposito: dejar la verificacion sin correr no puede pasar inadvertido.`);
+    assert.fail(`${motivo}. En CI y en el corte esto es un fallo a proposito: dejar la verificacion sin correr no puede pasar inadvertido.`);
   }
   t.diagnostic(motivo);
   return t.skip(motivo);
@@ -184,8 +186,8 @@ test("H18: la procedencia dice que no se verificó, con su razón, y en CI el sa
     "las tres comprobaciones que necesitan Git pasan por la misma guarda");
   assert.equal((fuente.match(/t\.skip\(motivo\)/g) ?? []).length, 1,
     "el unico salto del archivo es el de la guarda, que declara el motivo antes de saltar");
-  assert.match(fuente, /process\.env\.CI === "true"/,
-    "en CI la falta de la fuente canonica es un fallo, no un salto");
+  assert.match(fuente, /process\.env\.CI === "true" \|\| process\.env\.LORE_RELEASE_GATE === "1"/,
+    "en CI y en el corte la falta de la fuente canonica es un fallo, no un salto");
 });
 
 test("H18b: sin la fuente canonica el salto dice su motivo, y en CI es un fallo", async () => {

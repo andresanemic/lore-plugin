@@ -4,6 +4,8 @@ const HERRAMIENTAS = {
   write: { nombre: "Write", campo: "file_path", de: ["filePath", "path"] },
   edit: { nombre: "Edit", campo: "file_path", de: ["filePath", "path"] },
   apply_patch: { nombre: "apply_patch", campo: "command", de: ["patchText"] },
+  // La documentación de OpenCode la llama así.
+  patch: { nombre: "apply_patch", campo: "command", de: ["patchText"] },
 };
 
 export function alVocabularioDelKit(tool, args) {

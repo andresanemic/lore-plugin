@@ -1,5 +1,6 @@
 // R16 (RC4, obligatoria): la guardia clasifica cada destino en propio / ajeno / desconocido.
 // Diseño: bots/proyectos/bot-lus-lore/specs/012-rc4/diseno-guardia-r16.md
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -44,7 +45,7 @@ test("R16: un árbol gobernado hermano que el enrutamiento no declara es ajeno y
   const own = join(hive, "bot"); put(own, "lore/principios.md");
   const other = join(hive, "otro"); put(other, "lore/principios.md");
   assert.equal(classifyWrite(own, join(other, "lore", "principios.md")), "foreign");
-  assert.match(jurisdictionBlock(own, "Edit", { file_path: join(other, "lore", "principios.md") }) ?? "", /jurisdicci/i);
+  assert.match(jurisdictionBlock(own, "Edit", { file_path: join(other, "lore", "principios.md") }) ?? "", /es de otro árbol/);
 });
 
 test("R16: un árbol que el enrutamiento declara sigue siendo ajeno para escritura", () => {

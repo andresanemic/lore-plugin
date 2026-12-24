@@ -51,10 +51,9 @@ test("tirarMultiples con la fuente no repite cartas", () => {
   assert.ok(varias.every((c) => c.fuente === FUENTE));
 });
 
-test("el resto del mazo sigue intacto: las fuentes previas no cambian", () => {
-  const fuentes = listarFuentes();
-  for (const previa of ["Eno", "Schmidt", "Simondon", "Camus", "Los Picantes"]) {
-    assert.ok(fuentes.includes(previa), `desaparecio la fuente previa ${previa}`);
-  }
-  assert.equal(cargarBaraja().total, 45 + ACORDADAS);
+test("la baraja del kit son las 48 cartas del Entre y nada más", () => {
+  const { cartas, total } = cargarBaraja();
+  assert.equal(total, ACORDADAS);
+  assert.deepEqual(listarFuentes(), [FUENTE]);
+  assert.deepEqual(cartas.map((c) => c.id), Array.from({ length: ACORDADAS }, (_, i) => `entre-${i + 1}`));
 });

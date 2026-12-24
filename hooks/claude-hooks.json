@@ -1,0 +1,19 @@
+{
+  "description": "Eventos que solo tiene Claude Code. Los que comparte con Codex están en hooks.json.",
+  "hooks": {
+    "PostToolUseFailure": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs\" post_tool_use",
+            "shell": "bash",
+            "async": false,
+            "commandWindows": "node -e \"const p=require('path'),u=require('url');const f=p.join(process.env.CLAUDE_PLUGIN_ROOT,'hooks','codex-guard.mjs');process.argv=[process.argv[0],f,...process.argv.slice(1)];import(u.pathToFileURL(f).href)\" post_tool_use"
+          }
+        ]
+      }
+    ]
+  }
+}

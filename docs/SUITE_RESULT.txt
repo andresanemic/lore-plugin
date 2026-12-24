@@ -1,11 +1,13 @@
-Lore Plugin 2.5.0 local candidate suite result
-Date (UTC): 2026-10-06T21:03:35.644Z
-Node version: v24.15.0
-Base HEAD SHA: 3779b0ea581401fba41cd7e481ba3b5825ea2c87
-Working tree with uncommitted repairs; final manifest identifies exact distributed bytes.
-Command: node scripts/test-release.mjs
-Tests: 965
-Passed: 960
+Lore Plugin kit suite result
+Version: 2.6.2-rc.2
+Date (UTC): 2026-12-24T20:50:13.257Z
+Node version: v24.22.1
+HEAD SHA: 9bb0ab86f0cb7ed760222313340c233645bef47f
+The HEAD SHA is the commit the suite ran on: the parent of the commit that stores this file.
+Command: node scripts/test-release.mjs --release
+Tests: 2242
+Passed: 2235
 Failed: 0
-Skipped: 5
-Mandatory canonical regression: 15/15 passed. Fixture session IDs isolated by run UUID; prior failing full logs preserved.
+Skipped: 7
+Todo: 0
+Cancelled: 0

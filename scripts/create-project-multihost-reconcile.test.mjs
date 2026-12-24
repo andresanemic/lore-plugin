@@ -16,10 +16,10 @@ const walk = async (root, dir = root) => {
   return result;
 };
 
-test("create-project specifies one AGENTS.md contract and a Claude import pointer", async () => {
+test("create-project specifies one canonical contract, named as the area's, and a one-line pointer", async () => {
   const body = await readFile(skillPath, "utf8");
-  assert.match(body, /exactly one canonical contract: `AGENTS\.md`/i);
-  assert.match(body, /CLAUDE\.md[\s\S]{0,100}@AGENTS\.md/);
+  assert.match(body, /exactly one canonical contract, `\{\{AREA_CONTRACT_FILE\}\}`/i);
+  assert.match(body, /@AGENTS\.md` in `CLAUDE\.md/);
   assert.match(body, /pointer adds no criteria/i);
   assert.doesNotMatch(body, /exactly one of `CLAUDE\.md` or `AGENTS\.md`/);
 });

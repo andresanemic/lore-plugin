@@ -8,7 +8,7 @@ description: >-
 
 > Invoke with the Skill tool as `create-area`, or with the phrases «create a work area for X» / «quiero trabajar un dominio con Lore».
 
-> Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. This requirement overrides requests to copy them literally.
+> Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. This requirement overrides requests to copy them literally.
 
 You are writing the same rule into a third repository. Not copying it — rewriting it, slightly
 differently each time, because you half-remember how you phrased it last time. In six months those
@@ -96,23 +96,19 @@ becomes criteria until it is distilled.
 
 Present the design and **wait for explicit approval** before step 2.
 
-**Then, at this same threshold, run the agreement — it is available here, never in the way.** The
-person asking to create something directly gets the work built *with the agreement offered*, not
-instead of it and not before the artifact:
+**Then, at this same threshold, run the agreement — available, never in the way.** `LORE_CLI`: this host's `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`.
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs aviso --raiz "{{PATH}}" --desde <kit-version-anterior>
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs primera-vez --raiz "{{PATH}}" --sesiones <n>
+node "$LORE_CLI" acuerdo aviso --raiz "{{PATH}}" --desde <kit-version-anterior>
+node "$LORE_CLI" acuerdo primera-vez --raiz "{{PATH}}" --sesiones <n>
 ```
 
 Say the `aviso` message once, in plain language, only when the command returns one — it names
 Vespi, what it can do, and the invitation to set limits. **Showing it approves nothing:** on a tree
 where nobody agreed to anything, the answer to "is there an agreement here" stays *no*.
 
-Both commands run here, **before `{{PATH}}` exists** (step 2 creates it), and neither needs
-anything on disk: the message and the offer are computed and returned either way. `rastro: false`
-in the `aviso` output means there was nowhere yet to note the notice was shown, so it may show
-again — the message still arrives, and nothing creates the folder for you.
+Both commands run here, **before `{{PATH}}` exists** (step 2 creates it). `rastro: false` in the
+`aviso` output means there was nowhere yet to note the notice was shown, so it may show again.
 
 When `primera-vez` returns `ofrece: true`, offer the agreement and **start with the why** — what
 this area is for, in the person's own words and yours — before the dials (`intensidad`
@@ -138,7 +134,7 @@ Resulting structure:
 
 ```
 {{PATH}}\
-  {{CONTRACT_FILE}}      → the one area contract (pointers to lore/, how work is done here)
+  {{CONTRACT_FILE}}      → the one area contract, with its pointer beside it (§4)
   FASES.md               → project registry (path + status + internal phase)
   lore\
     index.md             → map of the area's modules
@@ -179,13 +175,13 @@ another person's Notion bases, house style or corpus into the kit. Every `_start
 **structural** floor — the same one a later user of this kit must receive:
 
 1. `{_starter/{{CONTRACT_FILE}}.template.md}` and `{_starter/FASES.md}` both exist.
-2. The contract carries `<!-- lore:always-on -->` with exactly four things, under 25 lines: what
+2. The contract carries `<!-- lore:always-on -->` with four things, under 25 lines: what
    Lore governs; where it lives (relative paths); where `FASES.md` lives; the signal to invoke the
    skill. Rules and ceiling are in `use-lore`.
 3. A **project** starter inherits area modules by `../../../lore/<module>.md`, never by copy.
-4. A **bot** starter (this area is `bots`) is the bot variant: `canon/` + `lore/enrutamiento.md` +
-   `FASES.md`. It does not list federated Lores one by one, and it does not put `identidad.md` in
-   the block in place of `canon/`.
+4. A **bot** starter (this area is `bots`) is the bot variant: its own `lore/`,
+   `canon/` + `lore/enrutamiento.md`, sibling trees and `FASES.md`. It never lists federated Lores, nor
+   puts `identidad.md` first.
 5. Present tense says **threshold**, never `HARD-GATE`.
 6. Nothing teaches wrapping the artifact as a shareable plugin. Packaging is crystallization.
 
@@ -212,13 +208,14 @@ another person's Notion bases, house style or corpus into the kit. Every `_start
 Antes de decir "listo", se recorre lo escrito con ojos de extraño: ¿tiene sentido lo que un
 usuario nuevo encontraría aquí?
 
-- Verify the area and starter each contain exactly one contract file. Do not generate both names by
-  default. If the user needs both hosts, offer Codex's `project_doc_fallback_filenames` setting or,
-  only with explicit approval, a minimal pointer adapter.
+- Verify the area has one full contract and, for the other hosts, a one-line pointer beside it:
+  `@AGENTS.md` in `CLAUDE.md`, or ``Open `CLAUDE.md`: this tree's contract is there.`` in `AGENTS.md`.
+  Never two full contracts; the starter holds only its template. For a single file, offer Codex's
+  `project_doc_fallback_filenames`.
 - Verify the **floor** on both contracts (area + `_starter/`): one `<!-- lore:always-on -->` block,
   four things, ≤ 25 lines; `FASES.md` named outside `lore/`; no `HARD-GATE` in present tense; no
-  plugin wrap. A project starter points at `../../../lore/`. A `bots` starter points at `canon/`
-  and `lore/enrutamiento.md`. (The floor itself is defined in §3b.)
+  plugin wrap. A project starter points at `../../../lore/`. A `bots` starter points at `canon/`,
+  its own `lore/`, `enrutamiento.md` and sibling trees. (The floor itself is defined in §3b.)
 - Verify no unresolved `{{TOKEN}}` remains in any file.
 - Verify every `index.md` link resolves to a present file.
 - Report the created structure and the **next step** (create a project with `create-project`, or
@@ -441,8 +438,8 @@ These are **project** templates the area stamps — they carry `{{PROJECT_TOKENS
 ### `_starter/` when this area is `bots` (bot variant)
 
 `create-bot` writes the live contract from its own skill. This starter is the floor that skill
-must not fall below, and what `create-project` would stamp if invoked in this area. Same four
-things, same 25-line ceiling — `canon/` and the routing table, never the federated Lores.
+must not fall below. Same 25-line ceiling — `canon/`, its own Lore and the routing table, never the
+federated Lores.
 
 ```markdown
 # {{CONTRACT_FILE}} — {{PROJECT_TITLE}}
@@ -450,14 +447,18 @@ things, same 25-line ceiling — `canon/` and the routing table, never the feder
 > Source of truth for AI agents in this bot. Read fully before any task.
 > **{{PROJECT_TITLE}}** — {{PROJECT_DESCRIPTION}}
 > State and plan live in **`FASES.md`**. Inherited standard: the `bots` area Lore.
-> When the bot opens a session it declares what it loaded, in one short line (Spanish canonical form: `Contrato, Lore y FASES cargados`) — only after the opening hook confirms by staying silent; if the hook speaks, repair first. Where no hook runs, open the three bodies yourself, then declare what you opened. Render the line in the user's language; the fixed part is the meaning and the three bodies.
+> When the bot opens a session it declares what it loaded, in one short line (Spanish canonical form: `Contrato, Lore y FASES cargados`) after opening the three bodies. It declares what it opened and names any body it could not open. Render the line in the user's language; the fixed part is the meaning and the three bodies.
 
 <!-- lore:always-on -->
 ## The criteria this bot carries
 - `canon/` — what the bot **is**. Loaded before the first decision, always. Lives next to the contract.
+- `lore/index.md` — the map of this bot's own Lore: `lore/identidad.md`, `lore/principios.md` and its
+  modules. Read at opening; a module is opened when the task calls for it.
 - `lore/enrutamiento.md` — **the routing table**: which body of criteria answers which task, and
   where it lives. Consulted there, never from memory.
 - `FASES.md` — state, outside `lore/`. It advances; the criteria persists.
+- **Sibling trees:** for each one the task routes to, its full triplet — contract, `lore/` through its
+  index, `FASES.md` — before deciding. The host never injects them. <!-- lore:triplet -->
 
 > A pointer that does not resolve does not stop the work: work with the canon and **say which
 > project's criteria is missing**. A missing canon does stop it.

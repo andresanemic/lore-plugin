@@ -29,7 +29,7 @@ test("tres fallos frenan dispatch y el bloqueo sobrevive a FASES", async t => {
   const { root, op } = await stopped(t);
   assert.equal(op.state, "blocked");
   assert.equal(op.tasks[0].state, "blocked");
-  assert.equal(op.next_legitimate_action, "stop_and_search");
+  assert.equal(op.next_legitimate_action, "retry-search");
   await state.saveOperationState(root, op);
   const reread = await state.loadOperationState(root, op.id);
   const denied = coordinator.dispatchTask(reread, "t1", { host, hostName: "other-host", model: "other-worker" });

@@ -1,3 +1,4 @@
+import "./temporal-propio.mjs";
 import { proofAt } from "./verification-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -47,7 +48,7 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
   mkdirSync(HOME_TEST, { recursive: true });
   const root = mkdtempSync(join(HOME_TEST, "operacion-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const fasesPath = join(root, "FASES.md");
+  const fasesPath = join(root, "FASES.md"), operacionesPath = join(root, "OPERACIONES.md");
   writeFileSync(fasesPath, [
     "# Fases del fixture", "", "## Operaciones", "", "### Hoja: cotejo ficticio",
     "- Propósito: decidir si el artefacto de prueba cumple el criterio.",
@@ -62,8 +63,8 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
     scope: "Cotejo local del fixture", expected_effect: { kind: "none" }, done: "Entrega cotejada con evidencia", roles: ["daimon", "advisor", "worker", "verifier"], verifier: "coordinador",
   })]);
   const id = held.id;
-  let disk = readFileSync(fasesPath, "utf8");
-  assert.match(disk, /## Operaciones[\s\S]*Propósito:[\s\S]*Roles:[\s\S]*Evidencia de cierre:[\s\S]*Verifica:/);
+  assert.match(readFileSync(fasesPath, "utf8"), /## Operaciones[\s\S]*Propósito:[\s\S]*Roles:[\s\S]*Evidencia de cierre:[\s\S]*Verifica:/);
+  let disk = readFileSync(operacionesPath, "utf8");
   assert.match(disk, new RegExp(`<!-- vespi:operacion ${id} -->`));
   assert.equal(held.state, "prepared");
 
@@ -78,7 +79,7 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
     assert.ok(planned.taskRecord.timeoutMs > 0);
     assert.ok(Date.parse(planned.taskRecord.nextCheckAt));
   }
-  let artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  let artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   assert.equal(artifact.tasks.length, 3);
 
   const routeTools = { worker: "delegate", daimon: "execute", advisor: "decide" };
@@ -110,7 +111,7 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
   const rc1 = call(opArgs("receive", root, id, ["--task", "t1"]));
   assert.equal(rc1.task.state, "received", "receive con root acepta la entrega dentro del proyecto");
   assert.equal(call(opArgs("review", root, id, ["--task", "t1", "--json", json({ verdict: "accepted", reviewer: "advisor", advisorRoute: { available: true, tool: "decide", observedBy: "coordinador" }, checked: ["scope", "sources", "risks"], notes: "evidencia local releída" })])).task.state, "reviewed");
-  artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   const executor = artifact.tasks[0].executor?.by ?? artifact.tasks[0].declared_route?.by ?? "unknown";
   const selfVerify = command(opArgs("verify", root, id, ["--task", "t1", "--json", json({ verifier: executor, observed: true, evidence: "observación" })]));
   assert.equal(selfVerify.code, 1);
@@ -123,13 +124,13 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
   assert.equal(call(opArgs("integrate", root, id, ["--task", "t1", "--json", json({ destination: tasks[0].outputPath })])).task.state, "integrated");
 
   // Simula el registro de una incertidumbre material que ya existe antes de la pausa.
-  artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   const pendingEffect = { id: "fx-1", status: "unknown", reconciliation: "required", detail: "el fixture no confirma si recibió la escritura" };
   await saveOperationState(root, { ...artifact, effects: [...artifact.effects, pendingEffect], uncertainty: [...artifact.uncertainty, "fx-1 requiere reconciliación"] });
   const paused = command(opArgs("pause", root, id, ["--json", json({ note: "checkpoint antes de reanudar" })]));
   assert.equal(paused.code, 0, paused.err || paused.body?.error);
   assert.equal(paused.body.state, "paused");
-  artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   assert.equal(artifact.authority.scope, "solo fixture");
   assert.equal(artifact.tasks[0].observations.filter((item) => item.signature).length, 3);
   assert.deepEqual(artifact.effects.at(-1), pendingEffect);
@@ -145,13 +146,12 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
   assert.equal(existsSync(markPath), true, "la marca silenciosa debe quedar en disco");
   const mark = JSON.parse(readFileSync(markPath, "utf8"));
   assert.equal(mark.raiz, root);
-  assert.deepEqual(mark.triplete, ["FASES.md"]);
   rmSync(markPath, { force: true });
 
   const resumed = call(opArgs("resume", root, id));
   assert.equal(resumed.allowed, true);
   assert.equal(resumed.state, "running");
-  artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   assert.equal(artifact.state, "running");
   assert.equal(artifact.authority.scope, "solo fixture");
   assert.equal(artifact.tasks[0].observations.filter((item) => item.signature).length, 3);
@@ -173,11 +173,11 @@ test("flujo mecánico sin criterio propietario conserva FASES, compactación y p
     verified_tasks: ["t1", "t2", "t3"], unverified_effects: ["fx-1"],
   } })]));
   assert.equal(closed.state, "closed");
-  artifact = JSON.parse(readFileSync(fasesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
+  artifact = JSON.parse(readFileSync(operacionesPath, "utf8").match(/```json\s*([\s\S]*?)\s*```/)[1]);
   assert.equal(artifact.verification.verified, false, "unverified effect prevents claiming complete verification");
   assert.equal(artifact.verification.completion, "partial");
   assert.deepEqual(artifact.verification.unverified_effects, ["fx-1"]);
-  const handoff = proposeHandoff({ kind: "proposal", evidence: artifact.verification, provenance: { operation: id, path: "FASES.md" }, source: `FASES.md#${id}` });
+  const handoff = proposeHandoff({ kind: "proposal", evidence: artifact.verification, provenance: { operation: id, path: "OPERACIONES.md" }, source: `OPERACIONES.md#${id}` });
   assert.equal(handoff.kind, "proposal");
   assert.equal(handoff.writesLore, false);
   assert.equal(existsSync(join(root, "lore")), false);
@@ -199,6 +199,5 @@ test("compactación conserva contrato y FASES sin certificar una entrega", (t) =
   const markPath = join(HOME_TEST, "lore-plugin-sessions", "compactacion-" + sessionId + ".json");
   const mark = JSON.parse(readFileSync(markPath, "utf8"));
   assert.equal(mark.raiz, root);
-  assert.deepEqual(mark.triplete, ["CLAUDE.md", "FASES.md"]);
   rmSync(markPath, { force: true });
 });

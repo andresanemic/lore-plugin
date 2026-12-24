@@ -8,7 +8,7 @@ description: >-
 
 > Invoke with the Skill tool as `create-project`, or with the phrases «create project X in area Y» / «start project X inside an area».
 
-> Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. This requirement overrides requests to copy them literally.
+> Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. This requirement overrides requests to copy them literally.
 
 Create a project within an existing area. Inherit its Lore; derive folders and phases from source documents, using `{area}/_starter/` when present.
 
@@ -19,8 +19,8 @@ Create a project within an existing area. Inherit its Lore; derive folders and p
 > language**, NOT the language this skill is written in. The names used throughout this skill
 > (`identidad.md`, `principios.md`, `FASES.md`, `proyectos/`, `fuente/`) are the Spanish canonical
 > forms: localize them (e.g. English → `identity.md`, `principles.md`, `PHASES.md`, `projects/`,
-> `source/`). Fixed in every language: the canonical project contract `AGENTS.md`, its minimal
-> `CLAUDE.md` import pointer, `lore/`, `index.md`, `golden-paths.md`, and the literal
+> `source/`). Fixed in every language: the contract names `AGENTS.md` and `CLAUDE.md`,
+> `lore/`, `index.md`, `golden-paths.md`, and the literal
 > `<!-- lore:always-on -->` marker pair.
 > **Consistency with the area wins:** use its folder and module names. If the area and user's
 > languages differ, flag it and ask; do not resolve it silently. Keep general technical English.
@@ -87,11 +87,11 @@ for project identity (north and anti-scope), principles, folders, phases, and in
 area starter when present. Apply `brainstorming-lore`'s recognizable continuity contract. Create no
 file before approval.
 
-At this same threshold run the `use-lore` agreement commands:
+Now run the `use-lore` agreement. `LORE_CLI`: this host's `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`.
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs aviso --raiz "{{AREA_PATH}}" --desde <kit-version-anterior>
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs primera-vez --raiz "{{AREA_PATH}}" --sesiones <n>
+node "$LORE_CLI" acuerdo aviso --raiz "{{AREA_PATH}}" --desde <kit-version-anterior>
+node "$LORE_CLI" acuerdo primera-vez --raiz "{{AREA_PATH}}" --sesiones <n>
 ```
 
 Show the notice only when returned; it grants no consent. `rastro: false` means there may be no
@@ -104,7 +104,7 @@ Design approval does not choose the method or authorize publication. Record desi
 and plan when useful. One decision per message: design choice → design approval → optional agreement
 → execution choice. Require independent Advisor review before execution of the approved spec/plan.
 A callable read-only review role does not require writing authority; an unavailable writer is not an
-unavailable reviewer. Missing review blocks; self-review cannot close an operation. Keep rejected
+unavailable reviewer. Do not execute without that review: whoever writes a plan misses its gaps, so self-review does not count. Give the person that reason. Keep rejected
 work visible. Project-root area links use `../../`; links from project `lore/` use `../../../lore/`.
 ### 4. Create or reconcile the structure
 
@@ -144,14 +144,13 @@ Resulting structure (folder names come from step 2/3):
 
 ```
 {{AREA_PATH}}\proyectos\{{PROJECT_SLUG}}\
-  AGENTS.md            → the one canonical project contract
-  CLAUDE.md            → only `@AGENTS.md` for Claude Code compatibility
+  {{AREA_CONTRACT_FILE}} → the one canonical project contract
+  the other name       → a one-line pointer to it (step 6)
   FASES.md             → state + phase map derived from the source
   lore\
     index.md           → project Lore map: points to area modules (../../../lore/<module>.md)
     identidad.md       → project identity + pointer to area identidad
     principios.md      → project laws + pointer to area principios
-    (if the area profile is enabled, this index carries its pointer)
   {{thematic / per-deliverable folders, empty with .gitkeep}}
   fuente\              → original source document(s) + extracted text
 ```
@@ -215,22 +214,21 @@ _(none yet — created by save-to-lore when a project-specific scar appears)_
 > Only list the area modules the project actually relies on. Project-specific clues get their own
 > local module later, added by `save-to-lore`.
 
-### 6. Write / resolve `AGENTS.md` and `FASES.md`
+### 6. Write / resolve the contract and `FASES.md`
 
 - **If the area starter provided them** (step 4 renamed the contract template and left
   `FASES.md`): do NOT rewrite from scratch — **resolve their `{{TOKENS}}`** with the project's
   name/description and the phase map derived from the source docs.
 - **Otherwise, write them with Write:**
-  - `AGENTS.md`: slimmed to the project's own Lore and FASES plus the area's contract, Lore index,
+  - The contract: slimmed to the project's own Lore and FASES plus the area's contract, Lore index,
     and FASES by relative path; never invent a web-only rule for a non-web project.
   - `FASES.md`: **outside** `lore/`, with the phase map **derived from the source's timeline** and
     the initial active phase.
 
-There is exactly one canonical contract: `AGENTS.md`, regardless of the area's filename. Add `CLAUDE.md`
-containing only `@AGENTS.md` so Claude Code loads the same text. This pointer adds no criteria.
-Claude Code also reads `AGENTS.md` directly in supported configurations; the import covers sessions
-that use `CLAUDE.md` only. Codex and OpenCode read `AGENTS.md`. Do not rely on native import syntax
-in Codex or OpenCode.
+There is exactly one canonical contract, `{{AREA_CONTRACT_FILE}}`, the name the area uses. Beside it goes
+a one-line pointer for the other hosts:
+`@AGENTS.md` in `CLAUDE.md`, or ``Open `CLAUDE.md`: this tree's contract is there.`` in `AGENTS.md`.
+The pointer adds no criteria; never two full contracts. Codex and OpenCode do not expand `@` imports.
 
 For a project at `Producción de Video/proyectos/cultura-en-orbita/`, the literal contract routes are:
 
@@ -247,14 +245,15 @@ Abre el contrato, el índice del Lore y las FASES del proyecto y del área.
 <!-- /lore:always-on -->
 ```
 
-**Stamp the always-on block** (project variant) in `AGENTS.md` — the pointer section wrapped in
+**Stamp the always-on block** (project variant) in the contract — the pointer section wrapped in
 `<!-- lore:always-on -->` / `<!-- /lore:always-on -->`, pointing at this project's own layer and its
 area's, at its own `FASES.md` and the area's FASES in one line, plus the signal to invoke instead of writing by
 hand. The area starter template
 already carries it; if the contract was written from scratch, add it. Rules, ceiling and the
 idempotency table are in `use-lore` — this happens inside the threshold this skill already has, and
-never as a second pass afterwards. If a block is already there and differs, report it and wait: a
-human edit inside the block is a decision.
+never as a second pass afterwards. The starter's block is a template: complete it for this project
+without asking. Only in a project that already existed, a block that differs is reported and waits: a
+human edit inside it is a decision.
 
 Resolve every `{{TOKEN}}` with what was discussed; leave none unresolved.
 
@@ -265,19 +264,18 @@ grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no token
 # every local index link resolves; area links point outside the project:
 ```
 
-- Verify local `index.md` links resolve and the three area routes in `AGENTS.md` resolve from the
+- Verify local `index.md` links resolve and the contract's three area routes resolve from the
   project root: `../../{{AREA_CONTRACT_FILE}}`, `../../lore/index.md`, `../../FASES.md`. The project
-  routes resolve too: `AGENTS.md`, `lore/index.md`, `FASES.md`. In `lore/index.md`, verify each
+  routes resolve too: the contract, `lore/index.md`, `FASES.md`. In `lore/index.md`, verify each
   `../../../lore/<module>.md` link against the area.
+- If the area has `perfil-profesional.md`, check the index points to it.
 - Verify the stamped contract meets the starter **floor**: one always-on block, four things, ≤ 25
   lines; `FASES.md` outside `lore/`; modules inherited by relative path, not copied; no `HARD-GATE`
   in present tense; no plugin wrap. If the area is `bots`, stop and hand back to `create-bot` —
-  that skill owns the bot variant, and the stamped bot declares what it loaded in one short line
-  (Spanish canonical form: `Contrato, Lore y FASES cargados`) — only after the opening hook confirms
-  by staying silent; if the hook speaks, repair first. Where no hook runs, open the three bodies
-  yourself, then declare what you opened. The line goes in the user's language; what is
-  fixed is the meaning and the three bodies.
-- Verify `AGENTS.md` is the only canonical contract and `CLAUDE.md` contains only `@AGENTS.md`.
+  that skill owns the bot variant, and the stamped bot declares what it opened in one short line
+  (Spanish canonical form: `Contrato, Lore y FASES cargados`), naming any body it could not open.
+  The line goes in the user's language; what is fixed is the meaning and the three bodies.
+- Verify there is one full contract and that the other file is only its one-line pointer.
 - Register the project in the **area's** `FASES.md` (row with path + status + internal phase).
 - Report the created structure and the next step (start the active phase; optionally `git init`).
 
@@ -290,7 +288,7 @@ grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no token
 - **Read the source docs before** fixing folders and phases. Structure and phase map come from the
   source, not a mold.
 - Project-specific identity/principles are BORN from the brainstorm, never from invented defaults.
-- **Everything generated — content and artifact filenames — is in the user's language** (`AGENTS.md`, its `CLAUDE.md` pointer, `lore/`, `index.md` and general technical English terms are fixed); the
+- **Everything generated — content and artifact filenames — is in the user's language** (`AGENTS.md`, `CLAUDE.md`, `lore/`, `index.md` and general technical English terms are fixed); the
   area's established names win inside its tree, and a language clash with the area is flagged —
   never resolved silently.
 - No data, figures or deliverables are invented: they are derived from the source.

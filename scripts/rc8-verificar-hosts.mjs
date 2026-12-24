@@ -5,6 +5,8 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { codexInstalledCopies, opencodeKitRoot } from "./copia-completa.mjs";
+import { LOCAL_CHAIN, OPENCODE_PLUGIN, archivosDelKit, localEntryPaths } from "./installer.mjs";
 import { bodyAfterHeader, declaredBranch, declaredCommit, kernelDirOf, kernelModules } from "./kernel-inventory.mjs";
 
 const scriptRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -52,20 +54,50 @@ export function hashTree(root) {
   return { digest: hash.digest("hex"), files };
 }
 
-function installedHosts(home) {
-  const installedManifest = join(home, ".claude", "plugins", "installed_plugins.json");
-  let claudeRoot = null;
-  if (existsSync(installedManifest)) {
-    const entries = json(installedManifest).plugins?.["lore@lore-plugin"];
-    if (Array.isArray(entries) && entries.length === 1 && typeof entries[0]?.installPath === "string") {
-      claudeRoot = entries[0].installPath;
-    }
-  }
+/** Las copias que Claude Code tiene instaladas: una por ámbito, y cada carpeta una sola vez. */
+function claudeRoots(home) {
+  const manifest = join(home, ".claude", "plugins", "installed_plugins.json");
+  if (!existsSync(manifest)) return [];
+  const entries = json(manifest).plugins?.["lore@lore-plugin"];
+  return Array.isArray(entries) ? [...new Set(entries.map((entry) => entry?.installPath).filter((path) => typeof path === "string").map((path) => resolve(path)))] : [];
+}
+
+/** Los archivos del kit que en `root` faltan o traen otro contenido. Una carpeta puede llevar el número de la versión y no su contenido. */
+function distintos(kitRoot, root, files) {
+  return files.filter((rel) => {
+    const [kit, instalado] = [kitRoot, root].map((base) => join(base, ...rel.split("/")));
+    return existsSync(kit) && !(existsSync(instalado) && sha256(readFileSync(kit)) === sha256(readFileSync(instalado)));
+  });
+}
+
+function installedHosts(home, { codexHome = join(home, ".codex"), version = null } = {}) {
+  const claudeRoot = claudeRoots(home)[0] ?? null;
+  // La carpeta de donde se instaló solo existe con el instalador del kit; con el marketplace del README, lo instalado es la caché.
+  const codexSource = join(home, ".agents", "plugins", "plugins", "lore");
+  const cached = codexInstalledCopies({ home, codexHome });
+  const buena = cached.find((copia) => copia.version === version), deOtroMercado = cached.find((copia) => copia.version === version && copia.marketplace !== "personal");
+  let fuente = null; try { fuente = json(join(codexSource, "package.json")).version ?? null; } catch { /* no hay instalación desde el clon */ }
+  // Una carpeta de un instalador anterior no manda sobre la copia buena que llegó por el marketplace.
+  const codexRoot = existsSync(codexSource) && (fuente === version || !deOtroMercado) ? codexSource : (buena ?? cached.at(-1))?.root ?? codexSource;
   return [
     { name: "OpenCode", packageRoot: null, versionReceiptPath: join(home, ".config", "opencode", "lore-plugin.json"), skillsRoot: join(home, ".config", "opencode", "skills"), kernelRoot: join(home, ".config", "opencode", "skills", "vespi", "core", "kernel"), retiredRoots: [join(home, ".config", "opencode", "skills")], sharedSkills: true },
-    { name: "Codex", packageRoot: join(home, ".agents", "plugins", "plugins", "lore"), skillsRoot: join(home, ".agents", "plugins", "plugins", "lore", "skills"), kernelRoot: join(home, ".agents", "plugins", "plugins", "lore", "skills", "vespi", "core", "kernel"), retiredRoots: [join(home, ".agents", "plugins", "plugins", "lore", "skills"), join(home, ".agents", "skills")] },
+    { name: "Codex", packageRoot: codexRoot, skillsRoot: join(codexRoot, "skills"), kernelRoot: join(codexRoot, "skills", "vespi", "core", "kernel"), retiredRoots: [join(codexRoot, "skills"), join(home, ".agents", "skills")] },
     { name: "Claude Code", packageRoot: claudeRoot, skillsRoot: claudeRoot ? join(claudeRoot, "skills") : null, kernelRoot: claudeRoot ? join(claudeRoot, "skills", "vespi", "core", "kernel") : null, retiredRoots: [claudeRoot ? join(claudeRoot, "skills") : null, join(home, ".claude", "skills")].filter(Boolean) },
   ];
+}
+
+/** El árbol de hooks: completo, o solo los archivos nombrados, que es lo que se instala en OpenCode. */
+function hooksDigest(root, names = null) {
+  if (!root) return null;
+  const files = hashTree(root).files, wanted = names ?? Object.keys(files);
+  return wanted.length && wanted.every((name) => files[name]) ? sha256(JSON.stringify([...wanted].sort().map((name) => [name, files[name]]))) : null;
+}
+const hooksRootOf = (host, home) => host.name === "OpenCode" ? join(home, ".config", "opencode", "plugin") : host.packageRoot && join(host.packageRoot, "hooks");
+const hookNamesOf = (host) => host.name === "OpenCode" ? OPENCODE_PLUGIN : null;
+/** La versión de la entrada local del host: el paquete que vive al lado de su CLI. */
+function entryVersionOf(home, name) {
+  const cli = localEntryPaths({ home })[{ OpenCode: "opencode", Codex: "codex", "Claude Code": "claude" }[name]];
+  try { return existsSync(cli) ? json(join(dirname(cli), "..", "package.json")).version ?? null : null; } catch { return null; }
 }
 
 function packageVersion(host) {
@@ -96,7 +128,7 @@ function sourceBodies(canonicalRoot, gitShow, kernelFiles, kernelDir) {
   return { head, branch, commit, results };
 }
 
-export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalKernelRoot = process.env.VESPI_KERNEL_ROOT ?? null, kernelHead = null, host: hostName = null, gitShow = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], { encoding: args[0] === "show" ? "buffer" : "utf8" }) } = {}) {
+export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalKernelRoot = process.env.VESPI_KERNEL_ROOT ?? null, kernelHead = null, codexHome = null, host: hostName = null, gitShow = (cwd, args) => execFileSync("git", ["-C", cwd, ...args], { encoding: args[0] === "show" ? "buffer" : "utf8" }) } = {}) {
   const expectedVersion = json(join(kitRoot, "package.json")).version;
   const expectedKernelVersion = readFileSync(join(kitRoot, "skills", "vespi", "core", "kernel", "SOURCE.md"), "utf8").match(/Vespi kernel \*\*(\d+\.\d+\.\d+)/)?.[1];
   if (!expectedVersion || !expectedKernelVersion) throw new Error("Could not read the package and vendored kernel versions");
@@ -110,7 +142,9 @@ export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalK
     throw new Error("Falta la raiz canonica del kernel: pasa --kernel-source <raíz> o define VESPI_KERNEL_ROOT.");
   }
   const source = sourceBodies(canonicalKernelRoot, gitShow, kernelFiles, kernelDirOf(kitRoot));
-  const availableHosts = installedHosts(resolve(home));
+  const matchesHooks = (root, names) => { const digest = hooksDigest(root, names); return digest !== null && digest === hooksDigest(join(kitRoot, "hooks"), names); };
+  const availableHosts = installedHosts(resolve(home), { codexHome: codexHome ?? join(resolve(home), ".codex"), version: expectedVersion });
+  const files = archivosDelKit(kitRoot);
   if (hostName && !availableHosts.some((host) => host.name === hostName)) {
     throw new Error(`Unknown host: ${hostName}; expected ${availableHosts.map((host) => host.name).join(", ")}`);
   }
@@ -134,7 +168,21 @@ export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalK
         : Buffer.alloc(0);
       return [file, !!host.kernelRoot && sha256(bodyAfterHeader(installed)) === source.results[file].hash];
     }));
-    return { ...host, version, kernelVersion, kernel, matchesRepo, installedSkillsSha256, matchesSkills, presentSkills: relevantPresent, missingSkills, retiredPresent, unexpectedSkills, sourceMatches };
+    const names = hookNamesOf(host), hooksMatch = matchesHooks(hooksRootOf(host, resolve(home)), names);
+    const entryVersion = entryVersionOf(resolve(home), host.name), entryMatches = entryVersion === expectedVersion;
+    // Lo que Codex ejecuta es su caché, no la carpeta de donde se instaló: se miran las dos.
+    const loaded = host.name !== "Codex" ? null : codexInstalledCopies({ home: resolve(home), codexHome: codexHome ?? join(resolve(home), ".codex") }).map(({ marketplace, version: copia, root }) => ({
+      marketplace, version: copia, root, hooksMatch: matchesHooks(join(root, "hooks"), null),
+      matchesRepo: hashTree(join(root, "skills", "vespi", "core", "kernel")).digest === expectedKernel.digest && selectedSkillsDigest(join(root, "skills"), expectedSkills) === expectedSkillsSha256 }));
+    // Cada copia que el host tiene, archivo por archivo: el paquete entero, y la entrada local con lo suyo.
+    const copias = host.name === "Claude Code" ? claudeRoots(resolve(home)) : host.name === "OpenCode" ? [opencodeKitRoot(resolve(home))]
+      : [...new Set([...(host.packageRoot && existsSync(host.packageRoot) ? [host.packageRoot] : []), ...loaded.filter((copia) => copia.version === expectedVersion).map((copia) => copia.root)])];
+    const entryRoot = resolve(dirname(localEntryPaths({ home: resolve(home) })[{ OpenCode: "opencode", Codex: "codex", "Claude Code": "claude" }[host.name]]), "..");
+    const different = [...copias.map((root) => ({ root, files: distintos(kitRoot, root, files) })), { root: entryRoot, files: distintos(kitRoot, entryRoot, LOCAL_CHAIN) }].filter((copia) => copia.files.length);
+    // Otro marketplace que solo guarda otra versión: Codex puede cargar las dos.
+    const otherMarketplaces = [...new Set((loaded ?? []).map((copia) => copia.marketplace))].filter((name) => !loaded.some((copia) => copia.marketplace === name && copia.version === expectedVersion));
+    const duplicated = host.name === "OpenCode" && ["plugin", "plugins"].every((carpeta) => existsSync(join(resolve(home), ".config", "opencode", carpeta, "opencode-plugin.js")));
+    return { ...host, different, duplicated, otherMarketplaces, hooksMatch, entryVersion, entryMatches, loaded, version, kernelVersion, kernel, matchesRepo, installedSkillsSha256, matchesSkills, presentSkills: relevantPresent, missingSkills, retiredPresent, unexpectedSkills, sourceMatches };
   });
 
   const firstKernel = hosts[0].kernel;
@@ -142,6 +190,7 @@ export function verifyHosts({ home = homedir(), kitRoot = scriptRoot, canonicalK
   const sourcePinned = kernelHead === null ? null : source.head === kernelHead;
   const ok = (sourcePinned !== false) && hosts.every((host) => host.version === expectedVersion
     && host.kernelVersion === expectedKernelVersion && host.matchesRepo && host.matchesSkills && host.missingSkills.length === 0 && host.retiredPresent.length === 0
+    && host.hooksMatch && host.entryMatches && host.different.length === 0 && host.otherMarketplaces.length === 0 && !host.duplicated && (host.loaded === null || host.loaded.some((copia) => copia.version === expectedVersion) && host.loaded.every((copia) => copia.version !== expectedVersion || (copia.matchesRepo && copia.hooksMatch)))
     && Object.values(host.sourceMatches).every(Boolean)) && hostsAgree;
   return { ok, kitVersion: expectedVersion, expectedKernelVersion, expectedSkills, expectedSkillsSha256, expectedKernel, kernelFiles, canonicalHead: source.head, kernelBranch: source.branch, kernelBranchHead: kernelHead, kernelSourceCommit: source.commit, sourcePinned, hostsAgree, hosts };
 }
@@ -153,7 +202,8 @@ function selectedSkillsDigest(root, names) {
     const tree = hashTree(join(root, name));
     hash.update(name);
     hash.update("\0");
-    for (const [path, digest] of Object.entries(tree.files).sort(([a], [b]) => a.localeCompare(b))) {
+    // Las pruebas que viven en `skills/` no se instalan en Codex ni en OpenCode.
+    for (const [path, digest] of Object.entries(tree.files).filter(([path]) => !/\.test\.mjs$/i.test(path)).sort(([a], [b]) => a.localeCompare(b))) {
       hash.update(path);
       hash.update("\0");
       hash.update(readFileSync(join(root, name, ...path.split("/"))));
@@ -181,6 +231,8 @@ export function fingerprintHost(home, name, kitRoot = scriptRoot) {
     host: name,
     skillsTreeSha256: skillTreeSha256,
     vendoredKernelTreeSha256: kernel.digest,
+    hooksTreeSha256: hooksDigest(hooksRootOf(host, resolve(home)), hookNamesOf(host)),
+    entryVersion: entryVersionOf(resolve(home), name),
     useLoreBodySha256: bodyHash,
   };
 }
@@ -202,6 +254,12 @@ export function formatReport(report) {
     for (const [file, hash] of Object.entries(host.kernel.files)) lines.push(`  ${file}: ${hash}`);
     lines.push(`  skills presentes/esperadas: ${host.presentSkills.join(", ") || "ninguna"} / ${report.expectedSkills.join(", ")}`);
     lines.push(`  SHA-256 del árbol de skills esperado: ${report.expectedSkillsSha256}; coincide con kit: ${host.matchesSkills ? "sí" : "NO"}`);
+    lines.push(`  hooks coinciden con el kit: ${host.hooksMatch ? "sí" : "NO"}; entrada local: ${host.entryVersion ?? "ausente"}${host.entryMatches ? "" : " (NO coincide)"}`);
+    if (host.loaded?.length === 0) lines.push("  copia que Codex carga: NINGUNA encontrada; lo que Codex ejecuta no se pudo mirar");
+    for (const copia of host.loaded ?? []) lines.push(`  copia que Codex guarda (${copia.marketplace}, ${copia.version}): ${copia.root}; skills y kernel coinciden: ${copia.matchesRepo ? "sí" : "NO"}; hooks coinciden: ${copia.hooksMatch ? "sí" : "NO"}`);
+    for (const copia of host.different) lines.push(`  distinto del kit en ${copia.root}: ${copia.files.slice(0, 6).join(", ")}${copia.files.length > 6 ? ` y ${copia.files.length - 6} más` : ""}`);
+    if (host.duplicated) lines.push("  el plugin está dos veces, en plugin/ y en plugins/: OpenCode carga las dos; deja una");
+    for (const name of host.otherMarketplaces) lines.push(`  otro marketplace de Codex, solo con otra versión: ${name}; retíralo con codex plugin remove lore@${name}`);
     lines.push(`  skills faltantes: ${host.missingSkills.join(", ") || "ninguna"}; retiradas: ${host.retiredPresent.join(", ") || "ninguna"}${host.unexpectedSkills.length ? `; ajenas en raíz administrada: ${host.unexpectedSkills.join(", ")}` : ""}`);
     lines.push(`  módulos con cuerpo idéntico al kernel: ${Object.entries(host.sourceMatches).filter(([, ok]) => ok).map(([file]) => file).join(", ") || "ninguno"}`);
     lines.push(`  módulos distintos o no leídos: ${Object.entries(host.sourceMatches).filter(([, ok]) => !ok).map(([file]) => file).join(", ") || "ninguno"}`);
@@ -246,7 +304,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       }
       process.exit(0);
     }
-    const report = verifyHosts({ home, canonicalKernelRoot, kernelHead, host });
+    // `CODEX_HOME` es de quien corre esto: con otra carpeta de usuario pedida a mano no vale.
+    const report = verifyHosts({ home, canonicalKernelRoot, kernelHead, host, codexHome: resolve(home) === resolve(homedir()) ? process.env.CODEX_HOME || null : null });
     console.log(formatReport(report));
     process.exit(report.ok ? 0 : 1);
   } catch (error) {

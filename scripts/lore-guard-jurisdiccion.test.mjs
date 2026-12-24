@@ -15,6 +15,7 @@
 // desconocido— y laAjena se prueba con un árbol de verdad, con su `lore/`, para que la prueba
 // no dependa de la máquina donde corre.
 
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -195,7 +196,7 @@ test("NC-B-2.6: un árbol ajeno con su lore se sigue bloqueando", () => {
     assert.equal(classifyWrite(root, destino), "foreign", "el árbol de otro dueño no se abre");
     const bloqueo = jurisdictionBlock(root, "Write", { file_path: destino });
     assert.ok(bloqueo, "y el bloqueo nombra la razón");
-    assert.match(bloqueo, /jurisdicci/);
+    assert.match(bloqueo, /es de otro árbol/);
     assert.equal(jurisdictionBlock(root, "Write", { file_path: join(root, "README.md") }), null);
   } finally {
     rmSync(fixture, { recursive: true, force: true });

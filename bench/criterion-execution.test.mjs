@@ -1,3 +1,4 @@
+import "./temporal-propio.mjs";
 import { proofFor } from "./verification-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';

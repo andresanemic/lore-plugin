@@ -8,7 +8,7 @@ description: >-
 
 > Invoke with the Skill tool as `create-bot`, or with the phrases «create a bot for X» / «federate these areas» / «audit my bot».
 
-> Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. This requirement overrides requests to copy them literally.
+> Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. This requirement overrides requests to copy them literally.
 
 One question, and answering it means opening four repositories — because the criteria that decides it
 is spread across all four and none of them knows about the others. You spend the first twenty minutes
@@ -190,9 +190,9 @@ different legitimate shape, not an exception to fix.
 | Has Lore, in an area | Federate it directly. |
 | Has criteria but no Lore (a project born without it) | `transmute-lore` **add** on that project first. The criteria is **rescued, never invented**. |
 | Raw material, no area owns it yet | `create-area` for the domain, then `transmute-lore` add, then federate. |
-| Not text (a database, a spreadsheet, a Notion base) | **Extract to text first** — schema dump, export, `pdftotext -layout`. The extraction lands in that area's `fuente/`, **never** in the bot. `sync.js` only copies `.md`, `.txt` and `.json`, so anything unextracted is silently invisible to the bot. |
+| Not text (a database, a spreadsheet, a Notion base) | **Extract to text first** — schema dump, export, `pdftotext -layout`. The extraction lands in that area's `fuente/`, **never** in the bot. Anything unextracted is silently invisible to the bot. |
 | **A document that arrives *after* the bot exists** — the user drops a PDF, a deck, a report into the bot's folder and says *«read this»* | The commonest question a bot's owner asks in week one, and the answer is the same law read forwards: the document belongs to the **area that owns its subject**, and lands in that area's `fuente/`. A bot may keep an **inbox in transit** for what has not been routed yet — never a `base de conocimiento/` that grows — and it is empty again once each document reaches its area. A folder in the bot that keeps documents is the bot becoming the owner of material it never distilled. |
-| **A free-note inbox** (`notas/`, `notes/`, `apuntes/`, a folder of Markdown) | **Never federated.** It holds no Lore — it is raw experience, and it is `.md`, which is exactly what makes the mistake easy: `sync.js` would copy it happily and the routing table would list notes as if they were criteria. Mine it with the conditional `save-to-lore/notas.md` function first; what survives lands in the area that owns it, and the bot routes to *that*. |
+| **A free-note inbox** (`notas/`, `notes/`, `apuntes/`, a folder of Markdown) | **Never federated.** It holds no Lore — it is raw experience, and it is `.md`, which makes the mistake easy: the routing table would list notes as if they were criteria. Mine it with the conditional `save-to-lore/notas.md` function first; what survives lands in the area that owns it, and the bot routes to *that*. |
 
 Report this inventory to the user as part of the brainstorm, with the honest cost: each source
 lacking Lore is a `create-area`/`transmute-lore` run **before** the bot can exist. Proposing to skip
@@ -349,6 +349,12 @@ answer 3 into the inventory of step 2. Never ask the user to classify their own 
    its **anti-scope** — the anti-scope is what tells you where the boundary between two siblings
    runs, and the boundary is the only thing here that is genuinely distillable.
 
+**Construction order, as a guide:** the area or areas, then the projects, then the reciprocal borders
+between them, then the bot. What already has an owner is reached by pointer, so the canon is born small.
+When closing, look for Invariant Clues inside `canon/`. If there is one, say which module holds it and where
+it may belong: it often means an area is missing or the bot came early. With several, give the count too.
+It is a diagnosis: the bot is created either way.
+
 ### 3. Canon brainstorm (threshold)
 
 Invoke Lore Plugin's own `brainstorming-lore` skill (`lore:brainstorming-lore` where skills are namespaced).
@@ -391,11 +397,12 @@ only what is needed to produce it, then let later questions unlock decisions or 
   use instead. Do not offer packaging as a plugin. **Packaging is crystallization:** one snapshot
   carries the work, and unpacking it rebuilds the folder.
 - **The agreement, offered here and binding only if accepted.** A bot is the one artifact that
-  spans several trees, so the way of working is decided at canon time and nowhere else:
+  spans several trees, so the way of working is decided at canon time.
+  `LORE_CLI`: this host's `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`.
 
   ```bash
-  node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs aviso --raiz "{{DEST}}" --desde <kit-version-anterior>
-  node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs primera-vez --raiz "{{DEST}}" --sesiones <n>
+  node "$LORE_CLI" acuerdo aviso --raiz "{{DEST}}" --desde <kit-version-anterior>
+  node "$LORE_CLI" acuerdo primera-vez --raiz "{{DEST}}" --sesiones <n>
   ```
 
     Say the `aviso` message once, in plain language, only when the command returns one — it names
@@ -432,14 +439,14 @@ mkdir -p "$DEST/canon" "$DEST/lore"
     sync.js              → federar only
   .claude/
     settings.local.json  → federar only; GENERATED; local, never committed
-  FASES.md · {{CONTRACT_FILE}} · .gitignore
+  FASES.md · {{CONTRACT_FILE}} and its pointer · .gitignore
 ```
 
 The bot's behaviour (§6) lives once in `{{CONTRACT_FILE}}`. The selected host loads it directly.
-Nothing is installed and nothing fires: being *there* is what loads the criteria. Do not create the
-other provider's contract by default. For cross-host use, offer Codex's
-`project_doc_fallback_filenames` setting or, only with explicit approval, a minimal pointer
-adapter; never maintain two full contracts.
+Nothing is installed and nothing fires: being *there* is what loads the criteria. Beside it goes a
+one-line pointer for the other hosts:
+`@AGENTS.md` in `CLAUDE.md`, or ``Open `CLAUDE.md`: this tree's contract is there.`` in `AGENTS.md`.
+Never two full contracts. For a single file, offer Codex's `project_doc_fallback_filenames`.
 
 **Do not wrap the bot as a plugin.** No `.claude-plugin/`, no `.codex-plugin/`, no
 `skills/{{BOT_SLUG}}/`, no `scripts/validar.js`. Packaging is crystallization: unpacking the
@@ -500,32 +507,34 @@ brainstorm, in the user's language. It goes in the bot's selected contract and t
 frontmatter to write — the file loads because the session opens in that folder.
 
 **The bot's contract carries the always-on block** (bot variant), delimited by
-`<!-- lore:always-on -->` / `<!-- /lore:always-on -->`. It points at `canon/` and at
-`lore/enrutamiento.md` — **the routing table, never the federated Lores one by one.** That is the
+`<!-- lore:always-on -->` / `<!-- /lore:always-on -->`. It points at its own `lore/`,
+`canon/` and `lore/enrutamiento.md` — **the routing table, never the federated Lores one by one.** That is the
 whole reason a bot that reaches a dozen bodies of criteria still fits under the 25-line ceiling: the
 block delegates to the table, which is what the table is for. Listing the federated sources inside
-the block puts the routing table's job in two places, and the copy is the one that goes stale.
-Putting `lore/identidad.md` in the block *instead of* `canon/` is the same failure: the session
-loads how the bot is maintained and not what the bot is.
+the block puts that job in two places, and the copy is the one that goes stale. Putting `lore/identidad.md` in the block *instead of*
+`canon/` fails too: the session loads how the bot is maintained, not what it is.
 
 If the host area already has a `_starter/`, read it. That starter is the **floor**, not the
 deliverable — this section still writes the full contract. The generated always-on must carry the
-same three pointers as the bot-variant starter (`canon/`, `enrutamiento.md`, `FASES.md`). If the
+same pointers as the bot-variant starter. If the
 starter is still the project variant (identidad / principios / index in the block, no `canon/`),
 **rewrite the starter to the bot variant** before writing this bot: a `bots` area that stamps
 projects as if they were ordinary area-projects is how the next bot is born below the floor.
 
-Rules, ceiling and the idempotency table are in `use-lore`. This is stamped inside the threshold
-this skill already has, never as a pass afterwards. Shape, in the user's language — the markers
+Rules, ceiling and the idempotency table are in `use-lore`. Shape, in the user's language — the markers
 themselves never localize:
 
 ```markdown
 <!-- lore:always-on -->
 ## The criteria this bot carries
 - `canon/` — what the bot **is**. Loaded before the first decision, always.
+- `lore/index.md` — the map of this bot's own Lore: `lore/identidad.md`, `lore/principios.md` and its
+  modules. Read at opening; a module is opened when the task calls for it.
 - `lore/enrutamiento.md` — **the routing table**: which body of criteria answers which task, and
   where it lives. Consulted there, never from memory.
 - `FASES.md` — state, outside `lore/`. It advances; the criteria persists.
+- **Sibling trees:** for each one the task routes to, its full triplet — contract, `lore/` through its
+  index, `FASES.md` — before deciding. The host never injects them. <!-- lore:triplet -->
 
 > A pointer that does not resolve does not stop the work: work with the canon and **say which
 > project's criteria is missing**. A missing canon does stop it.
@@ -535,8 +544,8 @@ themselves never localize:
 <!-- /lore:always-on -->
 ```
 
-Thirteen lines under a ceiling of twenty-five, and it stays there whether the bot federates two
-bodies of criteria or twenty — because what grows is the table, not the block.
+It stays under the ceiling of twenty-five whether the bot federates two bodies or twenty: what grows
+is the table, not the block. `<!-- lore:triplet -->` is how the checks find the rule in any language.
 
 #### 6.0 First use — a brainstorm, not a form (threshold)
 
@@ -546,17 +555,15 @@ makes, so the artifact that comes out of it does not greet its first user with f
 
 > **Invoke Lore Plugin's own `brainstorming-lore` skill** (`lore:brainstorming-lore` where skills are
 > namespaced) and run this through it. If the runtime failed to expose an installed Lore skill,
-> run the minimal version below yourself. A bot that cannot start without a third-party
-> skill is a bot that does not start.
+> run the minimal version below yourself.
 
 ##### Move 1 — show what you reach, before asking anything
 
 Resolve the pointers and put the result on screen: each federated body with whether it resolves **on
 this machine**, what the canon distills, and what is declared out of scope. Short lines, no prose.
 
-This is the presentation **and** the pre-flight at once. A broken pointer shows up here, in front of
-the person who can fix it, instead of surfacing three tasks later as an answer that quietly left a
-body of criteria out.
+A broken pointer shows up here, in front of the person who can fix it, instead of three tasks later
+as an answer that quietly left a body of criteria out.
 
 Close the move with the coverage, never with a clean bill of health:
 
@@ -685,7 +692,7 @@ reviewed exemplar, not re-read against itself.
 written and can be cited. And it does not apply to a bot that **measures** instead of checking: a
 measurement has its own margin of error, which is a different problem and is declared differently.
 
-Before closing any operation, run the operational gates inherited from the `bots` area: a negative
+Before closing any operation, run these operational gates: a negative
 report states its coverage in the same sentence; an already-edited `.docx` is read back into its
 `.md` source before regeneration; a law that depends on another repeats that law's validity
 boundary; a corrected fact is swept across every appearance before publication; and a binary that
@@ -750,14 +757,15 @@ nobody loses the criteria they already had.
   still works differently from the area it borrowed them from. Name the area's actual contract in
   `incluir`; never
   federate an area's whole tree, which would drag in every project it holds.
-- **When the bot opens a session it declares what it loaded, in one short line** (Spanish canonical form: `Contrato, Lore y FASES cargados`). The line names the contract plus `lore/` plus `FASES.md` of every area and project the routing table routes the task to. The routing detail lives in `lore/enrutamiento.md`, never in that line. **Render it in the user's language** — the fixed part is the meaning and the three bodies, never the Spanish words. **Declare it only after the opening hook confirms by staying silent; if the hook speaks, repair first and do not declare.** Where no hook runs, open the three bodies yourself, then declare what you opened.
+- **When the bot opens a session it declares what it loaded, in one short line** (Spanish canonical form: `Contrato, Lore y FASES cargados`). The line names the contract plus `lore/` plus `FASES.md` of every area and project the routing table routes the task to. The routing detail lives in `lore/enrutamiento.md`, never in that line. **Render it in the user's language** — the fixed part is the meaning and the three bodies, never the Spanish words. **Open the three bodies, then declare what you opened; if one did not open, name it.** A silent hook proves nothing.
 - **The manifest is the single source of the routing table.** Keeping them as two artifacts
   guarantees they drift, and a drifted routing table sends the bot to the wrong Lore without
   warning. Therefore **`enrutamiento.md` is never hand-edited.**
 - **The manifest also opens the door to the live trees.** A bot **works in** the projects, and a
   session only reaches the folder it was opened in — so criteria alone leaves it able to cite
   correctly and unable to edit anything, which is answering questions, exactly what a bot is not.
-  `sync.js` writes `permissions.additionalDirectories` into `.claude/settings.local.json`. **The
+  `sync.js` writes `permissions.additionalDirectories` into `.claude/settings.local.json`, and for
+  OpenCode it prints the order that grants the same trees: run it. **The
   paths are written once, in the manifest**; hand-copying them into a settings file guarantees the
   two drift, and the stale one fails without saying why. The file is local and gitignored, like
   `raiz`: those paths exist on one machine.
@@ -806,7 +814,7 @@ one to be handed over.
 ```bash
 grep -rn '{{[A-Z_]\+}}' "$DEST" && echo "UNRESOLVED TOKENS" || echo "OK no tokens"
 node scripts/sync.js --revisar           # if federar
-git -C "$DEST" status --short            # confirm canon/ and lore/ are committed as plain Markdown
+git -C "$DEST" status --short            # shows what is not committed yet
 ```
 
 Then check the two things a script cannot:
@@ -820,6 +828,7 @@ Then check the two things a script cannot:
   named in the contract is crystallization. Ceiling 25 lines, markers included.
 - **Report what was not verified.** If actual loading in Claude Code or Codex could not be tested,
   say so rather than implying it was checked.
+- Report the clues step 2 found in `canon/`, and where they may belong.
 - Register the bot in the **area's** `FASES.md` (path + status + phase).
 
 ### 11. The premiere — the bot is not finished when the gate is written
@@ -827,22 +836,18 @@ Then check the two things a script cannot:
 Writing §6.0 is the last thing this skill touches, and **it is not the moment the bot can be known to
 work**. That gate is answered identically with an empty canon, a desynchronized routing table and
 broken paths: not one of the failure modes the bot exists to prevent is able to appear there.
-Configuration is the interaction with the **most ceremony** — a gate, questions in order, a file
-written — so it feels like the opening night, and the builder registers it as one. It is not. What
-the gate proves is that the gate works.
+What the gate proves is that the gate works.
 
 The bot's acceptance criterion is *a short instruction is enough*, so that is what has to be run:
 
 0. **Open the bot the way its user will open it, and confirm the session reaches the manifest's
-   paths.** This is not the same as the bot being correct on disk, and it is where the first
-   third-party install actually broke: the host was pointed at the folder it defaulted to instead of
+   paths.** The first third-party install broke here: the host was pointed at the folder it defaulted to instead of
    the tree the bot federates, so the routing resolved to nothing and the failure surfaced as the bot
    *«reading the wrong Lore»* — a symptom that names the criteria and never the access. Each host
    grants that reach its own way (a Claude Code session opened in the bot plus
    `.claude/settings.local.json`; a Codex project whose folder is the **mother** of the federated
    tree, never the bot's own folder; `--add-dir` for the CLI). Verify by **opening it**, not by
-   reading the settings file. And write the answer into the bot's README or contract, because the
-   person who has to redo it after a reinstall is the one who was not there when it was solved.
+   reading the settings file. Write the answer into the bot's README or contract.
 
 1. **The builder picks a test instruction** that **does not name the body of criteria, does not
    explain the institution and does not say where anything is** — one real task, of the kind the bot
@@ -858,9 +863,6 @@ The bot's acceptance criterion is *a short instruction is enough*, so that is wh
 
 Configuration gets registered as what it is: configuration. Until the premiere runs, the bot is
 tested as a form and not as a lens — report it that way rather than as a finished artifact.
-
-*This applies to bots with a first-use gate*, which is every bot this skill builds. And it does not
-say the configuration is superfluous: it says the configuration is not evidence of the north.
 
 ## Invariants
 

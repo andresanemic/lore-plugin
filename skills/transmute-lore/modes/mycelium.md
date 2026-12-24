@@ -1,13 +1,13 @@
 ## MYCELIUM mode — can the Lore actually fire? — 2.3.0
 
-> **The premise (H14).** A clue can be well written, in the right module, with its validity boundary
+> **The premise.** A clue can be well written, in the right module, with its validity boundary
 > declared — and still not govern, because no step of any procedure obliges anyone to run it. Its
 > symptom is not error: it is **inertia**. The agent does everything it was asked and hands back an
 > artifact that violates a written rule, and nobody gets a warning.
 
 This mode does not ask whether criteria is *correct*. It asks whether it can **fire**. The two are
 independent, and that is why no amount of re-reading finds this: an artifact coherent with itself and
-inert toward the outside survives every review (`H11` — coherence is not a detector).
+inert toward the outside survives every review (coherence is not a detector).
 
 **It runs quiet, and that is a rule.** The scan is infrastructure, not an event. Never
 announce it, never narrate that it ran, never ask anybody to learn a vocabulary in order to be
@@ -60,7 +60,7 @@ if it is required, ask for that permission plainly and nothing else.
 
 > **Why a second pass, when the first came back green.** Because **a new clue is born disconnected.**
 > Isolation does not accumulate with age — it is produced at the rate criteria is written, including
-> by an author who knows about `H14` and is writing about `H14`. A pass that writes is a pass that
+> by an author who knows this mechanism and is writing about it. A pass that writes is a pass that
 > manufactures the defect this mode detects, and the scan that ran before it is structurally blind to
 > its own output.
 >
@@ -69,14 +69,15 @@ if it is required, ask for that permission plainly and nothing else.
 > hour ago and joined to nothing. Findings on the way in block the pass that writes. Findings on the
 > way out block **the work**, which is the operation the whole ritual existed to protect.
 
-**The condition that fires trigger 3 by itself is narrow on purpose.** A pass fires the exit scan
-when it **wrote criteria and touched routing**: a new clue, a new module, a rewritten `index.md`, a
-step added to a procedure. **Both halves are required.** A typo fix touches routing and writes no
+**The condition that fires trigger 3 by itself is narrow on purpose.** Outside a writing mode, a pass fires it
+when it **wrote criteria and touched routing**: several clues, a new module, a rewritten `index.md`, a
+step added to a procedure. **Both halves are required.** A single clue closes inside `save-to-lore`.
+A typo fix touches routing and writes no
 criteria; a dated line in `FASES.md` writes state and touches no routing. Neither fires it.
 
-**And it never re-reports what the person already declined.** A declined finding is recorded as
-declined and does not come back. Without that rule the mode turns into noise, and a check that is
-noise gets skipped — which costs more than the finding it was going to report.
+**And do not re-report what the person already declined.** The kit keeps no list of them: write the
+finding and the reason in `FASES.md`, and read it before reporting. Otherwise the mode turns into
+noise, and a noisy check gets skipped.
 
 > **Its boundary, and it is why this stops here instead of becoming «the kit's internal auditor».**
 > MYCELIUM proves that a rule *can* fire, and nothing else. A name that promises auditing gets read as
@@ -135,7 +136,7 @@ noise gets skipped — which costs more than the finding it was going to report.
     inert at once and every clue looks fine. It was found in the wild on 2026-08-24 exactly that way,
     by a sweep that reported nothing.
 
-    **The federated sibling of this check.** `mycelium bodies` never sees sibling trees, so a bot that routes outward needs one more question: does its always-on block carry the triplete rule for sibling trees (`mycelium federated --tree <bot-dir>`)? A non-bot tree answers nothing to check; a bot whose block lacks the rule exits non-zero. The predicate is the rule (word + sibling mark, same as the ecosystem verifier), never literal bodies — a packaged bot with no `canon/` is a legitimate variant, not a finding.
+    **The federated sibling of this check.** `mycelium bodies` never sees sibling trees, so a bot that routes outward needs one more question: does its always-on block carry the triplete rule for sibling trees (`mycelium federated --tree <bot-dir>`)? A non-bot tree answers nothing to check; a bot whose block lacks the rule exits non-zero. The rule is found by its fixed mark, `<!-- lore:triplet -->`, or by its words; never literal bodies — a packaged bot with no `canon/` is a legitimate variant, not a finding.
 
     **And the repair has two opposite outcomes — the tool reports data and decides nothing.** A body
    the contract does not name is either **connected** (name it, so it loads) or **declared out of the
@@ -212,7 +213,7 @@ noise gets skipped — which costs more than the finding it was going to report.
 
    **It is not a verdict and never becomes one.** It does not say a boundary is missing, wrong or
    owed — it says the sweep did not look. **A count is not the shape of this either:** a census of
-   boundaries is a number anybody raises by writing *«boundary: everything»* (`H12` — counting
+   boundaries is a number anybody raises by writing *«boundary: everything»* (counting
    artifacts does not measure value), so the raw datum survives as a **debt signal** and never as a
    measure of health.
 
@@ -235,14 +236,14 @@ noise gets skipped — which costs more than the finding it was going to report.
 > nothing consumes is this mode's own «a step that only says consult this» case.
 
 **Report the rate, never a score.** A percentage invites the one cheap way to raise it: delete the
-disconnected clues (`H12` — counting artifacts does not measure value). What is safe to report is
+disconnected clues (counting artifacts does not measure value). What is safe to report is
 **how recent the disconnections are**, because that cannot be inflated by deleting: the first real
 run found four, and **all four were under 48 hours old**. Two of them named the mechanism in their
 own text and were disconnected anyway — plugging in is not a virtue of a careful author, it is
 something only a scan catches.
 
 **Its premise is an open hypothesis, and the mode says so because the difference changes the
-repair.** `H14` stands at `n=1` and carries a **declared rival explanation**: `Crowding` — criteria
+repair.** It stands at `n=1` and carries a **declared rival explanation**: `Crowding` — criteria
 that is correct, earned and irrefutable, whose *sum* saturates the deliverable. The two look
 identical from outside and pull in opposite directions: `Crowding` is repaired by pruning (`PRUNE`),
 and if the same finding is really isolation, pruning destroys the junction nobody had made yet.
@@ -259,11 +260,11 @@ and if the same finding is really isolation, pruning destroys the junction nobod
 written as a two-sided junction or declined in writing with its reason — record it:
 
 ```bash
-node "$LORE_CLI" mycelium receipt --accept-always-on   # Bash/Zsh; or: --tree <dir>
+node "$LORE_CLI" mycelium receipt --sweep-type full --accept-always-on   # or: --tree <dir>
 ```
 
 ```powershell
-node "$env:LORE_CLI" mycelium receipt --accept-always-on   # or: --tree <dir>
+node "$env:LORE_CLI" mycelium receipt --sweep-type full --accept-always-on
 ```
 
 **It writes, so it asks.** `receipt` is not a query: it writes receipt v2 at the tree root, and writing needs `--accept-always-on` every time, not only when the block grew. Without the flag it writes nothing, says what it would record and what is missing, and exits with a code that does not read as approved — so running it "just to check" cannot overwrite the state another sweep left. (Correction of 2026-10-04: the flag used to be needed only for a material expansion, and running it without it recorded state anyway.) **Two conditions, not one.** The connection review performed and the receipt written are
@@ -303,5 +304,5 @@ It is written here because narrowing the sentence costs one line and leaving it 
 receipt claim more than it verified.
 
 **What this does not cover, said here rather than discovered later.** Neither host adapter sees Lore
-written in a tree the resolved working directory does not reach. The receipt proves that a state was
-accepted; it does not prove the semantic quality of the review that produced it.
+written in a tree the resolved working directory does not reach. The receipt records a state someone
+declared; it does not prove the semantic quality of the review that produced it.

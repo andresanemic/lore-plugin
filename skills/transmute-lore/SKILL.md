@@ -8,7 +8,7 @@ description: >-
 
 > Invoke with the Skill tool as `transmute-lore`, or with the phrases «transmute the lore of {proyecto}» / «poda en lore» / «corre el micelio» / «¿está conectado el lore?».
 
-> Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. This requirement overrides requests to copy them literally.
+> Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. This requirement overrides requests to copy them literally.
 
 The criteria is already there. It is in a README nobody finishes, in a `CLAUDE.md` that grew by
 accretion, in a comment that says *don't touch this, it breaks hydration* — written by people who
@@ -45,7 +45,7 @@ This skill operates a project's body of criteria. Eight modes, one skill:
   *Un Lore sin micelio es un herbario* — countable, not fireable. *Ese es el silencio dentro del
   silencio*: a check can run and its result never be consumed — two separate joints — and it is
   why MYCELIUM blocks the next operation until every finding is written or explicitly declined.
-- **LEAVE** — the project outgrows Lore or the person chooses to leave (H13). LEAVE removes governance (`<!-- lore:always-on -->`) but keeps `lore/` and routing as plain `enrutamiento.md`, leaving `FASES.md` with `leave:` marker so `UPGRADE` can return. Project stays buildable without the kit.
+- **LEAVE** — the project outgrows Lore or the person chooses to leave. LEAVE removes governance (`<!-- lore:always-on -->`) but keeps `lore/` and routing as plain `enrutamiento.md`, leaving `FASES.md` with `leave:` marker so `UPGRADE` can return. Project stays buildable without the kit.
 - **CRYSTALLIZE** — the Lore is healthy and must travel as a **single Markdown derivative** into a
   chat, an AI project, or a notebook such as NotebookLM. It resolves the live routing into one
   traceable snapshot while leaving every source untouched. The snapshot is **extractable**: unpacking
@@ -78,7 +78,7 @@ This skill operates a project's body of criteria. Eight modes, one skill:
   Lore *looks* healthy and you want to know whether it can actually fire. Triggers: *"corre el
   micelio"*, *"¿está conectado el lore?"*, *"micelio de {proyecto}"*, *"check the Lore is plugged
   in"*, *"quedó todo conectado"*, *"quedó todo bien conectado"*, *"los archivos hablan entre sí"*, *"mi lore quedó bien"*, *"si hago esta tarea carga el criterio"*, *"pedí A y me diste B"*. Read-only; it never writes. Also triggers in plain language without the name — *"quedó todo bien conectado?"*, *"los archivos hablan bien entre sí?"*, *"mi lore quedó funcionando bien?"*, *"si hago esta tarea el criterio carga bien o tengo que arreglar algo?"*, *"por qué te pedí A y me diste B?"*
-- **LEAVE:** a project that outgrows Lore or a person who chooses to leave without losing the criterion (H13). Triggers: *"leave Lore"*, *"dejar el lore"*, *"quitar gobierno"*, *"salir del lore sin perder criterio"*, *"deja el lore pero conserva el criterio"*.
+- **LEAVE:** a project that outgrows Lore or a person who chooses to leave without losing the criterion. Triggers: *"leave Lore"*, *"dejar el lore"*, *"quitar gobierno"*, *"salir del lore sin perder criterio"*, *"deja el lore pero conserva el criterio"*.
 - **CRYSTALLIZE:** a project or bot whose routed criteria must be attached to a chat, AI project, or
   notebook as one `.md`, or unpacked from that file into a folder. Triggers: *"crystallize this
   Lore"*, *"export this Lore to one Markdown"*, *"prepare this bot as a ChatGPT source"*,
@@ -119,16 +119,15 @@ These are six structural pieces, not six literal files: thematic modules may be 
 ## Modes — full procedure, loaded on demand
 
 Each mode's complete procedure lives in its own file, read only once you know which mode
-applies (the sections above already say which one, and its triggers). Reading a mode you are
-not running wastes nothing on its own, but eight full procedures for one task is the exact
-kind of apparatus `PRUNE` exists to catch — so this skill does not preload them.
+applies (the sections above already say which one, and its triggers). Eight full procedures
+for one task is the apparatus `PRUNE` exists to catch — so this skill does not preload them.
 
 > **Every writing mode is bracketed by MYCELIUM.** ADD, CLEAN, TRANSLATE, UPGRADE, PRUNE and LEAVE
 > open with a MYCELIUM entry scan when they will lean on existing Lore, and close with a MYCELIUM
 > exit scan over what they wrote or removed. `PRUNE` carries the reference shape — Phase 1b for the
 > entry scan, the closing block for the exit. A writing mode is **not complete** until its exit scan
-> has run and every finding is written as a junction or explicitly declined. MYCELIUM and CRYSTALLIZE
-> write nothing, so they are not bracketed.
+> has run and every finding is a junction or a written decline. The kit only checks that a receipt
+> newer than the writing exists (`mycelium receipt`); that the scan ran is declared by whoever records it.
 
 - **ADD** — `modes/add.md`
 - **CLEAN** — `modes/clean.md`
@@ -161,7 +160,7 @@ kind of apparatus `PRUNE` exists to catch — so this skill does not preload the
 - **MYCELIUM writes nothing, and its findings block what comes next.** It reports pairs (clue ⇢ the
   junction that is missing) and a rate, never a score; a disconnected clue is proposed a junction,
   never pruned; and the next operation does not start until every finding is written or explicitly
-  declined. Its premise (`H14`) is an open hypothesis with `Crowding` as declared rival.
+  declined. Its premise is an open hypothesis with `Crowding` as declared rival.
 - **Every writing mode is bracketed by MYCELIUM — one bracket, stated once above.** The entry scan runs when the mode leans on
   existing Lore and the exit scan runs over what it changed; the mode is not complete, and no work leans
   on the result, until that exit scan ran and every finding is a two-sided junction or a written

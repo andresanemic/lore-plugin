@@ -14,9 +14,9 @@ Lore is a **spec-driven development kit** for carrying judgment across sessions.
 scattered project knowledge into criteria that can guide future decisions within their stated
 scope; storing knowledge alone does not establish learning.
 
-Read this map before invoking another Lore skill.
+Read this map when you do not know which Lore skill applies. A skill the person named opens on its own.
 
-> **This skill governs session openings too.** A session that opens — including one resumed from a continuity summary, or handed an unfinished task — resolves what Lore governs its tree **before
+> **This skill governs session openings too.** A session that opens — or is handed an unfinished task — resolves what Lore governs its tree **before
 > continuing**, and loads it silently. In a bot, load its canon
 > and routing table first. **Do not preload every federated body**: load only the bodies selected by the task,
 > leaving the rest reachable through the routing table. A change of territory
@@ -24,11 +24,13 @@ Read this map before invoking another Lore skill.
 > not an exemption: continuing is deciding.* Criterion that waits to be remembered is criterion
 > that does not run.
 >
-> **A compaction is an opening too.** After the session compacts or resumes, re-read this tree's
-> contract, its Lore and its `FASES.md` silently before continuing. Report a blocked read or a
-> decision the person needs to make. Near the context
+> **After a compaction, the operation sheet is the opening.** Continue from it, the criteria
+> delivered with it and its plan; with several operations open, check it is yours. Read first only
+> what it says did not fit, and report a read that fails. Do not reopen
+> the contract, `lore/` or `FASES.md`, nor run the check below: open one only for something the sheet
+> lacks. With no sheet, read the live part of `FASES.md` and the tree's own index. Near the context
 > limit, or when the person says you are about to compact, leave one line per decision in
-> `FASES.md` or in the operation's own state first. In a host with no compaction event, only this
+> `FASES.md` or in the operation's own state first. With no compaction event, only that last
 > rule stands.
 >
 > For an explicit handoff or task transfer, follow [`RETOMAR.md`](handoff.md) to write or resume it.
@@ -175,8 +177,7 @@ one that described a process.
 **Equalized, and the pool is small on purpose.** Three per tree, claimed against the session-opening
 check that already runs: on Bash/Zsh, `node "$LORE_CLI" mycelium announce --tree <root>`; on
 PowerShell, `node "$env:LORE_CLI" mycelium announce --tree <root>`. Exit 0 means there was
-budget and it was spent, exit 1 means there is none, and a tree with no recorded sweep has no pool at
-all. Resolve the CLI to the installed entry for the current host only. If that entry is missing,
+budget and it was spent, exit 1 means there is none (a full sweep recorded over changed Lore refills it), and a tree with no recorded sweep has no pool. Resolve the CLI to the installed entry for the current host only. If that entry is missing,
 omit the announcement and do not claim or reclaim budget through another host's entry. **At most one per session, and that half is this instruction and nothing else:** the command
 meters per tree and has no session identifier, so nothing verifies it. **Omitted entirely when the
 person arrives with an urgent instruction, and when the operation is a trivial single step** — framing work nobody asked to have framed is ceremony,
@@ -218,7 +219,7 @@ are trying that may fall; what stays open to surprise you; and when I come back 
 **Ask the threshold, then run it — the check is real, not a sentence to recite:**
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs primera-vez --raiz "<root>" --sesiones <n>
+node "$LORE_CLI" acuerdo primera-vez --raiz "<root>" --sesiones <n>
 ```
 
 `ofrece: true` means there is no approved agreement here and the work is longer than one sitting:
@@ -304,17 +305,22 @@ Whoever updates from an earlier version gets one short plain message, **once**: 
 it can do, and the invitation to set their limits.
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs aviso --raiz "<root>" --desde <version-anterior>
+node "$LORE_CLI" acuerdo aviso --raiz "<root>" --desde <version-anterior>
 ```
 
-**Showing that message never approves an agreement.** It writes its own record, and `leer()` /
-`hayAcuerdo()` answer *no* on a tree where the notice has been shown and nobody approved anything.
-The offer is still standing, and the first use still offers it.
+**Showing that message never approves an agreement.** Its record belongs to the person, not the
+tree: once shown, it does not return in another project or version. The first use still offers it.
 
-`skills/use-lore/scripts/acuerdo.mjs` holds all of this as executable law rather than prose: which
-dials exist and what they default to, which limits are legal, whether all three doors were through,
-whether a piece is covered, how an amendment appends, and the fallback for each fallen bet. Reach
-for it when you need a decision instead of a paragraph. **The document is `acuerdo.md` at the tree
+The same script records, amends and answers whether a piece is covered. A missing door or date is
+named and nothing is written:
+
+```bash
+node "$LORE_CLI" acuerdo registrar --raiz "<root>" --json '{"porque":…,"cubre":[…],"recapitulacion":…}' --aprobado true --ahora <date>
+node "$LORE_CLI" acuerdo enmendar --raiz "<root>" --json '{"ritmo":…}' --autorizado true --ahora <date>
+node "$LORE_CLI" acuerdo cubre --raiz "<root>" --pieza "<piece>"
+```
+
+**The document is `acuerdo.md` at the tree
 root, beside `FASES.md` and never inside `lore/`; the machine-readable state is `.lore-acuerdo`**
 beside it — the document is appended to, the receipt is rewritten.
 
@@ -325,7 +331,7 @@ headings. **Do not rewrite it, do not translate it, and do not ask them to adopt
 as it is:
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs registrar-escrito --raiz "<root>" --ahora <YYYY-MM-DD>
+node "$LORE_CLI" acuerdo registrar-escrito --raiz "<root>" --ahora <YYYY-MM-DD>
 ```
 
 That checks the document exists, is not empty and is text, computes its digest, and writes the
@@ -340,7 +346,7 @@ means the text changed outside an amendment, and the door for it is the amendmen
 limit, not a covered piece — and that is not a mistake on their part:
 
 ```bash
-node <ruta-del-kit>/skills/use-lore/scripts/acuerdo.mjs enmendar-prosa --raiz "<root>" --ahora <YYYY-MM-DD> --autorizado true --texto "<their words>"
+node "$LORE_CLI" acuerdo enmendar-prosa --raiz "<root>" --ahora <YYYY-MM-DD> --autorizado true --texto "<their words>"
 ```
 
 It appends their sentence, dated, under a heading, at the end, and updates the receipt's digest.
@@ -448,9 +454,9 @@ Before producing:
    clue that was just written is joined to nothing yet. It is read-only and it answers one question the loading cannot: *of the criteria I am
    about to lean on, how much of it can actually fire?* A clue nothing runs will not announce itself
    while you work; it announces itself as a deliverable that quietly broke a written rule.
-   When the writing happened inside `save-to-lore` or a `transmute-lore` writing mode, that exit
-   scan is **their** closing gate, not a courtesy: the pass they ran is not done, and this work does
-   not start, until the scan has run and every finding is a two-sided junction or a written decline.
+   After a `transmute-lore` writing mode, or a `save-to-lore` with several clues or a procedure
+   touched, that scan is **their** closing gate: the pass is not done, and this work does not start,
+   until the scan has run and every finding is a two-sided junction or a written decline.
    A finding deferred "to a later pass" leaves the bracket open.
 1. Name the owning project and load its routed Lore.
 2. Fix the quality yardstick from an **approved precedent** for that class of deliverable. If none
@@ -518,7 +524,7 @@ Every project's criteria lives in exactly these artifacts:
 
 ### The always-on block inside the contract
 
-The contract is the only artifact **both** hosts load without being asked. That makes it the kit's
+The contract is the only artifact Claude Code, Codex and OpenCode all load unasked. That makes it the kit's
 always-on channel, and the pointer section that lives there is delimited so it can be found and
 re-stamped without touching anything else:
 
@@ -531,11 +537,10 @@ re-stamped without touching anything else:
 Markers are **literal**: no spacing variants, no attributes, no version number. They are located by
 full-line match after trimming whitespace.
 
-**Contents — exactly four things, in this order.** What Lore governs here; where it lives (relative
+**Contents — four things, in this order (a bot adds its own Lore and its sibling trees).** What Lore governs here; where it lives (relative
 paths that resolve from the root); **where the state lives** (`FASES.md`, one line, path only); and
 the signal that writing criteria by hand feels like competence and is the moment to invoke the skill.
-Nothing else. Reproducing a clue, listing the eight skills or explaining what Lore is belongs
-elsewhere and already has an owner.
+Nothing else. Reproducing a clue, listing skills or explaining Lore belongs elsewhere.
 
 > **Why state earns a line in a block that is otherwise about criteria.** Criteria and state are two
 > files with two rules, and that separation is not negotiable — `FASES.md` never lives inside `lore/`.
@@ -552,13 +557,13 @@ elsewhere and already has an owner.
 > phase, the roadmap or the current task enters the block — one line saying where to look. That is
 > what keeps this from being the fusion the law forbids.
 
-**Ceiling: 25 lines, markers included.** Hard limit, not guidance. If a variant's content does not
+**Ceiling: 25 lines, markers included.** Nothing measures it in your tree: count. If a variant's content does not
 fit, the answer is never to raise the ceiling — it is to move content into `lore/`, where it lives.
 The first exception to a ceiling is how the ceiling dies.
 
 **Three variants**, same ceiling: an **area** points at its own `lore/`; a **project** points at its
-own layer and its mother area's; a **bot** points at `canon/` and at its **routing table**, never at
-the federated Lores one by one — a bot that federates many sources fits precisely because it
+own layer and its mother area's; a **bot** points at its own `lore/`, `canon/`, its **routing table** and its sibling trees, never at
+each federated Lore — a bot that federates many sources fits precisely because it
 delegates to the table. All three point at their own `FASES.md`, which is one line and does not
 scale with the number of sources.
 
@@ -571,7 +576,7 @@ remember:
 |---|---|
 | No markers | Insert the block after the contract's first H1 (or at the top if there is none) |
 | One well-formed pair, content identical | **NO-OP — write nothing.** Rewriting identical content dirties the diff and makes `git status` lie |
-| One well-formed pair, content differs | **Report the divergence and wait for a decision.** A human edit inside the block is a decision, not a sync error |
+| One well-formed pair, content differs | **Report the divergence and wait for a decision.** A human edit is a decision, not a sync error. In a new project, complete the template |
 | Duplicated or broken markers | **Stop and report.** Never guess |
 
 Apart from the block, the file does not change — not one blank line, not a different line ending.
@@ -629,17 +634,18 @@ never paid for will start receiving promotions that belong somewhere else.
 | Bring an **old project with scattered criteria** up to the six-piece standard | `transmute-lore` (**ADD**): extracts what is trapped in READMEs, contracts and comments and lifts it to the six pieces — without losing it and without inventing what never existed |
 | **Clean** a project's redundant modules back down to what the area already owns | `transmute-lore` (**CLEAN**): removes only thematic modules whose criteria already lives in the area, never `identidad.md` / `principios.md` / `index.md`, and rewrites the index to point up |
 | **Standardize the language** of an existing Lore | `transmute-lore` (**TRANSLATE**): content and localizable filenames together, meaning-preserving, never a rewrite and never a broken link |
-| **Raise a healthy Lore to a newer version of these skills** — it is in the standard and in use, but predates gates the kit learned later. Nothing looks broken, which is why nobody upgrades it | `transmute-lore` (**UPGRADE**): map the tree first, then arbitrate against the current version; adds what is missing and leaves what the project **earned**. On a campaign, the threshold is per class |
+| **Raise a healthy Lore to a newer version of these skills** — it is in the standard and in use, but predates gates the kit learned later | `transmute-lore` (**UPGRADE**): map the tree first, then arbitrate against the current version; adds what is missing and leaves what the project **earned**. On a campaign, the threshold is per class |
 | **Prune a Lore that grew** — nothing in it is wrong, and the work coming out of it goes in circles, hedges, or arrives buried in apparatus. The loudest symptom is the owner writing the deliverable by hand instead ("poda en lore") | `transmute-lore` (**PRUNE**): counts apparatus against content, separates criteria that no longer constrains anything from criteria that is correct but **saturating in sum**, and treats a smaller corpus as the result. Nothing comes out without its residue written down |
-| **Check whether a Lore can actually fire** before leaning on it for real work, right after installing/updating the kit, **and again on the way out of any pass that wrote Lore** (`PRUNE`, `GRAFT`, a distillation) — it looks healthy, and *looking* healthy is exactly the symptom | `transmute-lore` (**MYCELIUM**): read-only walk of the network reporting which clues have **no micorriza** — no step of any procedure runs them. Reports pairs (clue ⇢ missing junction) and a rate, never a score; proposes the enchufe and never prunes. **Three triggers, and the exit pass is not the entry pass repeated:** a new clue is born `Aislada`, so a pass that writes manufactures the very defect this mode detects, and the scan that ran before it cannot see its own output. In `save-to-lore` and every `transmute-lore` writing mode the exit scan is a **closing gate** — the pass is not done until it runs and every finding is written or declined |
-| Leave Lore without losing the project — remove governance, keep `lore/` and routing as plain `enrutamiento.md` | `transmute-lore` (**LEAVE**): one-pass structural removal of the `<!-- lore:always-on -->` block, conversion of `FASES.md` to host init, project stays buildable; a kit you cannot leave makes `H13` unmeasurable |
-| Export a project, Area or bot's **live routed Lore as one Markdown** for a chat, AI project or notebook — and **extract** that file back into a folder whose routing table resolves | `transmute-lore` (**CRYSTALLIZE**): inlines every routed `lore/` (including `lore-ecosistema/`) into one snapshot marked so the bundled script can unpack it; a file that only points at missing bodies has failed the mode |
+| **Check whether a Lore can actually fire** before leaning on it for real work, right after installing/updating the kit, **and again on the way out of any pass that wrote Lore** (`PRUNE`, `GRAFT`, a distillation) — it looks healthy, and *looking* healthy is exactly the symptom | `transmute-lore` (**MYCELIUM**): read-only walk of the network reporting which clues have **no micorriza** — no step of any procedure runs them. Reports pairs (clue ⇢ missing junction) and a rate, never a score; proposes the enchufe and never prunes. **Three triggers, and the exit pass is not the entry pass repeated:** a new clue is born `Aislada`, so a pass that writes manufactures the very defect this mode detects, and the earlier scan cannot see its output. After a `transmute-lore` writing mode or several clues, the exit scan is a **closing gate** — the pass is not done until it runs and every finding is written or declined |
+| Leave Lore without losing the project — remove governance, keep `lore/` and routing as plain `enrutamiento.md` | `transmute-lore` (**LEAVE**): one-pass structural removal of the `<!-- lore:always-on -->` block, conversion of `FASES.md` to host init, project stays buildable |
+| Export a project, Area or bot's **live routed Lore as one Markdown** for a chat, AI project or notebook — and **extract** that file back into a folder whose routing table resolves | `transmute-lore` (**CRYSTALLIZE**): inlines every routed `lore/` (including `lore-ecosistema/`) into one snapshot marked so the bundled script can unpack it; a file that only points at missing bodies has failed the mode. `verify` needs a bot's `scripts/ecosistema.json` manifest |
 | Capture or **mine loose notes** (`notas/`, `notes/`, `apuntes/`, `.md`, `.txt`, `.docx`) and route what deserves to become criteria | `save-to-lore` — read its conditional `notas.md` function |
-| Continue a **live operation under pressure** across sessions — effects carry authority, resuming silently would pretend nothing changed, the route may not suffice | `vespi`, silently like any route: operation state lives as one block of the project's own `FASES.md` (`## Operaciones`), a single checkpoint with no second copy; close states which closure closed — session, run, operation, or phase |
+| Continue a **live operation under pressure** across sessions — effects carry authority, resuming silently would pretend nothing changed, the route may not suffice | `vespi`, silently like any route: operation state is one block in `OPERACIONES.md` (`FASES.md` in a tree not migrated), with no second copy; close states which closure closed — session, run, operation, or phase |
+| See which skills left **no trace** in this tree | `stale-lore`: a report; retires nothing |
 | Work in a repository that **also** has GitHub's spec-kit (`.specify/` is present) | Nothing new to invoke. Read [`docs/SPEC_KIT_en.md`](../../docs/SPEC_KIT_en.md) and copy `assets/constitucion-puntero.md` over the constitution `specify init` generated. **Lore never depends on spec-kit** — this row is recognition, not a dependency |
 | **Decide whether to add spec-kit** to a repository that has Lore | Answer by level before installing anything: an **area** does not take it — its unit of work is a clue, not a feature; a **project** takes the whole cycle; a **bot** takes `specify → plan → tasks` only, and `implement` runs in the destination repository its spec names. Table and the closing clause for the bot case: [`docs/SPEC_KIT_en.md`](../../docs/SPEC_KIT_en.md) |
 
-> **Gate before adding a mode:** If your task touches an artifact that is **not a clue** — the governance block, the host contract, `FASES.md`, `enrutamiento.md`, the shape of the tree — it is `transmute-lore` class; check this table first. Writing a clue **and** its `index.md` line is one capture, not two artifacts. No row matches → run `brainstorming-lore` before choosing a skill. Proximity batching without this check put `Exit` in `save-to-lore` (`H14`, `837eb73`).
+> **Gate before adding a mode:** If your task touches an artifact that is **not a clue** — the governance block, the host contract, `FASES.md`, `enrutamiento.md`, the shape of the tree — it is `transmute-lore` class; check this table first. Writing a clue **and** its `index.md` line is one capture, not two artifacts. No row matches → run `brainstorming-lore` before choosing a skill. Batching without this check put `Exit` in `save-to-lore`.
 
 > **The names in the right-hand column select the operation; they do not announce it.** Report the
 > result, ask for the decision that blocks progress, or say nothing when the automatic work is clean.
@@ -736,8 +742,8 @@ language the user works in. The artifact names used across these skills (`identi
 language they localize (e.g. English: `identity.md`, `principles.md`, `PHASES.md`, `projects/`,
 `source/`).
 
-What stays **fixed in every language**: the selected contract name (`CLAUDE.md` for Claude Code or
-`AGENTS.md` for Codex), `lore/`
+What stays **fixed in every language**: the selected contract name (`CLAUDE.md` for Claude Code,
+`AGENTS.md` for Codex and OpenCode), `lore/`
 (the kit's own name), `index.md`, `golden-paths.md`, `_starter/`, the `<!-- lore:always-on -->` marker pair (literal, never localized — localizing it breaks idempotent stamping silently), structure and relative-path depth,
 confidence markers, and English terms of general technical use (workflow, commit, stack,
 scaffold…).
@@ -789,18 +795,15 @@ with `transmute-lore` (TRANSLATE mode), which translates content and renames art
   > **A threshold is never crossed alone.** The machine proposes with the content in view, the human
   > approves, and only then does anything get written. It is not a confirmation prompt and it is not
   > negotiable: a skill that writes before the threshold has failed, however good the result.
-  >
-  > *Until 2.0.9 this was called a HARD-GATE. Same rule, same force, and no exception was softened —
-  > only the word, which came from a register this kit does not otherwise speak.*
 
-  > **The threshold guards the skills, and nothing guards the text editor.** `save-to-lore` demands a
-  > confidence marker and a validity boundary; `transmute-lore` UPGRADE catches their absence on a
-  > later pass, which may be months away. **Opening a `lore/` file and typing has no gate at all** —
-  > and that is the path most criteria actually takes. Measured once: an author of this kit spent a
-  > day writing 241 lines of criteria into a Lore he had diagnosed that same morning for missing
-  > boundaries, and produced one. The defect survived the best possible case, so it is a property of
-  > the mechanism, not of anyone's discipline. Until a gate exists, **the check is a count**: clues
-  > added against boundaries declared. It costs one `grep`.
+  > **What the kit does, and what is left to you.** It steps in alone for **the
+  > threshold**, **unregistered Lore**, another project's Lore, the reread after compaction and
+  > launches without a commission. Before a turn's first write in this project's `lore/` or
+  > `canon/`, Claude Code and OpenCode ask the person and Codex waits for a yes in the chat; one yes covers
+  > the project for that turn. It sees file edits and the terminal commands the README lists. Two
+  > commands answer only when run: **clue evidence** and **note deletion**. Everything else in these
+  > skills is an instruction nobody checks. A yes proves somebody was asked, never that the clue declares its
+  > boundary: for that, **the check is a count**, clues added against boundaries declared.
   >
   > **And the count is a completeness check, never a quality one.** Measured head to head: two
   > versions of this kit ran the same task on the same corpus, and the older one declared more
@@ -809,7 +812,7 @@ with `transmute-lore` (TRANSLATE mode), which translates content and renames art
   > the kit. Counting the artifacts of criteria counts **acts of writing**, and those happen on the day
   > of the run; what the artifacts are worth arrives months later, the first time someone reads the
   > clue. A run that scores well has declared its boundaries. It has not shown they were worth
-  > declaring — and a kit that publishes a benchmark figure cannot let those two be the same number.
+  > declaring.
 - **A paragraph is a paragraph.** Continuous prose in `lore/`, the instruction contract and
   `FASES.md` runs to the period, not to column 80. Lists, tables, headings and code blocks keep
   their shape. Only rewrite a file the pass already has to touch — unwrapping a whole tree is a
@@ -835,6 +838,6 @@ with `transmute-lore` (TRANSLATE mode), which translates content and renames art
 
 The portable substrate is the **`SKILL.md`** file itself: YAML frontmatter (`name`, `description`)
 plus a Markdown body. Native packaging is host-specific — Lore ships manifests for Claude Code and
-Codex — but the skills are plain Markdown. Copy a skill's folder into another tool that reads
+Codex and an installer for OpenCode — but the skills are plain Markdown. Copy a skill's folder into another tool that reads
 instruction files, or paste its body as a system/persona prompt. The six-piece standard and the
 area↔project model are tool-agnostic conventions, not code.

@@ -2,6 +2,9 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { codexCachedPluginRoot, codexInstalledCopies, marketplaceDe } from "./copia-completa.mjs";
+
+export { codexCachedPluginRoot, codexInstalledCopies, marketplaceDe };
 
 const MATCHERLESS = new Set(["UserPromptSubmit", "Stop", "Interrupt"]);
 const MATCHER_NAMES = new Set(["PreToolUse", "PermissionRequest", "PostToolUse", "PreCompact", "PostCompact", "SessionStart", "SessionEnd", "SubagentStart", "SubagentStop"]);
@@ -67,12 +70,12 @@ function readHookTrust(configPath, keys) {
   return found;
 }
 
-export function expectedCodexHooks(pluginRoot) {
+export function expectedCodexHooks(pluginRoot, { marketplace = "personal" } = {}) {
   const root = resolve(pluginRoot);
   let plugin;
   try { plugin = JSON.parse(readFileSync(join(root, ".codex-plugin", "plugin.json"), "utf8")); }
   catch { return [{ key: "plugin.json", event: "*", manifest: ".codex-plugin/plugin.json", status: "manifiesto no comprobable" }]; }
-  const pluginId = `${plugin.name}@personal`;
+  const pluginId = `${plugin.name}@${marketplace}`;
   const hooks = [];
   const declarations = plugin.hooks === undefined ? ["./hooks/hooks.json"] : Array.isArray(plugin.hooks) ? plugin.hooks : [plugin.hooks];
   for (const declaration of declarations) {
@@ -175,22 +178,8 @@ export function inspectCodexContent(pluginRoot) {
   return { actual, status: expected === actual ? "íntegro según el recibo local" : "hash distinto del recibo local" };
 }
 
-export function codexCachedPluginRoot({ home = homedir(), codexHome = process.env.CODEX_HOME || join(home, ".codex"), sourceRoot = join(home, ".agents", "plugins", "plugins", "lore") } = {}) {
-  let version;
-  try { version = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")).version; }
-  catch { throw new Error("Versión fuente de Lore no comprobable; reinstala el plugin en Codex."); }
-  if (typeof version !== "string" || !/^\d[0-9A-Za-z.+-]*$/.test(version)) {
-    throw new Error("Versión fuente de Lore inválida; reinstala el plugin en Codex.");
-  }
-  const root = join(resolve(codexHome), "plugins", "cache", "personal", "lore", version);
-  try {
-    if (JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version === version) return root;
-  } catch { /* report the missing or inconsistent cache */ }
-  throw new Error(`Caché de Lore ${version} ausente o inconsistente en ${root}; ejecuta codex plugin add lore@personal.`);
-}
-
-export function inspectCodexHooks({ pluginRoot, codexHome = process.env.CODEX_HOME || join(homedir(), ".codex") }) {
-  const hooks = expectedCodexHooks(pluginRoot);
+export function inspectCodexHooks({ pluginRoot, codexHome = process.env.CODEX_HOME || join(homedir(), ".codex"), marketplace = marketplaceDe(pluginRoot, { codexHome }) }) {
+  const hooks = expectedCodexHooks(pluginRoot, { marketplace });
   const configPath = join(resolve(codexHome), "config.toml");
   const trust = readHookTrust(configPath, new Set(hooks.map((hook) => hook.key)));
   let bundleHash = null;

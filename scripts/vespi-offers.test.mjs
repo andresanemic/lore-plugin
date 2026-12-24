@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import test from "node:test";
 import * as ofertas from "../skills/vespi/ofrece-formas-trabajo.mjs";
-import * as preguntas from "../skills/vespi/preguntas-coordinador.mjs";
 
 const recomendacion = {
   modalidad: "secuencial-party-checkpoints",
@@ -79,46 +78,9 @@ test("una modalidad que exige roles ausentes se rechaza y ofrece una alternativa
   assert.equal(oferta.requiere_eleccion, true);
 });
 
-test("la pregunta de modalidad no vence ni selecciona un valor por defecto", () => {
-  const oferta = ofertas.ofrecerFormaTrabajo(recomendacion);
-  const iniciales = preguntas.generarPreguntasIniciales({ tarea: "campaña", ofertaModalidad: oferta });
-  const pregunta = iniciales.find((item) => item.requiereEleccion === true);
-  assert.ok(pregunta);
-  assert.equal(pregunta.porDefecto, null);
-  assert.equal(pregunta.timeout, null);
-  const silencio = preguntas.procesarRespuesta(pregunta, "");
-  assert.equal(silencio.valor, null);
-  assert.equal(silencio.bloqueada, true);
-});
-test("una oferta automática no hace que el consumidor cree una pregunta de modalidad", () => {
-  const oferta = ofertas.ofrecerFormaTrabajo({
-    modalidad: null,
-    motivo: "cambio local de una frase",
-    tradeoff: "una pasada",
-    alternativas: [],
-    capacidades: {},
-    contexto: { instruccion: "Renombra el título", pistas: [], motivoSinPistas: "no aplica", catalogoSkills: [], catalogoSkillsOrigen: "host", skillsSugeridas: [] },
-  });
-  assert.equal(oferta.requiere_eleccion, false);
-  assert.doesNotThrow(() => preguntas.generarPreguntasIniciales({ tarea: "Renombra el título", ofertaModalidad: oferta }));
-});
 test("la oferta nombra las alternativas para la persona, no solo sus ids", () => {
   const oferta = ofertas.ofrecerFormaTrabajo(recomendacion);
   assert.match(oferta.mensaje, /Acompañada/);
-});
-
-test("sin oferta no aparece el menú viejo ni se elige un método por defecto", () => {
-  const iniciales = preguntas.generarPreguntasIniciales({ tarea: "campaña" });
-  assert.equal(iniciales.some((item) => item.pregunta.includes("TDD")), false);
-  assert.equal(iniciales.some((item) => item.porDefecto === "dejar que el kit decida"), false);
-});
-
-test("la pregunta presenta nombres legibles y normaliza la elección a su id", () => {
-  const oferta = ofertas.ofrecerFormaTrabajo(recomendacion);
-  const iniciales = preguntas.generarPreguntasIniciales({ tarea: "campaña", ofertaModalidad: oferta });
-  const pregunta = iniciales.find((item) => item.requiereEleccion === true);
-  assert.ok(pregunta.opciones.includes("Acompañada"));
-  assert.equal(preguntas.procesarRespuesta(pregunta, "Acompañada").valor, "acompanada");
 });
 
 test("Party no se recomienda si faltan Daimon o verificador", () => {

@@ -112,10 +112,12 @@ function bundleMinimo(base) {
 }
 
 // Copia real del kit a un temporal, para poder mutilarlo sin tocar el original.
-function kitRealEn(base, { quitar = null, etiqueta = "kit" } = {}) {
+/** `completo`: también lo que el paquete declara y no es código, que instalar en Codex exige. */
+function kitRealEn(base, { quitar = null, etiqueta = "kit", completo = false } = {}) {
   const raiz = join(base, etiqueta);
   mkdirSync(raiz, { recursive: true });
-  for (const rel of ["scripts", "hooks", "skills", "package.json"]) {
+  const declarado = completo ? [".claude-plugin", ".codex-plugin", "agents", "commands", "data", "docs", "assets", "README.md", "LICENSE", "NOTICE"] : [];
+  for (const rel of ["scripts", "hooks", "skills", "package.json", ...declarado]) {
     const p = join(KIT_ROOT, rel);
     if (existsSync(p)) cpSync(p, join(raiz, rel), { recursive: true, force: true });
   }
@@ -329,7 +331,7 @@ test("instalar un corte para un host no cambia los bytes que ejecuta otro host",
   limpiar(home);
 });
 
-test("el paquete instalado es inmutable: volver a instalar otro corte no borra el anterior", () => {
+test("el paquete instalado es inmutable: instalar otro corte en otro host no lo toca, y el que ningún host usa se retira", () => {
   const base = mkdtempSync(join(tmpdir(), "rc7-inmutable-"));
   const home = homeSintetico("inmutable");
   const kitA = kitRealEn(base, { etiqueta: "kit-a" });
@@ -337,16 +339,18 @@ test("el paquete instalado es inmutable: volver a instalar otro corte no borra e
   writeFileSync(join(kitB, "scripts", "lore-cli.mjs"), "// CORTE B\nexport const stub = true;\n", "utf8");
 
   const a = installer.installCli({ home, packageRoot: kitA, host: "claude" });
-  installer.installCli({ home, packageRoot: kitB, host: "claude" });
+  installer.installCli({ home, packageRoot: kitB, host: "codex" });
 
   assert.ok(
     a.packageRoot && existsSync(a.packageRoot),
-    "el corte que una vez ejecutó este host tiene que seguir en disco, byte a byte",
+    "el corte que este host ejecuta tiene que seguir en disco, byte a byte",
   );
   assert.equal(
     huellaArbol(a.packageRoot), a.digest,
     "el paquete guardado no es el que se instaló: no hay procedencia que verificar",
   );
+  installer.installCli({ home, packageRoot: kitB, host: "claude" });
+  assert.equal(existsSync(a.packageRoot), false, "ya no lo usa ningún host");
   limpiar(base);
   limpiar(home);
 });
@@ -390,7 +394,7 @@ test("Claude recibe la entrada local que la prosa nombra", () => {
 
 test("tres instalaciones aisladas desde HOME vacío traen el comando local completo", () => {
   const base = mkdtempSync(join(tmpdir(), "rc7-tres-"));
-  const kit = kitRealEn(base);
+  const kit = kitRealEn(base, { completo: true });
 
   for (const [host, instalar] of [
     ["claude", (h) => installer.installClaude({ home: h, packageRoot: kit })],
@@ -416,8 +420,8 @@ test("tres instalaciones aisladas desde HOME vacío traen el comando local compl
 test("una preinstalación válida sobrevive a un bundle que falla la validación", () => {
   const base = mkdtempSync(join(tmpdir(), "rc7-previo-"));
   const home = homeSintetico("previo");
-  const kitBueno = kitRealEn(base, { etiqueta: "kit-bueno" });
-  const kitMalo = kitRealEn(base, { etiqueta: "kit-malo", quitar: ["hooks/lore-state.mjs"] });
+  const kitBueno = kitRealEn(base, { etiqueta: "kit-bueno", completo: true });
+  const kitMalo = kitRealEn(base, { etiqueta: "kit-malo", completo: true, quitar: ["hooks/lore-state.mjs"] });
 
   installer.installCodex({ home, packageRoot: kitBueno });
   const antes = {
@@ -640,7 +644,8 @@ test("la entrada local escribe un recibo real sin npm, y su huella se recalcula 
   assert.equal(recibo.digest, huellaLore(tree), "la huella debe ser la del contenido del Lore");
   assert.ok(Number.isInteger(recibo.alwaysOnBytes) && recibo.alwaysOnBytes > 0, "alwaysOnBytes debe estar grabado");
 
-  const permitidos = new Set(["version", "digest", "alwaysOnBytes", "announce", "sweepType"]);
+  const permitidos = new Set(["version", "digest", "alwaysOnBytes", "announce", "sweepType", "approval"]);
+  assert.equal(recibo.approval, "none", "nadie aprobó: el comando no lo puede decir de sí mismo");
   for (const clave of Object.keys(recibo)) {
     assert.ok(permitidos.has(clave), `"${clave}" no es un hecho derivado del contenido: un recibo no certifica una revisión`);
   }

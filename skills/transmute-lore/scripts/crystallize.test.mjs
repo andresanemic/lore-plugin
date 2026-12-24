@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { collect, compose, extractTo, isSafeExtractPath, parseExtractBlocks, posix, verifySnapshot } from "./crystallize.mjs";
@@ -387,4 +389,119 @@ test("exam: verify acepta vivo sin salto final (el snapshot siempre lo trae)", (
   const md = compose({ ...collect(bot), generatedAt: "2026-09-24" });
   const v = verifySnapshot(md, bot);
   assert.ok(!v.drift.some((d) => d.path.endsWith("lore/sintesis.md")));
+});
+
+// --- lo que git ignora no viaja (2.6.2, H3-02) ---------------------------------
+const guion = fileURLToPath(new URL("./crystallize.mjs", import.meta.url));
+const mismaRuta = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
+const gitInit = (dir, ignora) => { execFileSync("git", ["init", "-q"], { cwd: dir }); if (ignora) writeFileSync(join(dir, ".gitignore"), ignora); };
+const ultimo = (ruta) => ruta.split("/").pop();
+
+function packPorCli(bot, { env = process.env, mas = [] } = {}) {
+  const out = join(mkdtempSync(join(tmpdir(), "lore-pack-")), "foto.md");
+  const r = spawnSync(process.execPath, [guion, "pack", "--bot", bot, "--out", out, ...mas], { encoding: "utf8", env });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr, json: r.status === 0 ? JSON.parse(r.stdout) : null, out };
+}
+
+function botConIgnorados() {
+  const { root, bot } = fixture();
+  gitInit(bot, "canon/privado.md\nlore/conversación privada.md\nlore/seguido.md\n");
+  writeFileSync(join(bot, "canon", "privado.md"), "# Privado\n");
+  // Con un secreto dentro: un archivo que no viaja tampoco detiene el paquete.
+  writeFileSync(join(bot, "lore", "conversación privada.md"), "# Conversación\npassword = MARCA-SECRETA-LARGA\n");
+  writeFileSync(join(bot, "lore", "seguido.md"), "# Seguido\n");
+  execFileSync("git", ["add", "-f", "lore/seguido.md"], { cwd: bot });
+  return { root, bot };
+}
+
+test("pack deja fuera lo que git ignora y lo nombra; lo seguido viaja aunque un patrón lo nombre", () => {
+  const collected = collect(botConIgnorados().bot);
+  assert.ok(!collected.files.some((f) => /privad[oa]\.md$/.test(f.path)));
+  assert.ok(collected.files.some((f) => f.path.endsWith("lore/seguido.md")), "un archivo seguido por git no es un archivo ignorado");
+  assert.deepEqual(collected.ignored.map((item) => ultimo(item.path)).sort(), ["conversación privada.md", "privado.md"]);
+});
+
+test("un GIT_DIR heredado del entorno no cambia a qué repositorio se le pregunta", () => {
+  const { root, bot } = botConIgnorados(); const otro = join(root, "otro"); mkdirSync(otro); gitInit(otro);
+  const { json, stderr } = packPorCli(bot, { env: { ...process.env, GIT_DIR: join(otro, ".git") } });
+  assert.deepEqual(json?.ignored_paths.map(ultimo).sort(), ["conversación privada.md", "privado.md"], stderr);
+});
+
+test("un archivo ignorado en una fuente enrutada, con su propio repositorio, tampoco viaja", () => {
+  const { root, bot } = fixture(); const fuente = join(root, "founder", "proyectos", "Demo");
+  gitInit(bot); gitInit(fuente, "lore/privado-federado.md\n");
+  writeFileSync(join(fuente, "lore", "privado-federado.md"), "# MARCA-PRIVADA-FEDERADA\n");
+  const collected = collect(bot);
+  assert.ok(!collected.files.some((f) => f.path.endsWith("privado-federado.md")));
+  assert.ok(collected.ignored.some((item) => item.path.endsWith("privado-federado.md") && mismaRuta(item.repo, fuente)));
+  const r = packPorCli(bot);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!readFileSync(r.out, "utf8").includes("MARCA-PRIVADA-FEDERADA"), "se busca en la instantánea escrita, no en la lista");
+});
+
+test("una copia en lore-ecosistema ignorada por el repositorio del bot tampoco viaja", () => {
+  const { root, bot } = fixture(); const copia = join(bot, "lore-ecosistema", "producto");
+  mkdirSync(join(copia, "lore"), { recursive: true });
+  writeFileSync(join(copia, "CLAUDE.md"), "# Demo copiado\n"); writeFileSync(join(copia, "lore", "identidad.md"), "# Identidad copiada\n");
+  writeFileSync(join(copia, "lore", "privado-copiado.md"), "# MARCA-PRIVADA-COPIADA\n");
+  rmSync(join(root, "founder", "proyectos", "Demo"), { recursive: true, force: true });
+  gitInit(bot, "lore-ecosistema/producto/lore/privado-copiado.md\n");
+  const r = packPorCli(bot); assert.equal(r.status, 0, r.stderr);
+  const foto = readFileSync(r.out, "utf8");
+  assert.ok(foto.includes("Identidad copiada")); assert.ok(!foto.includes("MARCA-PRIVADA-COPIADA"));
+});
+
+test("sin git en el PATH, o fuera de un repositorio, la salida de pack dice qué no pudo consultar", () => {
+  const { bot } = fixture(); const vacia = mkdtempSync(join(tmpdir(), "lore-sin-git-"));
+  const fuera = packPorCli(bot); assert.equal(fuera.status, 0, fuera.stderr);
+  assert.ok(fuera.json.unchecked.some((dir) => mismaRuta(dir, bot)));
+  gitInit(bot);
+  assert.ok(!packPorCli(bot).json.unchecked.some((dir) => mismaRuta(dir, bot)), "con repositorio y git, el bot sí se consultó");
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "path"));
+  const r = packPorCli(bot, { env: { ...env, PATH: vacia } });
+  assert.equal(r.status, 0, r.stderr); assert.ok(r.json.files > 0);
+  assert.ok(r.json.unchecked.some((dir) => mismaRuta(dir, bot)));
+});
+
+test("un árbol ignorado entero por el repositorio que lo contiene detiene pack con el motivo", () => {
+  const { root, bot } = fixture();
+  gitInit(join(root, "bots"), "proyectos/*\n");
+  assert.throws(() => collect(bot), /git ignores whole trees.*bot-demo/s);
+  gitInit(bot); assert.ok(collect(bot).files.length > 0, "con repositorio propio manda el suyo");
+  gitInit(join(root, "founder"), "proyectos/\n");
+  assert.throws(() => collect(bot), /git ignores whole trees.*Demo/s);
+});
+test("un patrón que ignora cada archivo del bot sin nombrar su carpeta también detiene pack", () => {
+  const { root, bot } = fixture(); gitInit(join(root, "bots"), "proyectos/*/*\n");
+  assert.throws(() => collect(bot), /git ignores whole trees.*bot-demo/s);
+  // Que viaje un archivo que no es criterio no salva el paquete.
+  writeFileSync(join(root, "bots", ".gitignore"), "*.md\n"); assert.throws(() => collect(bot), /git ignores whole trees.*bot-demo/s);
+});
+
+test("al nombrar una carpeta ignorada, la salida nombra el .gitignore de adentro que no se aplicó", () => {
+  const { root, bot } = fixture(); gitInit(join(root, "bots"), "proyectos/*\n");
+  writeFileSync(join(bot, ".gitignore"), "lore/privado.md\n"); writeFileSync(join(bot, "lore", "privado.md"), "# MARCA-PRIVADA\n");
+  const con = packPorCli(bot, { mas: ["--include-ignored", bot] }); assert.equal(con.status, 0, con.stderr);
+  assert.ok(readFileSync(con.out, "utf8").includes("MARCA-PRIVADA"), "nombrar la carpeta la deja viajar entera");
+  assert.equal(con.json.unapplied_gitignore.length, 1); assert.ok(mismaRuta(con.json.unapplied_gitignore[0], join(bot, ".gitignore")));
+  rmSync(join(bot, ".gitignore")); assert.deepEqual(packPorCli(bot, { mas: ["--include-ignored", bot] }).json.unapplied_gitignore, []);
+});
+test("el error nombra todos los árboles ignorados enteros, y nombrarlos uno a uno los deja viajar dicho como no consultado", () => {
+  const { root, bot } = fixture(); const fuente = join(root, "founder", "proyectos", "Demo");
+  gitInit(join(root, "bots"), "proyectos/*\n"); gitInit(join(root, "founder"), "proyectos/*\nlore/borrador.md\n");
+  writeFileSync(join(root, "founder", "lore", "borrador.md"), "# MARCA-BORRADOR\n");
+  const sin = packPorCli(bot); assert.equal(sin.status, 1); assert.equal(existsSync(sin.out), false);
+  assert.match(sin.stderr, /--include-ignored "[^"]*bot-demo"/); assert.match(sin.stderr, /--include-ignored "[^"]*Demo"/);
+  assert.equal(packPorCli(bot, { mas: ["--include-ignored", bot] }).status, 1, "nombrar uno no aprueba el otro");
+  const con = packPorCli(bot, { mas: ["--include-ignored", bot, "--include-ignored", "founder/proyectos/Demo"] });
+  assert.equal(con.status, 0, con.stderr);
+  for (const dir of [bot, fuente]) assert.ok(con.json.unchecked.some((d) => mismaRuta(d, dir)), dir);
+  assert.deepEqual(con.json.ignored_paths, ["founder/lore/borrador.md"], "lo ignorado en un árbol que no se nombró sigue fuera");
+  const foto = readFileSync(con.out, "utf8"); assert.ok(foto.includes("Identidad demo")); assert.ok(!foto.includes("MARCA-BORRADOR"));
+});
+
+test("la salida de pack por la CLI dice cuántos archivos dejó fuera por git, y cuáles", () => {
+  const { json } = packPorCli(botConIgnorados().bot);
+  assert.equal(json.ignored, 2);
+  assert.deepEqual(json.ignored_paths.map(ultimo).sort(), ["conversación privada.md", "privado.md"]);
 });

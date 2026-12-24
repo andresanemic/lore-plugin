@@ -1,10 +1,12 @@
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { scanHygiene } from "./hygiene.mjs";
+import * as realFs from "node:fs";
+import { scanHygiene, salidaHygiene } from "./hygiene.mjs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -95,6 +97,24 @@ test("hygiene no consulta contenido de lore cuando lore es junction", (t) => {
   assert.ok(result.notCovered.some((item) => item.path === "lore" && item.why === "enlace no seguido"));
 });
 
+// Visto el 2026-12-24 en un área real: la caja de Codex en Windows deja carpetas a nombre de su
+// propio usuario, que la persona no puede leer, y el recorrido moría con la traza de Node.
+test("una carpeta que no se puede leer no tumba el recorrido: queda como no cubierta", (t) => {
+  const root = fixture(t);
+  write(root, "lore/index.md");
+  write(root, "assets/.deps/bin/x.txt");
+  write(root, "assets/.tmp-resto/y.txt");
+  const cerrada = resolve(root, "assets", ".deps");
+  const niega = () => { throw Object.assign(new Error("EPERM: operation not permitted, scandir"), { code: "EPERM" }); };
+  const fs = { ...realFs, readdirSync: (path, options) => (resolve(String(path)) === cerrada ? niega() : realFs.readdirSync(path, options)) };
+  const result = scanHygiene(root, { fs });
+  assert.ok(result.notCovered.some((item) => item.class === "carpeta-ilegible" && item.path === "assets/.deps" && /EPERM/.test(item.why)), JSON.stringify(result.notCovered));
+  assert.ok(classes(result).includes("tmp-dir"), "lo demás se sigue recorriendo");
+  assert.match(salidaHygiene(result)[0], /con omisiones/);
+  assert.match(salidaHygiene(result)[0], /carpeta-ilegible assets\/\.deps/);
+  assert.throws(() => scanHygiene(root, { fs: { ...realFs, readdirSync: niega } }), /EPERM/, "si la raíz no se puede leer, se dice");
+});
+
 test("hygiene sin hallazgos declara cobertura y límites", (t) => {
   const root = fixture(t);
   const result = scanHygiene(root);
@@ -117,6 +137,23 @@ test("hygiene señala residuos de campaña extra en la raíz de un área", (t) =
   mkdirSync(join(root, "huerto/proyectos"), { recursive: true });
   write(root, "huerto/INFORME-campana.md");
   assert.ok(classes(scanHygiene(root)).includes("area-root-extra"));
+});
+
+// «plan» dentro de otra palabra no es un plan: una carpeta de plantillas en la raíz de un área
+// se informaba como residuo de campaña (visto el 2026-12-24, recién creada con aprobación).
+test("plantillas, planta o planilla en la raíz de un área no son residuo de campaña", (t) => {
+  const root = fixture(t);
+  write(root, "huerto/lore/identidad.md");
+  mkdirSync(join(root, "huerto/proyectos"), { recursive: true });
+  write(root, "huerto/plantillas/ficha.md");
+  write(root, "huerto/planta-baja.md");
+  write(root, "huerto/planilla.md");
+  assert.ok(!classes(scanHygiene(root)).includes("area-root-extra"), JSON.stringify(scanHygiene(root).findings));
+  for (const nombre of ["plan-lanzamiento.md", "PLAN.md", "planes-2027.md", "plan_q1.md", "planning.md", "planificación.md"]) {
+    write(root, `huerto/${nombre}`);
+    assert.ok(scanHygiene(root).findings.some((finding) => finding.class === "area-root-extra" && finding.path.endsWith(nombre)), nombre);
+    rmSync(join(root, "huerto", nombre));
+  }
 });
 
 test("hygiene señala dos asientos sin declaración de dueño", (t) => {

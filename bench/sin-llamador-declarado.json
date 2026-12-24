@@ -1,0 +1,14 @@
+[
+  { "archivo": "scripts/build-worker-agent.mjs", "motivo": "Quien mantiene el kit genera con él agents/lore-worker.md; una prueba compara el resultado." },
+  { "archivo": "scripts/check-syntax.mjs", "motivo": "Lo corre `npm run test:syntax`, declarado en package.json." },
+  { "archivo": "scripts/fases-pre-commit.mjs", "motivo": "Lo ejecuta git: `fases install-hook` escribe en el pre-commit la ruta de este archivo." },
+  { "archivo": "scripts/guardias-por-host.mjs", "motivo": "Quien mantiene el kit genera con él la tabla de guardias del README; una prueba la compara." },
+  { "archivo": "scripts/kernel-inventory.mjs", "motivo": "Lo usan vendor-kernel.mjs y rc8-verificar-hosts.mjs, que corre quien mantiene el kit." },
+  { "archivo": "scripts/rc8-verificar-hosts.mjs", "motivo": "Lo corre quien instala una versión candidata para comparar cada host contra el kit." },
+  { "archivo": "scripts/record-suite.mjs", "motivo": "Lo corre quien corta una versión para guardar el resultado de la suite." },
+  { "archivo": "scripts/skill-text.mjs", "motivo": "Ayudante de las pruebas que leen la prosa de las skills; no se instala." },
+  { "archivo": "scripts/spec-a-verifier.mjs", "motivo": "Ayudante de las pruebas que llevan el inventario de escrituras; no se instala." },
+  { "archivo": "scripts/test-release.mjs", "motivo": "Lo corre `npm run test:release`, declarado en package.json." },
+  { "archivo": "scripts/vendor-kernel.mjs", "motivo": "Lo corre quien mantiene el kit para traer una versión nueva del kernel de Vespi." },
+  { "archivo": "scripts/yaml-frontmatter.mjs", "motivo": "Ayudante de las pruebas que leen la cabecera de las skills; no se instala." }
+]

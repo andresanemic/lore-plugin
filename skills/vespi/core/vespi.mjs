@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { loadShippedMethod } from "./task-method.mjs";
+import { sparkProblem } from "./spark.mjs";
 export { evaluateCampaignEvidence, linkConsultationToDecision, applyCardCriterionDecision } from "./campaign.mjs";
 
 // The durable operation state, imported and re-exported whole rather than half: an agent is told to
@@ -30,6 +31,7 @@ import {
   resumeAllowed,
   resumeArtifact,
   retryGate,
+  createOperationState,
   saveOperationState,
   statePath,
   successor,
@@ -53,6 +55,7 @@ export {
   reconcileForeign,
   resumeAllowed,
   resumeArtifact,
+  createOperationState,
   saveOperationState,
   statePath,
   successor,
@@ -66,21 +69,24 @@ export {
 import {
   closeOperation,
   calibrateEstimates,
-  blockReviewTask,
   declareEffect,
+  withDeclaredEffect,
   declareFinalOutputs,
   declareObligations,
   deliverTask,
   fulfillObligation,
   dispatchTask,
   integrateTask,
+  reopenTask,
   observeTask,
   recordRetrySearch,
+  arbitrateRetry,
   consultCriterion,
   planTask,
   receiveTask,
   reviewTask,
   taskSummary,
+  rejectVerification,
   verifyTask,
 } from "./coordinator.mjs";
 
@@ -99,21 +105,24 @@ export {
 export {
   closeOperation,
   calibrateEstimates,
-  blockReviewTask,
   declareEffect,
+  withDeclaredEffect,
   declareFinalOutputs,
   declareObligations,
   deliverTask,
   fulfillObligation,
   dispatchTask,
   integrateTask,
+  reopenTask,
   observeTask,
   recordRetrySearch,
+  arbitrateRetry,
   consultCriterion,
   planTask,
   receiveTask,
   reviewTask,
   taskSummary,
+  rejectVerification,
   verifyTask,
 };
 
@@ -293,7 +302,7 @@ export const {
 const { recordResult: recordKernelResult, recordCard: recordKernelCard, delegationReceipt: kernelDelegationReceipt, integrateDelegation: integrateKernelDelegation } = delegationKernel;
 const tokenEstimate = text => Math.ceil(text.length / 4);
 const sparkReceipts = new WeakMap();
-const validSpark = spark => typeof spark === "string" && !!spark.trim() && spark.trim().split(/\s+/).length <= 20 && !/\p{Extended_Pictographic}/u.test(spark);
+const validSpark = spark => sparkProblem(spark) === null;
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === "object"
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 
@@ -576,14 +585,15 @@ function stampDeclaration(receipt, declared) {
 
 export async function holdOperation({
   root, goal, intent = goal, owner, authority, coordinacion = null, scope, expected_effect, done, roles, verifier, receipt,
+  economy = null, chain = null,
 }) {
   if (typeof root !== "string" || root.length === 0) {
     throw new Error("holdOperation needs a root: state written nowhere is not durable");
   }
-  const artifact = createArtifact({ goal, intent, owner, authority, coordinacion, scope, expected_effect, done, roles, verifier, receipt });
-  const { directory, file, relative } = operationStatePath(root, artifact.id);
-  await saveOperationState(directory, artifact, { create: true });
-  return { artifact, file, persistence: { owner: relative } };
+  const artifact = withDeclaredEffect(createArtifact({ goal, intent, owner, authority, coordinacion, scope, expected_effect, done, roles, verifier, receipt }), { economy, chain });
+  const { migrated, warning } = await createOperationState(root, artifact);
+  const { file, relative } = operationStatePath(root, artifact.id);
+  return { artifact, file, persistence: { owner: relative }, migrated, warning };
 }
 
 // readOperation: read one operation back by project root, with no verdict attached.
@@ -669,7 +679,7 @@ export async function runDurableOperation({
   let artifact = null;
   let resumed = false;
   if (id === null) {
-    artifact = (await holdOperation({ root, goal, owner, authority: authority ?? undefined, scope, expected_effect, done, roles, verifier })).artifact;
+    artifact = (await holdOperation({ root, goal, owner, authority: authority ?? undefined, scope, expected_effect, done, roles, verifier, economy, chain })).artifact;
   } else {
     const vista = await resumeOperation({ root, id, freshness });
     if (!vista.allowed) {

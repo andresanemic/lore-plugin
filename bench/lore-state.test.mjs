@@ -1,5 +1,6 @@
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -7,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 
-import { ANNOUNCE_POOL, RECEIPT, claimAnnounce, digest, readReceipt, readSessionRoot, snapshot, writeReceipt, writeSessionBaseline, writeSessionRoot } from "../hooks/lore-state.mjs";
+import { ANNOUNCE_POOL, LORE_SCOPE, RECEIPT, SESSION_DIR, claimAnnounce, digest, loreFiles, readReceipt, readSessionBaseline, readSessionRoot, snapshot, writeReceipt, writeSessionBaseline, writeSessionRoot } from "../hooks/lore-state.mjs";
 
 const OPEN = "<!-- lore:always-on -->";
 const CLOSE = "<!-- /lore:always-on -->";
@@ -76,7 +77,7 @@ test("readReceipt accepts valid v2", () => {
     version: 2,
     digest: "b".repeat(64),
     alwaysOnBytes: 28418,
-    sweepType: "structural",
+    approval: "none", sweepType: "structural",
   });
 });
 
@@ -109,7 +110,8 @@ test("writeReceipt writes v2 atomically and returns the accepted state", () => {
 
 test("session baseline filenames use a SHA-2 digest for the session identifier", (t) => {
   const dir = tree({});
-  const sessionDir = join(tmpdir(), "lore-plugin-sessions");
+  const sessionDir = SESSION_DIR;
+  assert.equal(dirname(sessionDir), tmpdir());
   const sessionId = `codeql-${process.pid}-${Date.now()}`;
   const expected = `${createHash("sha256").update(`${sessionId}\0${resolve(dir)}`).digest("hex")}.json`;
   t.after(() => rmSync(join(sessionDir, expected), { force: true }));
@@ -131,12 +133,12 @@ test("session directory and baseline files have private Unix permissions", (t) =
   const dir = tree({});
   const sessionId = `permissions-${process.pid}-${Date.now()}`;
   const key = createHash("sha256").update(`${sessionId}\0${resolve(dir)}`).digest("hex");
-  const target = join(tmpdir(), "lore-plugin-sessions", `${key}.json`);
+  const target = join(SESSION_DIR, `${key}.json`);
   t.after(() => rmSync(target, { force: true }));
 
   writeSessionBaseline(sessionId, dir, { digest: "e".repeat(64), alwaysOnBytes: 0 });
 
-  assert.equal(statSync(join(tmpdir(), "lore-plugin-sessions")).mode & 0o777, 0o700);
+  assert.equal(statSync(SESSION_DIR).mode & 0o777, 0o700);
   assert.equal(statSync(target).mode & 0o777, 0o600);
 });
 
@@ -186,6 +188,17 @@ test("el barrido no borra el pool: un recibo nuevo lo lleva adelante", () => {
   assert.equal(receipt.announce.used, 1, "el pool sobrevive al barrido");
   assert.equal(readReceipt(dir).announce.used, 1);
   assert.equal(claimAnnounce(dir).used, 2, "sigue contando desde donde iba");
+});
+
+const gasta = (dir) => { for (let i = 0; i < ANNOUNCE_POOL; i += 1) claimAnnounce(dir); assert.equal(claimAnnounce(dir).reason, "exhausted"); };
+test("H3-22: solo un barrido completo sobre un Lore distinto repone el presupuesto del anuncio", () => {
+  for (const [sweepType, cambia, repone] of [["full", true, true], ["structural", true, false], ["bootstrap", true, false], ["full", false, false]]) {
+    const dir = swept(); gasta(dir);
+    if (cambia) writeFileSync(join(dir, "lore", "identidad.md"), "# Id\n\nOtra cosa.\n");
+    writeReceipt(dir, { ...snapshot(dir), sweepType });
+    const claim = claimAnnounce(dir), caso = `${sweepType}, ${cambia ? "Lore distinto" : "el mismo Lore"}`;
+    assert.equal(claim.granted, repone, caso); if (repone) { assert.equal(claim.used, 1, caso); assert.equal(claimAnnounce(dir).used, 2, caso); }
+  }
 });
 
 test("un recibo sin Anuncio no lleva la clave: ausente y cero no son el mismo hecho", () => {
@@ -289,3 +302,54 @@ test("H8b: el temporal se crea en exclusiva y no se queda en el árbol", async (
 });
 
 
+
+// --- qué cuenta como Lore de un árbol -------------------------------------------
+
+test("el resumen no cuenta copias de Lore fuera de lore/ y canon/ propios, ni se mueve cuando cambian", () => {
+  const dir = tree({ "lore/principios.md": "# P\n", "canon/frontera.md": "# F\n", "operations/clon/lore/principios.md": "# copia\n", "tmp/copia/lore/index.md": "# copia\n", "docs/principios.md": "# otra\n" });
+  const antes = snapshot(dir); assert.equal(antes.fileCount, 2);
+  writeFileSync(join(dir, "operations", "clon", "lore", "principios.md"), "# copia cambiada\n");
+  assert.equal(snapshot(dir).digest, antes.digest);
+});
+
+test("un cambio en canon/, en una subcarpeta de lore/ o en un criterio suelto en la raíz mueve el resumen", () => {
+  const dir = tree({ "lore/principios.md": "# P\n", "lore/sub/anidado.md": "# A\n", "canon/frontera.md": "# F\n", "identidad.md": "# I\n", "README.md": "# R\n" });
+  let ultimo = snapshot(dir).digest; const cambia = (ruta) => { writeFileSync(join(dir, ruta), `${ruta} otra\n`); const nuevo = snapshot(dir).digest; const movio = nuevo !== ultimo; ultimo = nuevo; return movio; };
+  assert.deepEqual(["canon/frontera.md", "lore/sub/anidado.md", "identidad.md", "README.md"].map(cambia), [true, true, true, false]);
+});
+
+test("en un área, el Lore de cada proyecto directo se cuenta, con proyectos y con projects, y no sus copias ni los nietos", () => {
+  const dir = tree({ "lore/index.md": "# I\n", "proyectos/uno/lore/p.md": "# 1\n", "projects/dos/canon/c.md": "# 2\n", "proyectos/tres/principios.md": "# 3\n",
+    "proyectos/uno/operations/x/lore/z.md": "# copia\n", "proyectos/uno/proyectos/nieto/lore/n.md": "# nieto\n", "proyectos/backup/lore/b.md": "# respaldo\n" });
+  assert.deepEqual(loreFiles(dir).map((ruta) => ruta.slice(dir.length + 1).replaceAll("\\", "/")), ["lore/index.md", "projects/dos/canon/c.md", "proyectos/tres/principios.md", "proyectos/uno/lore/p.md"]);
+});
+
+test("el archivo de estado sigue fuera, también dentro de lore/", () => {
+  assert.equal(snapshot(tree({ "lore/principios.md": "# P\n", "lore/FASES.md": "# Estado\n", "canon/PHASES.md": "# Estado\n" })).fileCount, 1);
+});
+
+test("una base de sesión de otro alcance, o sin él, se lee como ausente; la propia se lee", (t) => {
+  const dir = tree({ "lore/principios.md": "# P\n" }); const sesion = `alcance-${process.pid}-${Date.now()}`;
+  const ruta = join(SESSION_DIR, `${createHash("sha256").update(`${sesion}\0${resolve(dir)}`).digest("hex")}.json`); t.after(() => rmSync(ruta, { force: true }));
+  const { digest: huella, alwaysOnBytes } = snapshot(dir); writeSessionBaseline(sesion, dir, { digest: huella, alwaysOnBytes });
+  assert.deepEqual(readSessionBaseline(sesion, dir), { digest: huella, alwaysOnBytes });
+  for (const scope of [undefined, LORE_SCOPE - 1]) { writeFileSync(ruta, JSON.stringify({ digest: huella, alwaysOnBytes, scope })); assert.equal(readSessionBaseline(sesion, dir), null); }
+});
+
+test("un recibo sin approval, de una versión anterior, o con otro valor, se lee como none; el pool conserva el tipo y la aprobación", () => {
+  const dir = tree({ "lore/p.md": "# P\n" }); const huella = snapshot(dir).digest;
+  for (const mas of [{}, { approval: "sí" }, { approval: true }]) { writeFileSync(join(dir, RECEIPT), `${JSON.stringify({ version: 2, digest: huella, alwaysOnBytes: 0, sweepType: "full", ...mas })}\n`); assert.equal(readReceipt(dir).approval, "none"); }
+  writeReceipt(dir, { ...snapshot(dir), sweepType: "full", approval: "asked" }); assert.equal(claimAnnounce(dir).granted, true);
+  const { sweepType, approval } = readReceipt(dir); assert.deepEqual([sweepType, approval], ["full", "asked"]);
+});
+
+test("un barrido estructural en el medio no borra que el Lore cambió: el completo repone los anuncios", () => {
+  const dir = mkdtempSync(join(tmpdir(), "lore-anuncio-")), cli = join(import.meta.dirname, "..", "scripts", "lore-cli.mjs");
+  try {
+    mkdirSync(join(dir, "lore")); writeFileSync(join(dir, "CLAUDE.md"), "# C\n"); writeFileSync(join(dir, "lore", "index.md"), "- [p](p.md)\n"); writeFileSync(join(dir, "lore", "p.md"), "a\n");
+    const corre = (...args) => spawnSync(process.execPath, [cli, "mycelium", ...args, "--tree", dir], { encoding: "utf8" }), usados = () => readReceipt(dir).announce?.used ?? 0;
+    corre("receipt", "--sweep-type", "full", "--accept-always-on"); corre("announce"); corre("announce"); assert.equal(usados(), 2);
+    writeFileSync(join(dir, "lore", "p.md"), "b\n"); corre("receipt", "--accept-always-on"); corre("announce");
+    corre("receipt", "--sweep-type", "full", "--accept-always-on"); corre("announce"); assert.equal(usados(), 1, "el Lore cambió desde el barrido completo anterior");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

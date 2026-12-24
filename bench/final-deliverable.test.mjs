@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { createHash, createHmac } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import * as coordinator from "../skills/vespi/core/coordinator.mjs";
-import { assertExecuted, executeNodeVerification, executeVerification } from "../skills/vespi/core/verification-execution.mjs";
+import { assertExecuted, executeNodeVerification, executeVerification, executeHostVerification, prepareHostVerification } from "../skills/vespi/core/verification-execution.mjs";
 import { createArtifact, loadOperationState, saveOperationState } from "../skills/vespi/core/operation-state.mjs";
 
 // HOME temporal ANTES de cualquier uso de la clave: L2-13 lee la clave y fabrica un recibo, y el
@@ -351,7 +351,7 @@ test("L2-12: la CLI ignora el recibo que aporta quien llama en una tarea final",
 });
 
 // L2-13
-test("L2-13: con la clave del host se fabrica un recibo codex aprobado y el cierre queda parcial", async (t) => {
+test("L2-13: con la clave del host se fabrica un recibo codex aprobado: el cierre es completo y declara ese límite", async (t) => {
   const { artifact, root, finalId } = await operacionSintetica(t, { nombre: "13", parciales: 1, integrarFinal: false });
   const revisada = coordinator.reviewTask(artifact, finalId, {
     reviewer: `advisor-${finalId}`, verdict: "accepted", checked: ["scope", "sources", "risks"], advisorRoute: ADVISOR,
@@ -365,9 +365,23 @@ test("L2-13: con la clave del host se fabrica un recibo codex aprobado y el cier
   const integrada = coordinator.integrateTask(verificada, finalId, { destination: FINALES[0].path });
   const cerrada = coordinator.closeOperation(integrada, CIERRE);
   assert.equal(cerrada.state, "closed");
-  assert.equal(cerrada.verification.completion, "partial");
-  assert.ok(cerrada.verification.notCovered.includes("final-output:f1:verifier-not-independent"));
+  assert.equal(cerrada.verification.completion, "complete", "un solo proveedor alcanza (Andrés, 2026-12-23)");
+  assert.deepEqual(cerrada.verification.notCovered, []);
   assert.equal(cerrada.verification.closure.boundary.independence, "deteccion-sin-independencia");
+});
+
+test("una salida final la verifica otro agente del host: recibe el encargo entero y el cierre es completo", async (t) => {
+  const { artifact, root, finalId } = await operacionSintetica(t, { nombre: "13b", parciales: 1, integrarFinal: false });
+  const revisada = coordinator.reviewTask(artifact, finalId, { reviewer: `advisor-${finalId}`, verdict: "accepted", checked: ["scope", "sources", "risks"] });
+  const { artifact: preparada, prepared } = prepareHostVerification(revisada, finalId, { root, verifier: "lectora" });
+  const { commission } = JSON.parse(readFileSync(prepared.input, "utf8"));
+  assert.equal(commission.output_criterion, FINALES[0].criterion); assert.ok(commission.goal);
+  writeFileSync(prepared.verdict, JSON.stringify({ passed: true, observation: "leída contra su criterio", notCovered: [] }));
+  const evidence = executeHostVerification(preparada, finalId, { root, verifier: "lectora" });
+  const integrada = coordinator.integrateTask(coordinator.verifyTask(preparada, finalId, { verifier: "lectora", observed: true, evidence }), finalId, { destination: FINALES[0].path });
+  const { completion, notCovered, closure } = coordinator.closeOperation(integrada, CIERRE).verification;
+  assert.deepEqual([completion, notCovered], ["complete", []]);
+  assert.deepEqual(closure.commission_conformity.map((x) => [x.output, x.verdict, x.adapter]), [["f1", "passed", "host-agent"]]);
 });
 
 // L2-14

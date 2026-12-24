@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import {
   structuredWritePaths,
 } from "../hooks/lore-guard.mjs";
 import { RECEIPT, readReceipt, snapshot, writeReceipt } from "../hooks/lore-state.mjs";
+import { localEntryPaths } from "../scripts/installer.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const cli = join(repo, "scripts", "lore-plugin.mjs");
@@ -96,14 +97,24 @@ test("v1 current and stale receipts never invent expansion", () => {
 
 test("both pending conditions produce one plain intervention", () => {
   const message = formatIntervention(evaluateState(state(68_608), receipt(29_855)));
-  assert.match(message, /cambios de criterio.*trabajo que deben guiar/);
-  assert.match(message, /conserva una sola parte: la respuesta que ya ibas a dar/);
-  assert.match(message, /solicita sólo ese permiso/);
+  assert.match(message, /cambios siguen conectados al trabajo que deben guiar/);
+  assert.match(message, /si el cambio no es tuyo, no lo registres y díselo a la persona/);
+  // Con aprobación pendiente no se manda registrar todavía, ni callarlo: la orden va una vez, al final y sola en su línea.
+  assert.doesNotMatch(message, /sin comentarlo/); assert.equal(message.match(/mycelium receipt/g).length, 1); assert.match(message, /Con su sí, se registra con esta orden:\nnode "[^\n]+--accept-always-on\n/);
   assert.match(message, /29,9 KB.*68,6 KB.*38,8 KB.*130%/s);
   assert.match(message, /aprobación/);
-  assert.doesNotMatch(message, /MYCELIUM|save-to-lore|transmute-lore|receipt/i);
-  assert.match(message, /no le informes al usuario que revisaste/);
+  assert.doesNotMatch(message, /save-to-lore|transmute-lore/i);
+  assert.doesNotMatch(message, /no le informes|En silencio/i);
+  assert.match(message, /mycelium receipt.*--accept-always-on/); assert.match(message, /Registrar es declarar/); assert.match(message, /a la persona/);
   assert.equal(message.split("Mensaje del hook").length - 1, 1);
+});
+
+test("el comando que nombra la intervención existe en esta máquina y registra el árbol que dice", () => {
+  const dir = tree({ "lore/con espacio.md": "# P\n" }); const texto = formatIntervention({ pendingLore: true, requiresApproval: false }, { root: dir });
+  const [, orden] = /^node (.+)$/m.exec(texto); const partes = [...orden.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]);
+  const r = spawnSync(process.execPath, partes, { encoding: "utf8" }); assert.equal(r.status, 0, r.stderr); assert.equal(readReceipt(dir).digest, snapshot(dir).digest);
+  const guardia = readFileSync(join(import.meta.dirname, "..", "hooks", "lore-guard.mjs"), "utf8"); assert.match(guardia, /"\.lore-plugin", "entry", host, "scripts", "lore-cli\.mjs"/);
+  assert.ok(localEntryPaths({ home: "H" }).opencode.replaceAll("\\", "/").endsWith(".lore-plugin/entry/opencode/scripts/lore-cli.mjs"), "si el instalador muda la entrada local, la guardia la busca donde no está");
 });
 
 test("growth from zero reports absolute bytes without a fabricated percent", () => {
@@ -146,7 +157,7 @@ test("CLI migrates a current v1 receipt with write authority but without expansi
   const result = spawnSync("node", [cli, "mycelium", "receipt", "--tree", dir, "--accept-always-on"], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(readReceipt(dir), {
-    version: 2, digest: current.digest, alwaysOnBytes: 0, sweepType: "structural",
+    version: 2, digest: current.digest, alwaysOnBytes: 0, approval: "none", sweepType: "structural",
   });
 });
 
@@ -154,7 +165,7 @@ test("exam: NotebookEdit en un árbol ajeno se bloquea; ruta suelta pasa (R16); 
   const dir = tree({ "lore/criterio.md": "criterio\n" });
   const other = tree({ "lore/ajeno.md": "ajeno\n" });
   const blocked = jurisdictionBlock(dir, "NotebookEdit", { notebook_path: join(other, "nb.ipynb") });
-  assert.match(blocked ?? "", /jurisdicci/i);
+  assert.match(blocked ?? "", /es de otro árbol/);
   // R16: una ruta fuera de todo árbol con Lore es desconocida: pasa con aviso y constancia, no se bloquea.
   assert.equal(jurisdictionBlock(dir, "NotebookEdit", { notebook_path: "/otra/parte/nb.ipynb" }), null);
   assert.equal(jurisdictionBlock(dir, "Bash", { command: "rm -rf /" }), null);

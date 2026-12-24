@@ -1,12 +1,12 @@
 // El vigilante de las FASES y el pre-commit que las obliga (2.5.2).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { RECIBO, escribirRecibo, estadoDeArbol, verificar, verificarRecibo } from "./vigilante.mjs";
+import { RECIBO, escribirRecibo, estadoDeArbol, informe, sello, verificar, verificarRecibo } from "./vigilante.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const CLI = join(aqui, "lore-plugin.mjs");
@@ -120,4 +120,50 @@ test("no pisa un pre-commit ajeno", () => {
   const r = spawnSync("node", [CLI, "fases", "install-hook", dir], { encoding: "utf8" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /no lo piso/);
+});
+
+test("los saltos se cuentan en cada repositorio recorrido", () => {
+  const madre = mkdtempSync(join(tmpdir(), "vigilante-madre-")); roots.push(madre);
+  for (const [nombre, saltos] of [["uno", "a\nb\n"], ["dos", "c\n"]]) { const dir = join(madre, nombre); mkdirSync(dir); git(dir, "init", "-q", "-b", "main"); put(dir, "FASES.md"); put(dir, ".lore-fases-saltos", saltos); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "i"); }
+  assert.equal(verificar(madre).saltos, 3); assert.equal(verificar(join(madre, "uno")).saltos, 2, "la raíz que es su repositorio cuenta una vez");
+});
+
+test("un recibo llevado a otra raíz no verifica, y no nombra la carpeta de la persona", () => {
+  const a = repo(), b = repo(); escribirRecibo(a, verificar(a)); copyFileSync(join(a, RECIBO), join(b, RECIBO));
+  const r = verificarRecibo(join(b, RECIBO)); assert.deepEqual([r.ok, r.sello], [false, true]); assert.match(r.motivo, /otra raíz/);
+  assert.equal(readFileSync(join(a, RECIBO), "utf8").includes(a.split(/[\\/]/).pop()), false);
+});
+
+test("un recibo que afirma «al-dia» sobre un árbol desfasado no verifica aunque el sello cuadre", () => {
+  const dir = repo(); put(dir, "src/z.js"); git(dir, "add", "-A"); git(dir, "commit", "-q", "-m", "z");
+  const { digest: _d, generadoEn, ...cuerpo } = verificar(dir); assert.equal(cuerpo.veredicto, "desfasado"); cuerpo.veredicto = "al-dia";
+  const guarda = () => writeFileSync(join(dir, RECIBO), JSON.stringify({ ...cuerpo, digest: sello(cuerpo), generadoEn }));
+  guarda(); let r = verificarRecibo(join(dir, RECIBO)); assert.deepEqual([r.ok, r.sello, r.vigente], [false, true, false]); assert.match(r.motivo, /hoy es «desfasado»/);
+  cuerpo.veredicto = "desfasado"; cuerpo.arboles[0].estado = "al-dia"; guarda(); assert.equal(verificarRecibo(join(dir, RECIBO)).vigente, false, "un árbol cambiado también cuenta");
+  // Uno cierto al escribirse deja de estar vigente con el trabajo siguiente.
+  const otro = repo(); escribirRecibo(otro, verificar(otro)); assert.equal(verificarRecibo(join(otro, RECIBO)).ok, true);
+  put(otro, "src/y.js"); git(otro, "add", "-A"); git(otro, "commit", "-q", "-m", "y"); r = verificarRecibo(join(otro, RECIBO)); assert.deepEqual([r.ok, r.sello], [false, true]);
+  writeFileSync(join(otro, RECIBO), JSON.stringify((({ digest: _x, ...viejo }) => ({ ...viejo, version: 1, raiz: ".", digest: sello({ ...viejo, version: 1, raiz: ".", generadoEn: undefined }) }))({ ...verificar(otro), generadoEn: undefined })));
+  assert.match(verificarRecibo(join(otro, RECIBO)).motivo, /versión anterior/);
+});
+
+test("un recibo que ya no cuenta los saltos de hoy no verifica; una carpeta que no existe y un recibo vacío se dicen", () => {
+  const dir = repo(); escribirRecibo(dir, verificar(dir)); assert.equal(verificarRecibo(join(dir, RECIBO)).ok, true);
+  const { digest: _d, generadoEn, ...cuerpo } = verificar(dir); cuerpo.saltos += 1; writeFileSync(join(dir, RECIBO), JSON.stringify({ ...cuerpo, digest: sello(cuerpo), generadoEn }));
+  const r = verificarRecibo(join(dir, RECIBO)); assert.deepEqual([r.ok, r.sello], [false, true]); assert.match(r.motivo, /1 salto\(s\) de la regla y hoy son 0/);
+  for (const texto of ["null", "3", "{}"]) { writeFileSync(join(dir, RECIBO), texto); assert.match(verificarRecibo(join(dir, RECIBO)).motivo, /no es un recibo/); }
+  const nada = spawnSync("node", [CLI, "vigilante", join(dir, "no-existe")], { encoding: "utf8" }); assert.equal(nada.status, 2); assert.match(nada.stderr, /No existe la carpeta/); assert.equal(nada.stdout, "");
+});
+
+test("un pre-commit de Lore que apunta a un guion que no existe se informa, y el veredicto no es al-dia", () => {
+  const dir = repo(); assert.deepEqual(verificar(dir).preCommit, []);
+  spawnSync("node", [CLI, "fases", "install-hook", dir]); assert.deepEqual(verificar(dir).preCommit.map((p) => p.existe), [true]); assert.equal(verificar(dir).veredicto, "al-dia");
+  const gancho = join(dir, ".git", "hooks", "pre-commit"); writeFileSync(gancho, readFileSync(gancho, "utf8").replaceAll("fases-pre-commit.mjs", "ya-no-esta.mjs"));
+  const r = verificar(dir); assert.deepEqual(r.preCommit.map((p) => p.existe), [false]); assert.equal(r.veredicto, "pre-commit-roto"); assert.match(informe(r), /fases install-hook/);
+  writeFileSync(gancho, "#!/bin/sh\nexit 0\n"); assert.deepEqual(verificar(dir).preCommit, [], "uno ajeno no se mira");
+  assert.ok(r.notCovered.some((linea) => /6 niveles/.test(linea)));
+});
+
+test("un archivo en vez de carpeta y una opción mal escrita se dicen y salen con 2", () => {
+  const dir = repo(); for (const [args, dice] of [[[join(dir, "FASES.md")], /No existe la carpeta/], [[dir, "--escribe"], /Opción desconocida: --escribe/]]) { const r = spawnSync("node", [CLI, "vigilante", ...args], { encoding: "utf8" }); assert.equal(r.status, 2, r.stdout); assert.match(r.stderr, dice); }
 });

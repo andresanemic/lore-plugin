@@ -1,23 +1,25 @@
 {
   "schemaVersion": 1,
   "label": "Recorded clones",
-  "message": "6680+",
+  "message": "7384+",
   "color": "FF557A",
-  "observedAt": "2026-12-04",
-  "requestedCut": "2026-12-03",
-  "latestApiDay": "2026-12-03",
+  "observedAt": "2026-12-24",
+  "requestedCut": "2026-12-24",
+  "latestApiDay": "2026-12-22",
   "firstRecordedDay": "2026-07-05",
-  "recordedMinimum": 6680,
-  "calendarDays": 152,
+  "recordedMinimum": 7384,
+  "calendarDays": 171,
   "averagePerCalendarDay": null,
   "peak": null,
   "segments": [
     { "through": "2026-11-09", "count": 5855, "source": "https://github.com/andresanemic/lore-plugin/commit/d442e6b" },
     { "from": "2026-11-16", "through": "2026-11-29", "count": 804, "source": "source-2026-11-30.json" },
-    { "from": "2026-11-30", "through": "2026-12-03", "count": 21, "source": "source-2026-12-04.json" }
+    { "from": "2026-11-30", "through": "2026-12-03", "count": 21, "source": "source-2026-12-04.json" },
+    { "from": "2026-12-04", "through": "2026-12-11", "count": 613, "source": "source-2026-12-13.json" },
+    { "from": "2026-12-12", "through": "2026-12-22", "count": 91, "source": "source-2026-12-24.json" }
   ],
-  "dailySeriesThrough": "2026-12-03",
+  "dailySeriesThrough": "2026-12-22",
   "unobservedDailyPeriod": { "from": "2026-11-10", "through": "2026-11-15" },
   "unobservedAggregatePeriod": { "from": "2026-11-10", "through": "2026-11-15" },
-  "limit": "Recorded minimum, not unique people. The daily series has no observations for November 10–15; a separate cumulative checkpoint records 5,855 through November 9, and the days from November 16 come from the GitHub traffic API. No daily distribution is inferred for the missing interval. The API response used here ends on December 3; December 4 is not included."
+  "limit": "Recorded minimum, not unique people. The daily series has no observations for November 10–15; a separate cumulative checkpoint records 5,855 through November 9, and the days from November 16 come from the GitHub traffic API. No daily distribution is inferred for the missing interval. The API response used here, read on December 24, ends on December 22; later days are not included."
 }

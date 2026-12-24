@@ -6,7 +6,7 @@
   "ancla": "v2.4.9",
   "ancla_tipo": "tag",
   "ancla_fecha": "2026-10-05T13:59:24-03:00",
-  "ancla_por_que": "docs/RC2-la-unidad-con-reloj.md:100, textual: «el tag v2.4.9 ya es una coordenada que no se mueve: esto es RC2 sobre release/2.5-prep, no un 2.5 publicado». Un tag, no una rama: un tag lo bajan todos los clones y no se mueve, y una rama local convierte la medición en una observación de esta sola máquina. La fecha es la del tag, y la prueba la contrasta contra él — una fecha escrita a mano no es la fecha del artefacto.",
+  "ancla_por_que": "v2.6.1:docs/RC2-la-unidad-con-reloj.md:100, textual: «el tag v2.4.9 ya es una coordenada que no se mueve: esto es RC2 sobre release/2.5-prep, no un 2.5 publicado». Un tag, no una rama: un tag lo bajan todos los clones y no se mueve, y una rama local convierte la medición en una observación de esta sola máquina. La fecha es la del tag, y la prueba la contrasta contra él — una fecha escrita a mano no es la fecha del artefacto.",
   "superficie": [
     "skills/brainstorming-lore/SKILL.md",
     "skills/create-area/SKILL.md",

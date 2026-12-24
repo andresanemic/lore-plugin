@@ -1,6 +1,6 @@
 # Benchmark reloj-operación-ordinaria — resultado 2026-10-06
 
-> Prerregistro: `docs/PLAN-MAESTRO-2.5.md` §3 + `bench/e5-sin-forma.md`.
+> Prerregistro: `docs/PLAN-MAESTRO-2.5.md` (en el tag `v2.6.1`; retirado del árbol en 2.6.2) §3 + `bench/e5-sin-forma.md`.
 > Corte: `release/2.5-prep`. Un host (OpenCode), distintos modelos.
 > Comando: `node --test bench/reloj-operacion-ordinaria.test.mjs` (E1–E4) + brazos con modelo (E1, E2, E5).
 > Fecha: 2026-10-06. Commits: arnés `1a91dd0`, H1 `d1b0669`, H3 `fbe215f`, H2 `5df0cd8`, H6 `a5089ad`, H4 `b2b8975`, README+E5 `e289b34`, H5 `52973db`/`5cb6bc0`/`0e81ee7`.

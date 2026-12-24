@@ -39,10 +39,10 @@ test("orphanSections detecta un modo sin ruta previa", () => {
 
 
 
-test("LEAVE vive en transmute-lore, no en save-to-lore (H14 for skills)", () => {
+test("LEAVE vive en transmute-lore, no en save-to-lore", () => {
   assert.match(skill("transmute-lore"), /## LEAVE mode/);
   assert.match(skill("transmute-lore"), /<!-- lore:always-on -->/);
-  assert.match(skill("transmute-lore"), /H13.*unmeasurable/);
+  assert.match(skill("transmute-lore"), /a kit you cannot leave makes voluntary return unmeasurable/);
   assert.doesNotMatch(skill("save-to-lore"), /## LEAVE mode/);
   assert.doesNotMatch(skill("save-to-lore"), /## Exit — leaving/);
 });
@@ -380,7 +380,7 @@ test("el disparo automatico de MYCELIUM exige las dos mitades y no repite lo dec
     "sin las dos mitades el disparo salta con un typo o con una linea de FASES, y se vuelve tedioso");
   assert.match(mic, /\*\*Both halves are required\.\*\*/,
     "una sola mitad convierte la condicion en 'cada vez que se toca un archivo'");
-  assert.match(mic, /never re-reports what the person already declined/i,
+  assert.match(mic, /do not re-report what the person already declined/i,
     "sin esta regla el modo es ruido, y un chequeo que es ruido no se corre");
   assert.match(mic, /instead of becoming .the kit's internal auditor./i,
     "falta la derrota escrita: ensanchar el nombre sin ensanchar el mecanismo es el defecto que retiro el nombre vertical");

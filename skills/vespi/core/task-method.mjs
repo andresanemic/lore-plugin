@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SPARK_MAX_WORDS } from "./spark.mjs";
 
 const SHIPPED_METHOD = fileURLToPath(new URL("../method.md", import.meta.url));
 const KIT_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -43,14 +44,20 @@ export function buildTaskMethod({ operation, task, methodText, cardContent = nul
     role: task.role ?? null,
     goal: operation.working_goal ?? "",
     question: task.question ?? null,
+    // Lo que solo tienen el asesor y el lector: el encargo de un trabajador no cambia ni un byte por esto.
+    ...(task.role !== "worker" && task.context ? { context: task.context } : {}),
+    ...(task.role !== "worker" && task.must_declare?.length ? { mustDeclare: [...task.must_declare] } : {}),
     sources: Array.isArray(task.sources) ? [...task.sources] : [],
     scope: task.scope ?? null,
     done: task.done_criterion ?? null,
+    ...(task.writable_paths?.length ? { writablePaths: [...task.writable_paths] } : {}),
+    ...(task.criteria?.length ? { criteria: task.criteria.map(({ id, text }) => ({ id, text })) } : {}),
     proof: task.proof ?? null,
     output: task.output?.path ?? null,
     deliveryExemptions: task.delivery_exemptions ?? [],
     limits: operation.authority ?? null,
     ...(cardContent ? { cardContent } : {}),
+    ...(task.spark_requested === true ? { sparkRequested: true } : {}),
     method: { sha256: sha256(methodText), content: methodText },
   };
 }
@@ -67,12 +74,18 @@ function commissionLines(pkg) {
     `Question: ${pkg.question ?? ""}`,
     `Scope: ${pkg.scope ?? ""}`,
     `Done when: ${pkg.done ?? ""}`,
+    ...(pkg.criteria ? ["Criteria. Answer every one with a line `id: answer` in your output, or in your report when the output is not prose. A delivery that leaves one unanswered is returned once and then rejected:",
+      ...pkg.criteria.map(({ id, text }) => `- ${id}: ${text}`)] : []),
     `Proof: ${pkg.proof ?? ""}`,
     `Output: ${pkg.output ?? ""}`,
+    ...(pkg.writablePaths ? [`Write only in: ${pkg.writablePaths.join(", ")}, the output and temporary files. If the task needs another place, say so in your report instead of writing there.`] : []),
     "Sources:",
     list(pkg.sources),
+    ...(pkg.context ? [`Context: ${typeof pkg.context === "string" ? pkg.context : JSON.stringify(pkg.context)}`] : []),
+    ...(pkg.mustDeclare ? [`Must declare: ${pkg.mustDeclare.join(", ")}`] : []),
     ...(pkg.deliveryExemptions?.length ? ["Delivery exemptions:", ...pkg.deliveryExemptions.map(item => `- ${item.path} [${item.rules.join(", ")}]: ${item.reason}`)] : []),
     ...(pkg.cardContent ? ["Task card:", pkg.cardContent] : []),
+    ...(pkg.sparkRequested ? [`Exit spark: one sentence of at most ${SPARK_MAX_WORDS} words, as the last line of your report.`] : []),
     `Limits: ${JSON.stringify(pkg.limits)}`,
     `Method sha256: ${pkg.method.sha256}`,
   ];

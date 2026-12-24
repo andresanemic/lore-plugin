@@ -12,8 +12,9 @@ export const OPERATIONS_HEADING = "## Operaciones";
 
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -60,11 +61,33 @@ function validateCoordination(coordinacion) {
   return { modalidad: coordinacion.modalidad.trim(), ...(coordinacion.huellaContexto ? { huellaContexto: coordinacion.huellaContexto } : {}), skills };
 }
 
+/** Una operación cerrada o cancelada se consulta, no se cambia. El error nombra cuál es y en qué estado está. */
+export function assertNotTerminal(artifact) {
+  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error(`cannot change a terminal operation: ${artifact.id} is ${artifact.state}`);
+}
+
 const GATE_B_FIELDS = [
   ["intent", "intent"], ["owner", "owner"], ["authority", "authority"], ["scope", "scope"],
   ["expected_effect", "expected_effect"], ["done", "done"], ["roles", "tasks/roles"],
   ["verifier", "verifier"], ["receipt", "receipt"], ["state", "state"], ["next_action", "next_action"],
 ];
+
+/** Una tarea con la que se puede cerrar: integrada, cancelada con su motivo, o bloqueada con su causa. */
+export function taskSettled(task) {
+  const dicho = (value) => typeof value === "string" && value.trim() !== "";
+  return task.state === "integrated"
+    || (task.state === "cancelled" && (task.observations ?? []).some(({ outcome, text }) => outcome === "cancelled" && dicho(text)))
+    || (task.state === "blocked" && dicho(task.blocked?.cause));
+}
+
+/** Si un campo del contrato trae algo: texto no vacío, un objeto, o la lista de roles con nombres. Nunca decide si es cierto. */
+export function contractFieldFilled(field, value) {
+  const text = typeof value === "string" && value.trim().length > 0;
+  const object = value !== null && typeof value === "object" && !Array.isArray(value);
+  const roles = field === "roles" && Array.isArray(value) && value.length > 0
+    && value.every((role) => (typeof role === "string" && role.trim()) || (role && typeof role.role === "string" && role.role.trim()));
+  return Boolean(text || object || roles);
+}
 
 // La forma completa acredita estructura, no ejecución ni cierre.
 export function validateGateBContract(contract) {
@@ -74,11 +97,7 @@ export function validateGateBContract(contract) {
   const missing = [];
   for (const [field, label] of GATE_B_FIELDS) {
     const value = field === "next_action" ? (contract.next_action ?? contract.next_legitimate_action) : contract[field];
-    const text = typeof value === "string" && value.trim().length > 0;
-    const object = value !== null && typeof value === "object" && !Array.isArray(value);
-    const roles = field === "roles" && Array.isArray(value) && value.length > 0
-      && value.every((role) => (typeof role === "string" && role.trim()) || (role && typeof role.role === "string" && role.role.trim()));
-    if (!(text || object || roles)) missing.push(label);
+    if (!contractFieldFilled(field, value)) missing.push(label);
   }
   if (missing.length > 0) throw new Error(`Gate B missing required fields: ${missing.join(", ")}`);
   return { valid: true, missing: [] };
@@ -139,7 +158,7 @@ function effectText(value, label) {
 // A generic operation GREEN never authorizes an external effect. The approval is bound to a
 // request id, one action, one destination and a validity window; this module never runs the effect.
 export function requestExternalEffect(artifact, { action, destination, at = new Date().toISOString() } = {}) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("cannot change a terminal operation");
+  assertNotTerminal(artifact);
   const requested = {
     id: "fx-" + Date.now().toString(36) + "-" + externalEffectSeq++,
     action: effectText(action, "external effect action"),
@@ -150,7 +169,7 @@ export function requestExternalEffect(artifact, { action, destination, at = new 
 }
 
 export function approveExternalEffect(artifact, { requestId, action, destination, by, words, approvedAt = new Date().toISOString(), expiresAt } = {}) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("cannot change a terminal operation");
+  assertNotTerminal(artifact);
   const request = (artifact.external_effect_requests ?? []).find((item) => item.id === requestId);
   if (!request) throw new Error("external effect request does not exist");
   const approval = {
@@ -171,7 +190,7 @@ export function approveExternalEffect(artifact, { requestId, action, destination
 }
 
 export function revokeExternalEffectApproval(artifact, { approvalId } = {}) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("cannot change a terminal operation");
+  assertNotTerminal(artifact);
   const approvals = artifact.external_effect_approvals ?? [];
   const approval = approvals.find((item) => item.id === approvalId);
   if (!approval) throw new Error("external effect approval does not exist");
@@ -276,7 +295,7 @@ export function attemptWall(artifact, { threshold = 3 } = {}) {
   const limit = Math.max(1, Math.floor(Number(threshold) || 3));
   const orderedObservations = [
     ...(Array.isArray(artifact?.observations) ? artifact.observations.map((observation) => ({ observation, taskIndex: "artifact" })) : []),
-    ...(Array.isArray(artifact?.tasks) ? artifact.tasks.flatMap((task, taskIndex) => Array.isArray(task?.observations)
+    ...(Array.isArray(artifact?.tasks) ? artifact.tasks.flatMap((task, taskIndex) => task?.state !== "cancelled" && Array.isArray(task?.observations)
       ? task.observations.map((observation) => ({ observation, taskIndex })) : []) : []),
   ].map(({ observation, taskIndex }, insertion) => ({ observation, taskIndex, insertion, at: sortableTime(observation?.at) }));
   const allTimesKnown = orderedObservations.every((item) => Number.isFinite(item.at));
@@ -328,7 +347,7 @@ export function retryGate(artifact) {
     digest: createHash("sha256").update(JSON.stringify({ signature: wall.signature, attempts: wall.attempts })).digest("hex") } : null;
   const saved = artifact?.retry_stop;
   if (["requires_search", "requires_arbitration"].includes(saved?.status)) return { blocked: true, stop: current ? { ...saved, ...current } : saved };
-  if (current && !(saved?.status === "resolved" && saved.digest === current.digest)) return { blocked: true, stop: { ...current, status: "requires_search", reason: wall.reason } };
+  if (current && !(["resolved", "abandoned"].includes(saved?.status) && saved.digest === current.digest)) return { blocked: true, stop: { ...current, status: "requires_search", reason: wall.reason } };
   return { blocked: false, stop: saved ?? null };
 }
 
@@ -366,7 +385,7 @@ export function transitionArtifact(artifact, { state, note, validity = {}, delta
   const recordedPartial = artifact.verification?.completion === "partial"
     && artifact.verification?.observed === true
     && Array.isArray(artifact.verification?.notCovered) && artifact.verification.notCovered.length > 0
-    && (artifact.tasks ?? []).every(task => task.state === "integrated" || (task.state === "blocked" && typeof task.blocked?.cause === "string" && task.blocked.cause.trim()));
+    && (artifact.tasks ?? []).every(taskSettled);
   if (state === "closed" && (artifact.state !== "verified" || (artifact.verification?.verified !== true && !recordedPartial))) {
     throw new Error("verified state required before closure");
   }
@@ -412,17 +431,23 @@ export function operationStatePath(root, id) {
 // El archivo del proyecto, sin id: el unico que decide donde esta el estado de todas las
 // operaciones a la vez. Vive aqui para que la puerta no tenga que componer una ruta propia y acabe
 // nombrando otro lugar que el de los recibos.
-export function fasesFileOf(root) {
-  const base = resolve(root);
+const STATE_NAMES = /^(?:FASES|PHASES)\.md$/i;
+// Los `.md` que el contrato nombra entre comillas invertidas, sin rutas que salgan de la raíz.
+function contractPointers(base) {
   const named = [];
   for (const contract of ["AGENTS.md", "CLAUDE.md"]) {
     try {
       const text = readFileSync(join(base, contract), "utf8");
       named.push(...[...text.matchAll(/`([^`]+\.md)`/g)].map(([, pointer]) => pointer)
-        .filter((pointer) => /^(?:FASES|PHASES)\.md$/i.test(pointer.split(/[\\/]/).at(-1)) || /(?:estado|state)/i.test(pointer.split(/[\\/]/).at(-1)))
         .filter((pointer) => !pointer.includes("..") && !pointer.includes(":") && !pointer.startsWith("/")));
     } catch {}
   }
+  return [...new Set(named)];
+}
+
+export function fasesFileOf(root) {
+  const base = resolve(root);
+  const named = contractPointers(base).filter((pointer) => STATE_NAMES.test(pointer.split(/[\\/]/).at(-1)));
   for (const name of [...new Set([...named, FASES_FILE, "PHASES.md"])]) {
     const path = join(base, name);
     try { if (lstatSync(path).isFile()) return path; } catch {}
@@ -434,10 +459,33 @@ export function fasesFileOf(root) {
 // (proyectos que todavía no migraron). Un archivo aparte evita que cada sesión pague el JSON de las operaciones al reabrir: FASES.md
 // queda con el estado legible y una sola línea que apunta a este.
 export const OPERATIONS_FILE = "OPERACIONES.md";
+/** Las operaciones que ningún comando ve, por archivo: `{ file, ids, open }`. Son las de un documento que hasta la 2.6.1 se tomaba por
+ *  archivo de estado (un nombre con «estado» o «state»), las del OPERACIONES.md que esa versión dejó junto a él, y las que siguen en el
+ *  archivo de estado cuando ya existe OPERACIONES.md. */
+export function misplacedOperations(root) {
+  const base = resolve(root);
+  const viven = operationsFileOf(root), estado = fasesFileOf(root);
+  const ajenos = contractPointers(base).filter((pointer) => { const name = pointer.split(/[\\/]/).at(-1); return /(?:estado|state)/i.test(name) && !STATE_NAMES.test(name); }).map((pointer) => join(base, pointer));
+  const rutas = new Set([...ajenos.flatMap((path) => [path, join(dirname(path), OPERATIONS_FILE)]), estado]);
+  rutas.delete(viven);
+  // Sin OPERACIONES.md propio, el que está junto al archivo de estado es el que nacerá: no es un lugar equivocado.
+  rutas.delete(join(dirname(estado), OPERATIONS_FILE));
+  return [...rutas].flatMap((path) => {
+    let text;
+    try { text = readFileSync(path, "utf8"); } catch { return []; }
+    const file = relative(base, path).replaceAll("\\", "/");
+    const ids = [...new Set([...text.matchAll(OPERATION_MARKER)].map((match) => match[1]))];
+    // Una dañada cuenta como abierta: no se sabe que haya terminado.
+    const open = ids.filter((id) => { try { return !esTerminal(resumeArtifact(parseBlock(text, id, file))); } catch { return true; } });
+    return ids.length > 0 ? [{ file, ids, open }] : [];
+  });
+}
+
 export function operationsFileOf(root) {
   const fases = fasesFileOf(root);
   const sibling = join(dirname(fases), OPERATIONS_FILE);
-  try { if (lstatSync(sibling).isFile()) return sibling; } catch {}
+  // Si está, es el archivo de estado, se pueda leer o no: uno ilegible se dice al leerlo. Volver a FASES.md lo haría pasar por un proyecto sin operaciones.
+  try { lstatSync(sibling); return sibling; } catch {}
   return fases;
 }
 
@@ -520,6 +568,7 @@ function closureOf(artifact) {
     state: artifact.state,
     closed_at: artifact.closed_at ?? artifact.checkpoints?.at(-1)?.at ?? null,
     verification: artifact.verification ?? null,
+    ...(artifact.cancellation ? { cancellation: artifact.cancellation } : {}),
     last_receipt: artifact.last_receipt ?? null,
     task_reviews: artifact.tasks ? artifact.tasks.map(task => ({
       task_id: task.id,
@@ -532,6 +581,7 @@ function closureOf(artifact) {
       blocked: task.blocked ?? null,
       ...(task.obligation ? { obligation: task.obligation } : {}),
       received: task.received ?? null,
+      ...(task.spark ? { spark: task.spark } : {}),
       review: task.review ?? null,
       review_history: task.review_history ?? [],
       ...(task.integration ? { integration: task.integration } : {}),
@@ -583,15 +633,132 @@ function renderOperationView(artifact) {
   return lines;
 }
 
+// El sello dice si alguien cambió el bloque sin pasar por el kit: una huella de lo que se lee y otra de los datos. No es una firma, y quien
+// quiera falsificarlo puede; sirve para que una edición a mano no pase por estado registrado. Un bloque sin sello no se juzga: así los deja
+// una versión anterior. Una línea de sello que no se entiende cuenta como cambiada.
+const huellaDe = (text) => createHash("sha256").update(text).digest("hex");
+const loLegible = (text) => text.split(/\r\n|\n|\r/).map((line) => line.trimEnd()).join("\n").trim();
+const sealLine = (view, json) => `<!-- vespi:sello ${huellaDe(loLegible(view)).slice(0, 16)} ${huellaDe(JSON.stringify(JSON.parse(json)))} -->`;
+const jsonOf = (block) => /```json\s*([\s\S]*?)\s*```/.exec(block);
+/** null si el bloque no trae sello. Si lo trae: si lo legible y los datos siguen siendo los que el kit escribió, y la huella de datos que guardó. */
+function sealOf(block) {
+  if (!/^<!-- vespi:sello\b/m.test(block)) return null;
+  const saved = /^<!-- vespi:sello ([0-9a-f]{16}) ([0-9a-f]{64}) -->[ \t]*$/m.exec(block), json = jsonOf(block);
+  if (!saved) return { view: false, data: false, hash: null };
+  let data = false; try { data = huellaDe(JSON.stringify(JSON.parse(json[1]))) === saved[2]; } catch { /* datos que ya no se leen */ }
+  return { view: json !== null && huellaDe(loLegible(block.slice(block.indexOf("-->") + 3, json.index))).slice(0, 16) === saved[1], data, hash: saved[2] };
+}
+
+// Lo último que el kit escribió de cada bloque, fuera del árbol y solo para quien lo escribió. Con esa copia `reseal` repone también los datos
+// y el aviso dice qué cambió, sin depender de git: el archivo de operaciones cambia con cada comando y casi nunca está en un commit. Vive en
+// el temporal del sistema; si ya no está, decide la persona.
+export const COPIES_DIR = join(tmpdir(), "lore-plugin-operaciones");
+const copyPath = (file, id) => { const path = resolve(file); return join(COPIES_DIR, `${huellaDe(`${process.platform === "win32" ? path.toLowerCase() : path}\0${id}`).slice(0, 40)}.md`); };
+function copiesDir() {
+  try {
+    mkdirSync(COPIES_DIR, { recursive: true, mode: 0o700 });
+    const st = lstatSync(COPIES_DIR);
+    if (st.isSymbolicLink() || (typeof process.getuid === "function" && st.uid !== process.getuid())) return null;
+    if ((st.mode & 0o077) !== 0) chmodSync(COPIES_DIR, 0o700);
+    return COPIES_DIR;
+  } catch { return null; }
+}
+function keepCopy(file, id, block) { try { if (copiesDir()) writeFileSync(copyPath(file, id), block, { mode: 0o600 }); } catch { /* sin copia, decide la persona */ } }
+function dropCopy(file, id) { try { rmSync(copyPath(file, id), { force: true }); } catch { /* nada que quitar */ } }
+/** El bloque que el kit escribió por última vez, si es el que este sello nombra; null si no hay copia o es de otra escritura. */
+function lastWritten(file, id, seal, block = null) {
+  try {
+    if (!copiesDir()) return null;
+    const copy = readFileSync(copyPath(file, id), "utf8"), own = sealOf(copy);
+    if (!own?.view || !own.data) return null;
+    if (seal.hash !== null) return own.hash === seal.hash ? copy : null;
+    // Un sello que no se lee no dice de qué escritura es el bloque: la copia vale solo si trae los mismos datos que el bloque.
+    try { return block !== null && huellaDe(JSON.stringify(JSON.parse(jsonOf(block)[1]))) === own.hash ? copy : null; } catch { return null; }
+  } catch { return null; }
+}
+/** En pocas líneas, qué datos cambiaron entre lo que el kit escribió y lo que hay ahora. */
+function changesBetween(copy, block, limit = 6) {
+  let before, after;
+  try { before = JSON.parse(jsonOf(copy)[1]); } catch { return []; }
+  try { after = JSON.parse(jsonOf(block)[1]); } catch { return ["los datos ya no se leen como JSON"]; }
+  const out = [], show = (value) => (value === undefined ? "(nada)" : typeof value === "string" ? `«${value.slice(0, 50)}»` : JSON.stringify(value).slice(0, 50));
+  const walk = (a, b, path) => {
+    if (out.length > limit || JSON.stringify(a) === JSON.stringify(b)) return;
+    const both = a !== null && b !== null && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b);
+    if (!both) { out.push(`${path || "todo"}: ${show(a)} → ${show(b)}`); return; }
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[key], b[key], `${path ? `${path}.` : ""}${Array.isArray(a) ? (a[key]?.id ?? b[key]?.id ?? key) : key}`);
+  };
+  walk(before, after, "");
+  return out.length > limit ? [...out.slice(0, limit), "y más"] : out;
+}
+/** Las operaciones de este árbol cuyo bloque cambió sin pasar por el kit. `data` dice si los datos siguen intactos; si no, `restorable` dice si
+ *  el kit guarda lo que había escrito y `changes`, qué cambió. */
+export function handEdited(root) {
+  const file = operationsFileOf(root), text = readFasesNow(file);
+  if (!text.includes("<!-- vespi:sello")) return [];
+  return [...new Set([...text.matchAll(/^<!-- vespi:operacion (\S+) -->/gm)].map(([, id]) => id))].flatMap((id) => {
+    try {
+      const at = locateBlock(text, id, basename(file)), block = text.slice(at.start, at.end), seal = sealOf(block);
+      if (!seal || (seal.view && seal.data)) return [];
+      const copy = seal.data ? null : lastWritten(file, id, seal, block);
+      return [{ id, file, view: seal.view, data: seal.data, restorable: copy !== null, changes: copy ? changesBetween(copy, block) : [], mark: huellaDe(block) }];
+    } catch { return []; }
+  });
+}
+/** Seguir escribiendo encima taparía el cambio con un sello nuevo. Hay dos salidas y las dos se piden: reponer lo registrado, o que la persona lo acepte. */
+export function handEditedReason({ id, file, restorable = false, changes = [] }) {
+  return `los datos de ${id} en ${basename(file)} cambiaron sin pasar por el kit${changes.length ? ` (${changes.join("; ")})` : ""}, y sobre eso no se sigue. ${restorable
+    ? `Para reponer lo que el kit había registrado: operation reseal --id ${id} --restore yes. Si la persona lo quiere como está`
+    : "El kit no tiene una copia segura de lo último que escribió, así que no puede reponerlo: dile a la persona qué cambió, si lo sabes. Si lo acepta como está"}, regístralo con sus palabras: operation reseal --id ${id} --by "quién" --words "sus palabras"${restorable ? "" : ". Si no lo quiere así, o esa orden no pasa porque el bloque ya no se lee, la salida es que ella deje el bloque del archivo como estaba: cuando vuelve a coincidir, esto se quita solo"}${basename(file) === "FASES.md" ? `. En FASES.md la edición a mano no se frena; para que el kit cuide este estado, después múdalo: operation migrate --json '{"apply":true}'` : ""}`;
+}
+const editedReason = (file, id, block, seal) => { const copy = lastWritten(file, id, seal, block); return handEditedReason({ id, file, restorable: copy !== null, changes: copy ? changesBetween(copy, block) : [] }); };
+const dominantEol = (text) => { const endings = text.match(/\r\n|\n|\r/g) ?? []; return ["\r\n", "\n", "\r"].sort((a, b) => endings.filter((ending) => ending === b).length - endings.filter((ending) => ending === a).length)[0]; };
+
+/** Deja el bloque como el kit lo registró. Lo que se lee se repone solo. Con los datos cambiados hay dos salidas y ninguna es la de por defecto:
+ *  `restore` vuelve a lo que el kit había escrito, y `by` con `words` deja escrito que la persona acepta lo que hay. */
+export async function resealOperation(root, id, { restore = false, by = null, words = null } = {}) {
+  assertOperationId(id);
+  return withOperationLock(root, async () => {
+    const file = operationsFileOf(root), text = readFasesNow(file), found = locateBlock(text, id, basename(file));
+    if (!found) throw new Error(`operation not found in ${basename(file)}: ${id}`);
+    const block = text.slice(found.start, found.end), seal = sealOf(block);
+    if (seal === null || (seal.view && seal.data)) return { resealed: false };
+    const copy = lastWritten(file, id, seal, block);
+    // Lo que se reemplaza queda junto a la copia: reponer no pierde nada.
+    const aside = () => { try { if (!copiesDir()) return null; const path = copyPath(file, id).replace(/\.md$/, ".reemplazado.md"); writeFileSync(path, block, { mode: 0o600 }); return path; } catch { return null; } };
+    const put = (next) => replaceFile(file, text.slice(0, found.start) + next.replace(/\r\n|\n|\r/g, dominantEol(text)) + text.slice(found.end));
+    if (seal.data) {
+      if (copy) await put(copy); else await writeOperationState(root, parseBlock(text, id, basename(file)), { accepted: true });
+      return { resealed: true, restored: "view" };
+    }
+    const changes = copy ? changesBetween(copy, block) : [];
+    if (restore) {
+      if (!copy) throw new Error(handEditedReason({ id, file }));
+      const kept = aside();
+      await put(copy);
+      return { resealed: true, restored: "data", undone: changes, ...(kept ? { replaced_kept_at: kept } : {}) };
+    }
+    if (typeof by === "string" && by.trim() && typeof words === "string" && words.trim()) {
+      const artifact = parseBlock(text, id, basename(file));
+      // Va donde sobrevive a un cierre y se lee en el archivo: con las decisiones atestadas.
+      const testimony = { source: "coordinator-testimony", quote: words.trim(), said_at: new Date().toISOString(), said_where: "operation reseal", attested_by: by.trim(), decision: "aceptar los datos editados a mano" };
+      await writeOperationState(root, { ...artifact, coordinator_testimony: [...(artifact.coordinator_testimony ?? []), testimony] }, { accepted: true });
+      return { resealed: true, accepted: true, ...(changes.length ? { changes } : {}) };
+    }
+    throw new Error(handEditedReason({ id, file, restorable: copy !== null, changes }));
+  });
+}
+
 function renderBlock(artifact, eol) {
   const terminal = ["closed", "cancelled"].includes(artifact.state);
   const payload = terminal ? closureOf(artifact) : artifact;
   const lines = terminal
     ? [
-        `### Operación ${artifact.id} — ${artifact.state === "closed" ? "cerrada" : "cancelada"}`,
+        `### Operación ${artifact.id} — ${terminada(artifact.state)}`,
         "",
         `- Objetivo: ${inline(artifact.working_goal) || "(sin especificar)"}`,
         `- Responsable: ${inline(artifact.owner) || "(sin asignar)"}`,
+        ...(artifact.cancellation ? [`- Cancelada por: ${inline(artifact.cancellation.by)} — «${inline(artifact.cancellation.words)}»`] : []),
         `- Verificación: ${artifact.verification?.verified === true ? "observada" : artifact.verification?.completion === "partial" && artifact.verification?.observed === true ? "parcial observada" : "no registrada"}${artifact.last_receipt?.digest ? ` · recibo ${String(artifact.last_receipt.digest).slice(0, 12)}…` : ""}`,
       ]
     : [
@@ -601,15 +768,14 @@ function renderBlock(artifact, eol) {
         `- Próxima acción legítima: ${inline(artifact.next_legitimate_action) || "(sin definir)"}`,
         `- Último checkpoint: ${inline(artifact.checkpoints?.at(-1)?.at) || "desconocido"}`,
       ];
+  const view = [...lines, "", ...renderOperationView(payload), ""], json = embeddedJson(payload);
   return [
     openMarker(artifact.id),
-    ...lines,
-    "",
-    ...renderOperationView(payload),
-    "",
+    ...view,
     "```json",
-    embeddedJson(payload).replace(/\n/g, eol),
+    json.replace(/\n/g, eol),
     "```",
+    sealLine(view.join("\n"), json),
     closeMarker(artifact.id),
   ].join(eol);
 }
@@ -625,15 +791,15 @@ function positionsOf(text, marker) {
   return found;
 }
 
-function locateBlock(text, id) {
+function locateBlock(text, id, file = FASES_FILE) {
   const opens = positionsOf(text, openMarker(id));
   const closes = positionsOf(text, closeMarker(id));
   if (opens.length === 0 && closes.length === 0) return null;
   if (opens.length > 1 || closes.length > 1) {
-    throw new Error("operation block duplicated in FASES.md: " + id + " has " + opens.length + " openings and " + closes.length + " closings");
+    throw new Error("operation block duplicated in " + file + ": " + id + " has " + opens.length + " openings and " + closes.length + " closings");
   }
-  if (opens.length === 0) throw new Error("operation block damaged in FASES.md: " + id + " closes and never opens");
-  if (closes.length === 0 || closes[0].start < opens[0].start) throw new Error("operation block damaged in FASES.md: " + id + " opens and never closes");
+  if (opens.length === 0) throw new Error("operation block damaged in " + file + ": " + id + " closes and never opens");
+  if (closes.length === 0 || closes[0].start < opens[0].start) throw new Error("operation block damaged in " + file + ": " + id + " opens and never closes");
   return { start: opens[0].start, end: closes[0].end };
 }
 
@@ -706,7 +872,19 @@ async function retireStaleLock(lockFile) {
 }
 
 export async function withOperationLock(root, work) {
-  const lockFile = `${operationsFileOf(root)}.lock`;
+  return withFileLock(() => `${operationsFileOf(root)}.lock`, work);
+}
+
+/** Crear OPERACIONES.md o mudar a él toca dos archivos: con el cerrojo del que hoy guarda las operaciones y también el del nuevo, quien
+ *  ya ve el archivo nuevo espera a que la mudanza termine. Siempre en ese orden, para que dos mudanzas no se esperen la una a la otra. */
+function withMovingLock(root, work) {
+  const nuevo = `${join(dirname(fasesFileOf(root)), OPERATIONS_FILE)}.lock`;
+  return withOperationLock(root, () => withFileLock(() => nuevo, work));
+}
+
+// `lockOf` se vuelve a preguntar con el cerrojo tomado: mientras se esperaba, las operaciones pudieron cambiar de archivo.
+async function withFileLock(lockOf, work) {
+  const lockFile = lockOf();
   const held = heldLocks.getStore();
   if (held?.has(lockFile)) return work();
   await mkdir(dirname(lockFile), { recursive: true });
@@ -724,6 +902,8 @@ export async function withOperationLock(root, work) {
         throw error;
       }
       await handle.close();
+      // Mientras se esperaba, otra escritura pudo mudar las operaciones: el cerrojo que vale es el del archivo donde viven ahora.
+      if (lockOf() !== lockFile) { await rm(lockFile, { force: true }); return withFileLock(lockOf, work); }
       break;
     } catch (error) {
       // En Windows crear sobre un archivo que se esta borrando da EPERM/EBUSY, no EEXIST.
@@ -734,7 +914,7 @@ export async function withOperationLock(root, work) {
       // Sin `continue`: si el retiro no avanza (guarda ajena, rename bloqueado) igual se respeta el plazo y la pausa.
       if (Date.now() - mtimeMs > staleMs) await retireStaleLock(lockFile);
     } catch { /* se libero entre el intento y el stat: se reintenta */ }
-    if (Date.now() > deadline) throw new Error(`FASES.md is locked by another writer: ${lockFile}`);
+    if (Date.now() > deadline) throw new Error(`${basename(lockFile, ".lock")} is locked by another writer: ${lockFile}`);
     await new Promise((done) => setTimeout(done, retryMs));
   }
   try {
@@ -746,11 +926,11 @@ export async function withOperationLock(root, work) {
   }
 }
 
-export async function saveOperationState(root, artifact, { create = false } = {}) {
-  return withOperationLock(root, () => writeOperationState(root, artifact, { create }));
+export async function saveOperationState(root, artifact, { create = false, accepted = false } = {}) {
+  return withOperationLock(root, () => writeOperationState(root, artifact, { create, accepted }));
 }
 
-async function writeOperationState(root, artifact, { create = false } = {}) {
+async function writeOperationState(root, artifact, { create = false, accepted = false } = {}) {
   const { file } = operationStatePath(root, artifact?.id);
   let text = "";
   try { text = await readFile(file, "utf8"); } catch (error) {
@@ -761,6 +941,7 @@ async function writeOperationState(root, artifact, { create = false } = {}) {
   const block = renderBlock(artifact, eol);
   const found = locateBlock(text, artifact.id);
   if (create && found) throw new Error(`operation id already exists: ${artifact.id}`);
+  if (found && !accepted) { const actual = text.slice(found.start, found.end), seal = sealOf(actual); if (seal?.data === false) throw new Error(editedReason(file, artifact.id, actual, seal)); }
   let next;
   if (found) {
     next = text.slice(0, found.start) + block + text.slice(found.end);
@@ -775,17 +956,47 @@ async function writeOperationState(root, artifact, { create = false } = {}) {
     next = text.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${block}${eol}`;
   }
   await mkdir(dirname(file), { recursive: true });
+  await replaceFile(file, next);
+  keepCopy(file, artifact.id, block);
+  return file;
+}
+
+async function replaceFile(file, content) {
   const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temporary, next, { encoding: "utf8", flag: "wx" });
+    await writeFile(temporary, content, { encoding: "utf8", flag: "wx" });
     await rename(temporary, file);
   } catch (error) {
     // A failed atomic replacement must not leave a misleading temporary file next to FASES.md.
-    const { rm } = await import("node:fs/promises");
     await rm(temporary, { force: true }).catch(() => {});
     throw error;
   }
-  return file;
+}
+
+const terminada = (state) => (state === "closed" ? "cerrada" : "cancelada");
+
+/** Cambia el bloque de una operación ya archivada por una línea que dice dónde quedó. Quien llama ya guardó y releyó el archivo. */
+export async function replaceBlockWithArchiveLine(root, { id, state }, { file, sha256 }) {
+  return withOperationLock(root, async () => {
+    const target = operationsFileOf(root);
+    const text = await readFile(target, "utf8");
+    const found = locateBlock(text, id);
+    if (!found) throw new Error(`operation not found: ${id}`);
+    const actual = text.slice(found.start, found.end), seal = sealOf(actual);
+    if (seal?.data === false) throw new Error(editedReason(target, id, actual, seal));
+    await replaceFile(target, `${text.slice(0, found.start)}- ${id} — ${terminada(state)} — archivo ${file} — sha256 ${sha256}${text.slice(found.end)}`);
+    dropCopy(target, id);
+  });
+}
+
+/** Dónde quedó una operación archivada, o null. La línea puede seguir en FASES.md si las operaciones se mudaron después. */
+export function archivedOperation(root, id) {
+  assertOperationId(id);
+  for (const file of new Set([operationsFileOf(root), fasesFileOf(root)])) {
+    const found = new RegExp(`^- ${id} — (cerrada|cancelada) — archivo (\\S+) — sha256 ([0-9a-f]{64})`, "m").exec(readFasesNow(file));
+    if (found) return { state: found[1], file: found[2], sha256: found[3] };
+  }
+  return null;
 }
 
 function operationsHeading(text) {
@@ -807,19 +1018,24 @@ function operationsHeading(text) {
 // lector que prometiera y otro que no, cada uno con su copia, serian dos verdades sobre el mismo
 // archivo; por eso los dos caminos de abajo —el que promete y el que ya tiene el archivo en la
 // mano— pasan por aqui y no por codigo parecido.
-function parseBlock(text, id) {
+function parseBlock(text, id, file = FASES_FILE) {
   // El id se valida aqui y no en quien compone la ruta: es lo unico que se interpola en un marcador
   // y en un nombre de archivo, y un lector que se saltara la comprobacion abriria la puerta a un
   // id que sale del directorio. Los dos caminos de lectura pasan por esta misma linea.
   assertOperationId(id);
-  const found = locateBlock(text, id);
-  if (!found) throw new Error(`operation not found in FASES.md: ${id}`);
+  const found = locateBlock(text, id, file);
+  if (!found) throw new Error(`operation not found in ${file}: ${id}`);
   const block = text.slice(found.start, found.end);
   const match = block.match(/```json\s*([\s\S]*?)\s*```/);
   if (!match) throw new Error(`operation state missing embedded JSON: ${id}`);
-  const artifact = JSON.parse(match[1]);
+  let artifact;
+  const salida = `Para reponer lo que el kit había registrado: operation reseal --id ${id} --restore yes; si ya no lo guarda, lo dirá, y entonces la persona puede arreglar ese bloque a mano y aceptarlo con operation reseal --id ${id} --by "quién" --words "sus palabras"`;
+  // Un JSON que ya no se lee no llega de un comando del kit: alguien lo tocó. El error del analizador solo no le dice a nadie qué hacer.
+  try { artifact = JSON.parse(match[1]); } catch (error) {
+    throw new Error(`los datos de ${id} en ${file} ya no se leen (${error.message}): se cambiaron sin pasar por el kit. ${salida}`);
+  }
   if (artifact.id !== id || !VALID_STATES.has(artifact.state)) {
-    throw new Error(`invalid persisted operation state: ${id}`);
+    throw new Error(`invalid persisted operation state: ${id}. Los datos traen ${artifact.id !== id ? "otro identificador" : `un estado que el kit no conoce (${String(artifact.state)})`}: se cambiaron sin pasar por el kit. ${salida}`);
   }
   return artifact;
 }
@@ -847,14 +1063,16 @@ function readFasesNow(file) {
 }
 
 export async function loadOperationState(root, id) {
-  return parseBlock(await readFases(operationsFileOf(root)), id);
+  const file = operationsFileOf(root);
+  return parseBlock(await readFases(file), id, basename(file));
 }
 
 // El mismo lector, sin promesa. El hook que abre la sesion vive dentro de una funcion sincrona y
 // no puede esperar una sin reescribir el adaptador entero que lo invoca; este es el unico modo de
 // que el recordatorio de la apertura pueda devolver el veredicto y no el lugar donde vive.
 export function loadOperationStateSync(root, id) {
-  return parseBlock(readFasesNow(operationsFileOf(root)), id);
+  const file = operationsFileOf(root);
+  return parseBlock(readFasesNow(file), id, basename(file));
 }
 
 // Las operaciones que FASES.md declara, en el orden en que estan. El marcador cuenta con la misma
@@ -893,7 +1111,6 @@ function esTerminal(verdict) {
 const NEXT_FOR_TASK = {
   proposed: "dispatch",
   running: "receive",
-  blocked: "resolve",
   received: "review",
   reviewed: "verify",
   verified: "integrate",
@@ -918,39 +1135,54 @@ function pendingByRole(artifact) {
       state: task.state,
       output: task.output?.path ?? null,
       due_at: task.due_at ?? null,
+      deadline: task.deadline ?? null,
+      nextCheckAt: task.nextCheckAt ?? null,
+      // Por qué está detenida: de eso depende con qué comando sigue.
+      ...(task.state === "blocked" && task.blocked?.cause ? { blocked: { cause: task.blocked.cause, next_action: task.blocked.next_action ?? null } } : {}),
     });
   }
   return [...porRol.entries()].map(([role, tasks]) => ({ role, tasks }));
 }
 
-function nextStep(artifact, pending) {
-  // Nadie autorizo a correr: lo primero sigue siendo la autorizacion, y ningun comando de tarea
-  // puede adelantarla (la misma razon por la que `prepared` no es despachable en el coordinador).
-  if (artifact.state === "prepared") return "authorize";
-  if (artifact.state === "paused") return nextLegitimateAction(artifact);
-  const first = pending[0]?.tasks?.[0];
-  if (first?.state === "proposed" && pending[0].role === "worker") return `prompt ${first.id}`;
-  if (first) return `${NEXT_FOR_TASK[first.state] ?? "decide"} ${first.id}`;
-  // Nada pendiente y tampoco nada que cerrar: la operacion esta esperando una decision de quien
-  // coordina, y nombrarla asi es mas honesto que inventar un paso.
-  return (artifact.tasks ?? []).length > 0 ? "close" : "decide";
+// El comando que hace avanzar una tarea. Una bloqueada sigue según por qué se detuvo: volver a recibir su entrega, volver a lanzarla o,
+// si el kit no conoce la causa, mirar su estado. Siempre un subcomando que existe.
+const RELAUNCH_CAUSES = new Set(["retry-ready", "criteria-rejected", "sin-entrega", "suscripcion-opencode-go", "proveedor-gratuito", "base-opencode-bloqueada", "permiso-rechazado", "adjunto-no-encontrado", "sandbox-escritura-codex"]);
+const RECEIVE_CAUSES = /^(?:reopened|out-of-root|invalid-delivery|criteria-unanswered|advisor-.*)$/s;
+export function nextCommandFor(task) {
+  const launch = `${task.role === "worker" ? "prompt" : "dispatch"} ${task.id}`;
+  if (task.state === "proposed") return launch;
+  if (task.state === "reviewed" && task.verification?.executed === true && task.verification.passed === false) return `receive ${task.id}`;
+  if (task.state !== "blocked") return NEXT_FOR_TASK[task.state] ? `${NEXT_FOR_TASK[task.state]} ${task.id}` : "status";
+  const { cause = "", executed, resume_with: declarado } = task.blocked ?? {};
+  // El reintento del muro lleva el cambio que se registró, y solo `dispatch` lo recibe.
+  if (cause === "retry-ready") return `dispatch ${task.id}`;
+  if (cause === "criteria-rejected") return launch;
+  if (declarado === "receive" || RECEIVE_CAUSES.test(cause) || (task.received && !task.review)) return `receive ${task.id}`;
+  return executed === false || RELAUNCH_CAUSES.has(cause) ? launch : "status";
 }
+
+// Lo que queda escrito cuando no hay comando que seguir. La puerta no lo muestra como si fuera uno.
+const NOTE_FOR = { decide: "sin comando: decide quien coordina", reconcile: "sin comando: reconciliar el efecto incierto" };
+
+const firstPending = (artifact) => {
+  const [grupo] = pendingByRole(artifact);
+  return grupo ? artifact.tasks.find((task) => task.id === grupo.tasks[0].id) : null;
+};
 
 // La próxima acción durable se deriva del mismo arreglo que alimenta operationEntry.
 export function nextLegitimateAction(artifact) {
   if (["closed", "cancelled"].includes(artifact?.state)) return "none";
   if (artifact?.state === "prepared") return "authorize";
   const retry = retryGate(artifact);
-  if (retry.blocked) return retry.stop.status === "requires_arbitration" ? "arbitrate_retry_search" : "stop_and_search";
+  if (retry.blocked) return retry.stop.status === "requires_arbitration" ? "arbitrate" : "retry-search";
   if (artifact?.state === "paused") return "resume";
-  const pending = pendingByRole(artifact);
-  const first = pending[0]?.tasks?.[0];
-  if (first?.blocked?.cause === "retry-ready" && artifact.retry_stop?.status === "resolved") return `dispatch ${first.id}`;
-  if (first?.state === "proposed" && pending[0].role === "worker") return `prompt ${first.id}`;
-  if (first) return `${NEXT_FOR_TASK[first.state] ?? "decide"} ${first.id}`;
+  const first = firstPending(artifact);
+  if (first) return nextCommandFor(first);
   if (artifact?.state === "unknown") return "reconcile";
   if (artifact?.state === "blocked") return "decide";
-  return (artifact?.tasks ?? []).length > 0 ? "close" : "plan";
+  if ((artifact?.tasks ?? []).length === 0) return "plan";
+  // Cerrar exige algo integrado: con todo cancelado, qué sigue lo decide quien coordina.
+  return artifact.tasks.some((task) => task.state === "integrated") || artifact.archived_tasks?.count > 0 ? "close" : "decide";
 }
 
 // Lo que hay abierto bajo `root`, o que no hay nada. Nunca lanza por no encontrar una operacion:
@@ -965,19 +1197,25 @@ export function operationEntry({ root } = {}) {
     if (esTerminal(verdict)) cerradas.push(id);
     else abiertas.push({ artifact, verdict });
   }
+  const misplaced = misplacedOperations(root);
+  const fuera = misplaced.length > 0 ? { misplaced } : {};
   if (abiertas.length === 0) {
-    return { open: false, state: "none", file: FASES_FILE, file_to_open: operationsFileOf(root), closed: cerradas.length };
+    return { ...fuera, open: false, state: "none", file: FASES_FILE, file_to_open: operationsFileOf(root), closed: cerradas.length };
   }
   const [{ artifact, verdict }] = abiertas;
   const { file, relative } = operationStatePath(root, artifact.id);
   const pending = pendingByRole(artifact);
+  const next = nextLegitimateAction(artifact);
   return {
+    ...fuera,
     open: true,
     id: artifact.id,
     state: artifact.state,
     allowed: verdict.allowed,
     reason: verdict.reason,
-    next_step: nextStep(artifact, pending),
+    next_step: NOTE_FOR[next] ? null : next,
+    next_note: NOTE_FOR[next] ?? null,
+    blocked_next_action: firstPending(artifact)?.blocked?.next_action ?? null,
     // Lo que el artefacto DECLARA como siguiente accion, tal cual. Viaja aparte de `next_step`
     // porque los dos no son lo mismo: esta se escribe sola al nacer la operacion y el camino por
     // comandos nunca la actualiza, asi que repetirla como si un recibo la hubiera puesto seria
@@ -1062,22 +1300,86 @@ export function successor(artifact, { reason, authority }) {
 // Saca de FASES.md los bloques de operación y los deja en OPERACIONES.md, junto a él. Sin `apply` solo cuenta qué movería. Con `apply`
 // escribe primero OPERACIONES.md, comprueba que cada operación se lee idéntica desde allí y solo entonces reescribe FASES.md, donde
 // deja una línea que apunta al archivo nuevo. No borra ni cambia el contenido de ninguna operación.
+// Una operación nueva nace en OPERACIONES.md. Si el archivo de estado ya guardaba operaciones, se mudan primero cuando ningún recibo
+// lo impide; si algo lo impide, la nueva nace donde están las demás y `warning` dice por qué. Sin archivo de estado, todo sigue igual.
+export async function createOperationState(root, artifact) {
+  return withMovingLock(root, async () => {
+    const state = fasesFileOf(root);
+    let migrated = [], warning = null;
+    if (operationsFileOf(root) === state && !existsSync(state)) {
+      // Sin archivo de estado, la operación nace igual en su archivo: es el único que la guardia de edición a mano cuida.
+      await replaceFile(state, `# FASES\n\n${OPERATIONS_POINTER}\n`);
+      await replaceFile(join(dirname(state), OPERATIONS_FILE), `# Operaciones\n\n${OPERATIONS_HEADING}\n`);
+    } else if (operationsFileOf(root) === state) {
+      const text = readFasesNow(state);
+      if ([...text.matchAll(OPERATION_MARKER)].length === 0) {
+        const eol = text.includes("\r\n") ? "\r\n" : "\n";
+        await replaceFile(join(dirname(state), OPERATIONS_FILE), `# Operaciones${eol}${eol}${OPERATIONS_HEADING}${eol}`);
+      } else {
+        let posible = true;
+        try { await migrateOperationsFile(root); } catch (error) { posible = false; warning = `la operación nació en ${basename(state)}, junto a las demás: ${error.message}. Después, operation migrate las muda`; }
+        if (posible) migrated = (await migrateOperationsFile(root, { apply: true })).moved;
+      }
+    }
+    await writeOperationState(root, artifact, { create: true });
+    return { migrated, warning };
+  });
+}
+
 export const OPERATIONS_POINTER = "El estado de las operaciones vive en `OPERACIONES.md`, junto a este archivo. Se abre solo para coordinar una operación y no se relee al reabrir una sesión.";
 
-export async function migrateOperationsFile(root, { apply = false } = {}) {
-  const fases = fasesFileOf(root);
-  const target = join(dirname(fases), OPERATIONS_FILE);
-  if (existsSync(target)) throw new Error(`${OPERATIONS_FILE} already exists next to ${basename(fases)}; nothing was moved`);
-  return withOperationLock(root, async () => {
-    const text = readFasesNow(fases);
+/** Las tareas de operaciones abiertas cuyo recibo mira el archivo donde está la operación: mudarla dejaría esos recibos sin valer.
+ *  Un recibo que declara no mirarlo no cuenta; uno anterior a esa declaración, sí. Devuelve `["<operación>: t1 (verified), …"]`. */
+export function migrationBlockers(text) {
+  return [...new Set([...text.matchAll(OPERATION_MARKER)].map((match) => match[1]))].flatMap((id) => {
+    const artifact = parseBlock(text, id);
+    if (["closed", "cancelled"].includes(artifact.state)) return [];
+    const atadas = (artifact.tasks ?? []).filter((task) => ["verified", "integrated"].includes(task.state)
+      && task.verification?.evidence?.execution_receipt && task.verification.evidence.execution_receipt.execution?.phaseSnapshots?.length !== 0);
+    return atadas.length ? [`${id}: ${atadas.map((task) => `${task.id} (${task.state})`).join(", ")}`] : [];
+  });
+}
+
+/** El texto con esos bloques después de la última operación que ya guarda, o al final si no tiene ninguna. */
+function conBloques(text, blocks, eol) {
+  const fin = Math.max(-1, ...[...text.matchAll(OPERATION_MARKER)].map((match) => locateBlock(text, match[1]).end));
+  if (fin < 0) return `${text.replace(/\s*$/, "")}${eol}${eol}${blocks.join(eol + eol)}${eol}`;
+  return `${text.slice(0, fin)}${eol}${eol}${blocks.join(eol + eol)}${text.slice(fin)}`;
+}
+
+/**
+ * `from` saca las que quedaron donde ningún comando las ve (`misplacedOperations`); sin él, las del archivo de estado. Van a donde viven
+ * las demás: OPERACIONES.md, o el archivo de estado si las operaciones todavía están ahí. Una que ya está idéntica en el destino —una
+ * mudanza cortada a medias— solo se saca del origen; si las dos copias difieren, no se toca nada. Todo se lee con los cerrojos tomados.
+ */
+export async function migrateOperationsFile(root, { apply = false, from = null } = {}) {
+  return withMovingLock(root, async () => {
+    const state = fasesFileOf(root);
+    const ajeno = from === null ? null : misplacedOperations(root).find(({ file }) => file === String(from).replaceAll("\\", "/"));
+    if (from !== null && !ajeno) throw new Error(`${from} is not a document with misplaced operations; run operation entry to see which ones are`);
+    const source = ajeno ? join(resolve(root), ajeno.file) : state;
+    const text = readFasesNow(source);
+    const enEstado = ajeno && source !== state && operationsFileOf(root) === state && [...readFasesNow(state).matchAll(OPERATION_MARKER)].length > 0;
+    const target = enEstado ? state : join(dirname(state), OPERATIONS_FILE);
+    const previo = existsSync(target) ? readFileSync(target, "utf8") : null;
     const ids = [...new Set([...text.matchAll(OPERATION_MARKER)].map((match) => match[1]))];
-    if (ids.length === 0) return { applied: false, moved: [], target, note: "no operation blocks in " + basename(fases) };
+    // Desde la 2.6.2 una operación nueva ya nace ahí: pedir la mudanza cuando no queda nada que mudar no es un error.
+    if (ids.length === 0) return { applied: false, moved: [], target, note: previo !== null ? `the operations already live in ${OPERATIONS_FILE}` : "no operation blocks in " + basename(source) };
+    const spans = ids.map((id) => ({ id, ...locateBlock(text, id) })).sort((a, b) => a.start - b.start);
+    const originals = new Map(spans.map((span) => [span.id, JSON.stringify(parseBlock(text, span.id, basename(source)))]));
+    const yaEstan = previo === null ? [] : ids.filter((id) => locateBlock(previo, id, basename(target)));
+    const distintas = yaEstan.filter((id) => JSON.stringify(parseBlock(previo, id, basename(target))) !== originals.get(id));
+    if (distintas.length > 0) throw new Error(`${basename(target)} already has a different copy of ${distintas.join(", ")}; nothing was moved. The commands use that copy: compare it with the one in ${basename(source)} and delete that block by hand`);
+    // Mudar una operación del archivo de estado cambia lo que miran sus propios recibos. Los de una que está en otro documento no miran
+    // ese documento, y mientras siga ahí ningún comando puede cerrarla.
+    const blockers = ajeno || yaEstan.length === ids.length ? [] : migrationBlockers(text);
+    if (blockers.length > 0) throw new Error(`moving the operations would invalidate receipts still in use: ${blockers.join("; ")}. Close those operations first; nothing was moved`);
     const endings = text.match(/\r\n|\n|\r/g) ?? [];
     const eol = ["\r\n", "\n", "\r"].sort((a, b) => endings.filter((x) => x === b).length - endings.filter((x) => x === a).length)[0];
-    const spans = ids.map((id) => ({ id, ...locateBlock(text, id) })).sort((a, b) => a.start - b.start);
-    const originals = new Map(spans.map((span) => [span.id, parseBlock(text, span.id)]));
-    const blocks = spans.map((span) => text.slice(span.start, span.end));
-    const targetText = `# Operaciones${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${blocks.join(eol + eol)}${eol}`;
+    const blocks = spans.filter(({ id }) => !yaEstan.includes(id)).map((span) => text.slice(span.start, span.end));
+    const targetText = previo === null ? `# Operaciones${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${blocks.join(eol + eol)}${eol}`
+      : blocks.length === 0 ? previo : conBloques(previo, blocks, eol);
+    const pointer = source === state ? OPERATIONS_POINTER : `El estado de las operaciones vive en \`${relative(resolve(root), target).replaceAll("\\", "/")}\`.`;
     let rest = "", cursor = 0;
     for (const span of spans) {
       rest += text.slice(cursor, span.start);
@@ -1087,25 +1389,26 @@ export async function migrateOperationsFile(root, { apply = false } = {}) {
     }
     rest += text.slice(cursor);
     const heading = operationsHeading(rest);
-    const fasesNext = heading
-      ? rest.slice(0, heading.end) + (heading.ending ? "" : eol) + eol + OPERATIONS_POINTER + eol + rest.slice(heading.end)
-      : rest.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${OPERATIONS_POINTER}${eol}`;
-    for (const id of ids) {
-      if (JSON.stringify(parseBlock(targetText, id)) !== JSON.stringify(originals.get(id))) throw new Error(`operation ${id} did not read back identical from ${OPERATIONS_FILE}; nothing was moved`);
-    }
-    const summary = { applied: false, moved: ids, target, fases_bytes_before: Buffer.byteLength(text), fases_bytes_after: Buffer.byteLength(fasesNext), operations_bytes: Buffer.byteLength(targetText) };
-    if (!apply) return summary;
-    const write = async (file, content) => {
-      const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
-      try { await writeFile(temporary, content, { encoding: "utf8", flag: "wx" }); await rename(temporary, file); }
-      catch (error) { await rm(temporary, { force: true }).catch(() => {}); throw error; }
+    const sourceNext = rest.includes(pointer) ? rest
+      : heading ? rest.slice(0, heading.end) + (heading.ending ? "" : eol) + eol + pointer + eol + rest.slice(heading.end)
+        : rest.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${pointer}${eol}`;
+    const seLeenIgual = (donde, cuando) => {
+      for (const id of ids) if (JSON.stringify(parseBlock(donde, id, basename(target))) !== originals.get(id)) return `operation ${id} did not read back identical ${cuando} ${basename(target)}`;
+      return null;
     };
-    await write(target, targetText);
-    const back = readFileSync(target, "utf8");
-    for (const id of ids) {
-      if (JSON.stringify(parseBlock(back, id)) !== JSON.stringify(originals.get(id))) { await rm(target, { force: true }); throw new Error(`operation ${id} did not read back identical after writing ${OPERATIONS_FILE}; FASES.md was not changed`); }
+    const antes = seLeenIgual(targetText, "from");
+    if (antes) throw new Error(`${antes}; nothing was moved`);
+    const summary = { applied: false, moved: ids, target, fases_bytes_before: Buffer.byteLength(text), fases_bytes_after: Buffer.byteLength(sourceNext), operations_bytes: Buffer.byteLength(targetText) };
+    if (!apply) return summary;
+    await replaceFile(target, targetText);
+    const despues = seLeenIgual(readFileSync(target, "utf8"), "after writing");
+    if (despues) {
+      await (previo === null ? rm(target, { force: true }) : replaceFile(target, previo));
+      throw new Error(`${despues}; ${basename(source)} was not changed`);
     }
-    await write(fases, fasesNext);
+    try { await replaceFile(source, sourceNext); } catch (error) {
+      throw new Error(`the operations are already in ${basename(target)}, but ${basename(source)} could not be rewritten (${error?.code ?? "unwritable"}): make it writable and run the same command again to take them out of it`);
+    }
     return { ...summary, applied: true };
   });
 }

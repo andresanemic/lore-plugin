@@ -8,6 +8,7 @@
 // La jaula del banco es el adversarial de verdad: un repositorio Git temporal, fuera del kit, con
 // un commit que después gana un módulo. Si el inventario del kit viviera en una lista escrita a
 // mano, el módulo nuevo no aparecería en ninguna de las cuatro cosas que deben recogerlo.
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -16,10 +17,12 @@ import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
+import { OPENCODE_PLUGIN, localEntryPaths } from "./installer.mjs";
 
 import { KERNEL_FILES } from "./rc8-verificar-hosts.mjs";
 import { verifyHosts } from "./rc8-verificar-hosts.mjs";
-import { installCodex, sameTree } from "./installer.mjs";
+import { opencodeKitRoot } from "./copia-completa.mjs";
+import { LOCAL_CHAIN, archivosDelKit, installCodex, sameTree } from "./installer.mjs";
 import { bodyAfterHeader, kernelDirOf, kernelModules, readSourceRows } from "./kernel-inventory.mjs";
 import { main, parseArguments, renderSourceDocument, vendorKernel } from "./vendor-kernel.mjs";
 
@@ -313,6 +316,14 @@ function homeWithKit(kitDirectory) {
   const opencodeSkills = join(home, ".config", "opencode", "skills");
   cpSync(join(kitDirectory, "skills"), opencodeSkills, { recursive: true });
   put(join(home, ".config", "opencode", "lore-plugin.json"), JSON.stringify({ name: "@andresanemic/lore-plugin", version: "2.4.9", kernelVersion: "0.1.4" }));
+  // Lo demás que el verificador compara: los hooks de cada host, la entrada local y, en Codex, la copia que carga.
+  const cache = join(home, ".codex", "plugins", "cache", "personal", "lore", "2.4.9");
+  for (const name of [...OPENCODE_PLUGIN, "codex-guard.mjs"]) for (const dir of [join(kitDirectory, "hooks"), join(pluginRoot, "hooks"), join(claude, "hooks"), ...(name === "codex-guard.mjs" ? [] : [join(home, ".config", "opencode", "plugin")])]) put(join(dir, name), `// ${name}\n`);
+  put(join(kitDirectory, "scripts", "lore-cli.mjs"), "// cli\n");
+  const copia = (raiz, lista) => { for (const rel of lista) if (existsSync(join(kitDirectory, rel))) put(join(raiz, rel), readFileSync(join(kitDirectory, rel))); };
+  for (const raiz of [pluginRoot, claude, opencodeKitRoot(home)]) copia(raiz, archivosDelKit(kitDirectory));
+  for (const entrada of Object.values(localEntryPaths({ home }))) copia(join(entrada, "..", ".."), LOCAL_CHAIN);
+  cpSync(pluginRoot, cache, { recursive: true });
   return { home, pluginRoot, claude, opencodeSkills };
 }
 
@@ -370,19 +381,10 @@ test("el instalador copia el módulo nuevo y su comparación de árbol lo ve, si
   // Un paquete instalable mínimo, con el kernel recién vendorizado dentro.
   mkdirSync(join(kitDirectory, "hooks"), { recursive: true });
   put(join(kitDirectory, "hooks", "hooks.json"), '{"hooks":{}}');
-  put(join(kitDirectory, "hooks", "opencode-plugin.js"), "export const LorePlugin = async () => ({})\n");
-  put(join(kitDirectory, "hooks", "opencode-input.mjs"), "export const input = true;\n");
-  put(join(kitDirectory, "hooks", "lore-guard.mjs"), "export const classifyWrite = () => 'own';\n");
-  put(join(kitDirectory, "hooks", "lore-state.mjs"), "export const snapshot = () => ({ fileCount: 0 });\n");
-  put(join(kitDirectory, "hooks", "lore-turno.mjs"), "export const marca = () => '[Lore Plugin]';\n");
   put(join(kitDirectory, ".codex-plugin", "plugin.json"), '{"name":"lore","version":"2.4.9"}\n');
   put(join(kitDirectory, "skills", "use-lore", "SKILL.md"), "---\nname: use-lore\n---\n");
-  put(join(kitDirectory, "skills", "use-lore", "scripts", "acuerdo.mjs"), "export const acuerdo = {};\n");
-put(join(kitDirectory, "skills", "vespi", "core", "operation-state.mjs"), "export const piece = true;\n");
-  put(join(kitDirectory, "scripts", "lore-plugin.mjs"), "// cli\n");
-  put(join(kitDirectory, "scripts", "lore-cli.mjs"), "// local entry\n");
-  put(join(kitDirectory, "scripts", "hygiene.mjs"), "export const scanHygiene = () => ({ findings: [], coverage: [], notCovered: [] });\nexport const salidaHygiene = () => [];\n");
-  put(join(kitDirectory, "scripts", "installer.mjs"), "// installer\n");
+  // Lo que el instalador exige sale de su propia lista: un archivo que entre a ella entra solo a este paquete.
+  for (const rel of LOCAL_CHAIN) if (!existsSync(join(kitDirectory, rel))) put(join(kitDirectory, rel), "export const pieza = true;\n");
 
   const home = mkdtempSync(join(tmpdir(), "lore-home-install-"));
   temporary.push(home);

@@ -50,7 +50,7 @@ test("cada marcador de cada operacion aparece una sola vez y al comienzo de su l
   const root = await proyecto(t);
   const a = await f.holdOperation({ root, goal: "desplegar", owner: "coordinador", authority: MANDATO });
   const b = await f.holdOperation({ root, goal: forjado(a.artifact.id), owner: "coordinador", authority: MANDATO });
-  const texto = await readFile(join(root, "FASES.md"), "utf8");
+  const texto = await readFile(join(root, "OPERACIONES.md"), "utf8");
   for (const id of [a.artifact.id, b.artifact.id]) {
     const abre = texto.match(new RegExp(`^<!-- vespi:operacion ${id} -->$`, "gm")) ?? [];
     const cierra = texto.match(new RegExp(`^<!-- /vespi:operacion ${id} -->$`, "gm")) ?? [];
@@ -64,7 +64,7 @@ test("el texto libre de una linea de titulo es una sola linea", async (t) => {
   const f = await import(V);
   const root = await proyecto(t);
   await f.holdOperation({ root, goal: "primera\nsegunda\r\ntercera", owner: "dueno\nde la operacion", authority: MANDATO });
-  const texto = await readFile(join(root, "FASES.md"), "utf8");
+  const texto = await readFile(join(root, "OPERACIONES.md"), "utf8");
   const titulo = texto.split(/\r?\n/).find((l) => l.startsWith("### Operación"));
   assert.match(titulo, /primera segunda tercera/);
   assert.ok(!texto.split(/\r?\n/).some((l) => l === "segunda" || l === "tercera"), "el objetivo no abre lineas propias");
@@ -87,7 +87,7 @@ test("un archivo con dos bloques de la misma operacion no se lee: se rechaza por
   const s = await import(S);
   const root = await proyecto(t);
   const { artifact } = await f.holdOperation({ root, goal: "desplegar", owner: "coordinador", authority: MANDATO });
-  const archivo = join(root, "FASES.md");
+  const archivo = join(root, "OPERACIONES.md");
   const texto = await readFile(archivo, "utf8");
   const bloque = texto.slice(texto.indexOf(`<!-- vespi:operacion ${artifact.id} -->`), texto.indexOf(`<!-- /vespi:operacion ${artifact.id} -->`) + `<!-- /vespi:operacion ${artifact.id} -->`.length);
   const { writeFile } = await import("node:fs/promises");

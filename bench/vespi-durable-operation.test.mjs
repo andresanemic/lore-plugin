@@ -38,8 +38,8 @@ const CHAIN = { placement: "off", class: "money_moved", reason: "local fixture" 
 
 async function externalOperation(t) {
   const root = await proyecto(t), f = await import(V);
-  const held = await f.holdOperation({ ...CONTRATO, expected_effect: { kind: "external", terms: TERMS }, root, goal: OBJETIVO, owner: "noren", authority: MANDATO });
-  const artifact = { ...f.declareEffect(held.artifact, { effect: "external", economy: ECONOMY, chain: CHAIN }), declared_effect: TERMS };
+  const held = await f.holdOperation({ ...CONTRATO, expected_effect: { kind: "external", terms: TERMS }, root, goal: OBJETIVO, owner: "noren", authority: MANDATO, economy: ECONOMY, chain: CHAIN });
+  const artifact = { ...held.artifact, declared_effect: TERMS };
   await f.saveOperationState(root, artifact);
   return { root, f, artifact };
 }
@@ -130,7 +130,7 @@ for (const [label, declaration] of [
 
 test("durable textual external cannot silently become a no-effect operation", async (t) => {
   const root = await proyecto(t), f = await import(V), { capability, calls } = espia();
-  await assert.rejects(() => f.runDurableOperation({ ...CONTRATO, expected_effect: "external", root, goal: OBJETIVO, owner: "noren", authority: MANDATO, capability, io: VERIFICA }), /external.*terms|terms.*declaration/i);
+  await assert.rejects(() => f.runDurableOperation({ ...CONTRATO, expected_effect: "external", economy: ECONOMY, chain: CHAIN, root, goal: OBJETIVO, owner: "noren", authority: MANDATO, capability, io: VERIFICA }), /external.*terms|terms.*declaration/i);
   assert.equal(calls.perform,0);
 });
 
@@ -222,7 +222,7 @@ test("un dueno de persistencia declarado se vuelve un archivo real", async (t) =
 
   assert.equal(calls.perform, 1);
   assert.equal(out.receipt.status, "verified");
-  assert.equal(out.receipt.persistence.owner, `FASES.md#${out.artifact.id}`);
+  assert.equal(out.receipt.persistence.owner, `OPERACIONES.md#${out.artifact.id}`);
   assert.deepEqual(out.artifact.receipt, out.receipt, "durable state stores the actual returned receipt");
   assert.equal(out.artifact.state, "verified");
   assert.equal(out.artifact.next_legitimate_action, "plan", "a verified capability receipt does not substitute for task review and integration");
@@ -493,7 +493,7 @@ test("una segunda sesion retoma desde el archivo y sigue la misma operacion", as
   const vista = await facade.resumeOperation({ root, id: primera.artifact.id });
   assert.equal(vista.allowed, true);
   assert.equal(vista.artifact.working_goal, OBJETIVO);
-  assert.equal(vista.persistence.owner, `FASES.md#${primera.artifact.id}`);
+  assert.equal(vista.persistence.owner, `OPERACIONES.md#${primera.artifact.id}`);
 
   const segunda = await facade.runDurableOperation({
     ...CONTRATO,
@@ -645,18 +645,18 @@ test("el recorrido entre estados es el legal, o no existe", async () => {
 
 const MARCA = (id) => `<!-- vespi:operacion ${id} -->`;
 
-test("el estado de una operacion es un bloque de FASES.md y nunca crea operations/", async (t) => {
+test("el estado de una operacion es un bloque de OPERACIONES.md y nunca crea operations/", async (t) => {
   const root = await proyecto(t);
   const facade = await import(V);
   const { artifact, persistence } = await facade.holdOperation({ ...CONTRATO, root, goal: OBJETIVO, owner: "noren", authority: MANDATO });
-  const fases = await readFile(join(root, "FASES.md"), "utf8");
-  assert.ok(fases.includes(MARCA(artifact.id)), "FASES.md no trae el bloque de la operacion");
+  const fases = await readFile(join(root, "OPERACIONES.md"), "utf8");
+  assert.ok(fases.includes(MARCA(artifact.id)), "OPERACIONES.md no trae el bloque de la operacion");
   assert.ok(fases.includes(`<!-- /vespi:operacion ${artifact.id} -->`));
-  assert.equal(persistence.owner, `FASES.md#${artifact.id}`);
+  assert.equal(persistence.owner, `OPERACIONES.md#${artifact.id}`);
   assert.equal(existsSync(join(root, "operations")), false, "se creo operations/: es la copia que el checkpoint unico evita");
 });
 
-test("el bloque se actualiza en su lugar y el resto de FASES.md no cambia; dos operaciones conviven", async (t) => {
+test("el bloque se actualiza en su lugar y FASES.md no cambia; dos operaciones conviven", async (t) => {
   const root = await proyecto(t);
   const facade = await import(V);
   const antes = "# FASES - proyecto\n\n## Activo\n\nLo que ya habia, que no se toca.\n\n## Cierre\n\nOtra seccion.\n";
@@ -665,10 +665,8 @@ test("el bloque se actualiza en su lugar y el resto de FASES.md no cambia; dos o
   const b = await facade.holdOperation({ ...CONTRATO, root, goal: "segunda", owner: "noren", authority: MANDATO });
   const { capability } = espia();
   await facade.runDurableOperation({ root, id: a.artifact.id, goal: "primera", owner: "noren", authority: MANDATO, capability, io: VERIFICA });
-  const fases = await readFile(join(root, "FASES.md"), "utf8");
-  for (const trozo of ["# FASES - proyecto", "Lo que ya habia, que no se toca.", "## Cierre\n\nOtra seccion."]) {
-    assert.ok(fases.includes(trozo), `se perdio contenido ajeno: ${trozo}`);
-  }
+  assert.equal(await readFile(join(root, "FASES.md"), "utf8"), antes, "el archivo de estado no se toca");
+  const fases = await readFile(join(root, "OPERACIONES.md"), "utf8");
   assert.equal(fases.split(MARCA(a.artifact.id)).length, 2, "la operacion A quedo duplicada");
   assert.equal(fases.split(MARCA(b.artifact.id)).length, 2);
   assert.equal(fases.split("## Operaciones").length, 2, "el encabezado de operaciones quedo repetido");
@@ -681,7 +679,7 @@ test("un FASES.md con finales de linea CRLF los conserva", async (t) => {
   const facade = await import(V);
   await writeFile(join(root, "FASES.md"), "# FASES\r\n\r\nUna linea.\r\n");
   await facade.holdOperation({ ...CONTRATO, root, goal: OBJETIVO, owner: "noren", authority: MANDATO });
-  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  const fases = await readFile(join(root, "OPERACIONES.md"), "utf8");
   assert.ok(!/(^|[^\r])\n/.test(fases), "aparecio un salto de linea LF en un archivo CRLF");
 });
 
@@ -697,7 +695,7 @@ test("al cerrar, el bloque se vuelve un cierre breve sin la copia del progreso, 
   a.tasks = [{ id: "serialized-task", state: "integrated", review: { by: "fixture-advisor", verdict: "accepted" }, verification: { by: "fixture-verifier", executed: true } }];
   a = facade.transitionArtifact(a, { state: "closed", note: "cerrada" });
   await facade.saveOperationState(root, a);
-  const fases = await readFile(join(root, "FASES.md"), "utf8");
+  const fases = await readFile(join(root, "OPERACIONES.md"), "utf8");
   assert.match(fases, /cerrada/i);
   assert.ok(!fases.includes("checkpoints"), "el cierre sigue llevando la copia del progreso");
   assert.ok(!fases.includes("R1-genesis"));
@@ -752,28 +750,13 @@ test("guardar varias operaciones a la vez en un mismo FASES.md no pierde ninguna
   }));
   const { listOperationIds } = await import(S);
   assert.deepEqual([...listOperationIds(root)].sort(), [...ids].sort());
-  assert.deepEqual((await readdir(root)).sort(), ["FASES.md"], "no queda temporal ni cerrojo");
-});
-
-test("dos cartas pedidas a la vez sobre una operacion quedan las dos", async (t) => {
-  const root = await proyecto(t);
-  const artifact = await operacionPlanificada(root, 2);
-  const { inyectarCartaEnPrompt } = await import("../hooks/baraja-entry.mjs");
-  const { loadOperationState } = await import(S);
-  const resultados = await Promise.allSettled([
-    inyectarCartaEnPrompt({ root, operacion: { id: artifact.id }, taskId: "t1" }),
-    inyectarCartaEnPrompt({ root, operacion: { id: artifact.id }, taskId: "t2" }),
-  ]);
-  assert.deepEqual(resultados.map((r) => r.status), ["fulfilled", "fulfilled"]);
-  const guardado = await loadOperationState(root, artifact.id);
-  assert.deepEqual((guardado.perturbations ?? []).map((p) => p.task_id).sort(), ["t1", "t2"]);
-  assert.deepEqual((await readdir(root)).sort(), ["FASES.md"]);
+  assert.deepEqual((await readdir(root)).sort(), ["FASES.md", "OPERACIONES.md"], "la segunda muda la primera; no queda temporal ni cerrojo");
 });
 
 test("un cerrojo huerfano viejo no bloquea el guardado", async (t) => {
   const root = await proyecto(t);
   const artifact = await operacionPlanificada(root);
-  const cerrojo = join(root, "FASES.md.lock");
+  const cerrojo = join(root, "OPERACIONES.md.lock");
   await writeFile(cerrojo, "{}");
   const viejo = new Date(Date.now() - 10 * 60_000);
   const { utimes } = await import("node:fs/promises");
@@ -787,9 +770,10 @@ test("varios escritores esperando un cerrojo huerfano viejo no se lo roban entre
   const root = await proyecto(t);
   const facade = await import(V);
   const { listOperationIds } = await import(S);
-  const cerrojo = join(root, "FASES.md.lock");
+  let cerrojo = join(root, "FASES.md.lock");
   const { utimes } = await import("node:fs/promises");
   for (let ronda = 0; ronda < 15; ronda++) {
+    if (ronda === 1) cerrojo = join(root, "OPERACIONES.md.lock"); // desde la primera ronda las operaciones viven ahí
     await writeFile(cerrojo, "{}");
     const viejo = new Date(Date.now() - 120_000);
     await utimes(cerrojo, viejo, viejo);
@@ -800,7 +784,7 @@ test("varios escritores esperando un cerrojo huerfano viejo no se lo roban entre
     const guardadas = new Set(listOperationIds(root));
     assert.deepEqual(ids.filter((id) => !guardadas.has(id)), [], `ronda ${ronda}: se perdieron operaciones confirmadas`);
   }
-  assert.deepEqual((await readdir(root)).sort(), ["FASES.md"], "no queda cerrojo ni residuo del retiro");
+  assert.deepEqual((await readdir(root)).sort(), ["FASES.md", "OPERACIONES.md"], "no queda cerrojo ni residuo del retiro");
 });
 
 test("liberar el cerrojo no borra uno que ya es de otro", async (t) => {

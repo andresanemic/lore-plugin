@@ -3,24 +3,27 @@
 // -> integrada como hechos distintos que no se infieren uno del otro. Todo es puro sobre el artefacto:
 // cada funcion devuelve uno nuevo y el recibido no se toca. Recepcion, integracion y cierre leen
 // los archivos reales: sus huellas son hechos del disco, no declaraciones.
+import { criteriaAnswers, criteriaNotIn, declaredCriteria, declaredWritablePaths } from "./task-criteria.mjs";
 import { createHash } from "node:crypto";
-import { nextTaskNumber } from "./operation-archive.mjs";
+import { archivedTaskStates, nextTaskNumber } from "./operation-archive.mjs";
 import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, extname, isAbsolute, relative, resolve } from "node:path";
 import { assertExecuted } from "./verification-execution.mjs";
 import { classifyDelegateOutput } from "./host-resources.mjs";
-import { appendCheckpoint, nextLegitimateAction, retryGate, statePath, transitionArtifact, validateGateBContract, saveOperationState, loadOperationState } from "./operation-state.mjs";
+import { appendCheckpoint, assertNotTerminal, contractFieldFilled, nextLegitimateAction, retryGate, statePath, taskSettled, transitionArtifact, validateGateBContract, saveOperationState, loadOperationState } from "./operation-state.mjs";
 import { routeOperation, OPTIONAL_CAPABILITIES } from "./vespi.mjs";
 import { buildTaskMethod, kitWorkerAgentType, loadShippedMethod, packageDigest, renderCommission, renderTaskPrompt } from "./task-method.mjs";
-import { renderTaskCard } from "./cards.mjs";
+import { offerTaskCard, renderTaskCard } from "./cards.mjs";
+import { SPARK_MAX_WORDS, sparkProblem } from "./spark.mjs";
+import { closureCount, declaredFindings, declaredUsage } from "./closure-count.mjs";
 
 // La ruta no se decide aqui: sale de lo que el host expone (routeOperation). Cada rol pide la suya, y
 // una herramienta ausente es un bloqueo con nombre, nunca una invocacion simulada.
 const INTENT_BY_ROLE = { daimon: "daimon", advisor: "advisor", worker: "delegation" };
 
 // Estados desde los que una operacion puede correr. "prepared" no esta: nadie autorizo a correr.
-const DISPATCHABLE = new Set(["authorized", "queued", "running", "paused", "waiting"]);
+const DISPATCHABLE = new Set(["authorized", "queued", "running", "waiting"]);
 
 const REQUIRED_BY_ROLE = {
   daimon: ["question", "sources", "output"],
@@ -54,6 +57,8 @@ const CHAIN_CLASSES = new Set([
 function present(value) {
   return value !== undefined && value !== null && value !== "";
 }
+
+const hasText = (value) => typeof value === "string" && value.trim() !== "";
 
 const criterionDigest = content => createHash('sha256').update(content).digest('hex');
 const criterionText = (value, field) => {
@@ -288,7 +293,12 @@ function taskById(artifact, taskId) {
 
 function replaceTask(artifact, task) {
   if (artifact?.state !== "prepared" && artifact?.state !== "cancelled") validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
-  const replaced = { ...artifact, tasks: (artifact?.tasks ?? []).map((each) => (each.id === task.id ? task : each)) };
+  // Un campo que se quita no queda con `undefined`: lo que está en memoria es lo mismo que se lee después de guardar.
+  const limpia = Object.fromEntries(Object.entries(task).filter(([, value]) => value !== undefined));
+  // Cuándo cambió de estado por última vez: con eso la hoja sabe si su paso en curso quedó atrás.
+  const antes = (artifact?.tasks ?? []).find((each) => each.id === task.id);
+  if (antes && antes.state !== limpia.state) limpia.moved_at = new Date().toISOString();
+  const replaced = { ...artifact, tasks: (artifact?.tasks ?? []).map((each) => (each.id === task.id ? limpia : each)) };
   return { ...replaced, next_legitimate_action: nextLegitimateAction(replaced) };
 }
 
@@ -319,7 +329,20 @@ function advanceTo(artifact, target, note) {
 // La economia de una operacion y lo que va en cadena se declaran antes de correr (criterios 10 y 11):
 // un efecto externo sin costo, grant y settlement no se puede poner a andar, y lo que se pone en
 // cadena sin desconfianza entre las partes queda anotado como defecto, no como error.
+const expectsExternal = (artifact) => (typeof artifact?.expected_effect === "string" ? artifact.expected_effect : artifact?.expected_effect?.kind) === "external";
+
+// Una operación que espera un efecto externo dice desde que nace cuánto cuesta y qué queda en cadena.
+export function withDeclaredEffect(artifact, { economy = null, chain = null } = {}) {
+  assertNotTerminal(artifact);
+  if (!expectsExternal(artifact)) {
+    if (economy || chain) throw new Error("economy and chain belong to an external effect: declare expected_effect as external");
+    return artifact;
+  }
+  return declareEffect(artifact, { effect: "external", economy, chain });
+}
+
 export function declareEffect(artifact, { effect, economy = null, chain = null } = {}) {
+  assertNotTerminal(artifact);
   if (effect !== "none" && effect !== "external") {
     throw new Error(`effect must be none or external: ${String(effect)}`);
   }
@@ -357,7 +380,9 @@ function declaredObligationId(artifact, obligation, role) {
 // planTask: la tarea nace con su encargo completo o no nace. Un encargo al que le falta el alcance,
 // el criterio de terminado o la prueba es un encargo que vuelve como opinion.
 export function planTask(artifact, spec = {}, { root = null } = {}) {
-  if (artifact?.state !== "prepared" && artifact?.state !== "cancelled") validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
+  // Antes de la Puerta B: planificar sobre una operación terminada reemplazaba su bloque y con él se iba el cierre.
+  assertNotTerminal(artifact);
+  if (artifact?.state !== "prepared") validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
   const role = spec.role;
   const required = Object.prototype.hasOwnProperty.call(REQUIRED_BY_ROLE, role) ? REQUIRED_BY_ROLE[role] : null;
   if (required === null) throw new Error(`unknown task role: ${String(role)} (daimon, advisor or worker)`);
@@ -389,6 +414,8 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
   if (spec.deadlineMs !== undefined && (!Number.isInteger(spec.deadlineMs) || spec.deadlineMs <= 0)) {
     throw new Error(`${role} deadlineMs must be a positive integer`);
   }
+  const criteria = declaredCriteria(spec.criteria);
+  const writablePaths = declaredWritablePaths(spec.writable_paths);
   const deliveryExemptions = spec.delivery_exemptions ?? [];
   if (!Array.isArray(deliveryExemptions) || deliveryExemptions.some(item => !present(item?.path) || !present(item?.reason)
       || !Array.isArray(item.rules) || !item.rules.length || item.rules.some(rule => !DELIVERY_RULES.has(rule)))) {
@@ -411,6 +438,9 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
   // puede editar a mano en FASES.md, y un plazo que dependiera de el moveria solo al mirarlo.
   const plannedAt = new Date().toISOString();
   const tasks = artifact?.tasks ?? [];
+  // Una tarea que `compact` archivó ya no está entre las vivas, pero existió y se puede nombrar.
+  const archivada = /^t[1-9]\d*$/.test(spec.relaunch_of ?? "") && Number(spec.relaunch_of.slice(1)) <= Number(artifact?.archived_tasks?.last_task_number ?? 0);
+  if (spec.relaunch_of !== undefined && !archivada) taskById(artifact, spec.relaunch_of);
   const task = {
     id: `t${nextTaskNumber(artifact)}`,
     role,
@@ -418,6 +448,7 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
     by: null,
     question: spec.question,
     ...(spec.kind !== undefined ? { kind: spec.kind } : {}),
+    ...(spec.relaunch_of !== undefined ? { relaunch_of: spec.relaunch_of } : {}),
     output: { path: spec.output.path },
     ...(deliveryExemptions.length ? { delivery_exemptions: structuredClone(deliveryExemptions) } : {}),
     timeoutMs: spec.timeoutMs,
@@ -437,11 +468,14 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
     integration: null,
     blocked: null,
     planned_at: plannedAt,
+    spark_requested: true,
     ...(spec.commission_path !== undefined ? { commission_path: spec.commission_path.trim() } : {}),
     ...(Array.isArray(spec.sources) ? { sources: [...spec.sources] } : {}),
     ...(spec.context ? { context: spec.context } : {}),
     ...(spec.scope ? { scope: spec.scope } : {}),
     ...(spec.done_criterion ? { done_criterion: spec.done_criterion } : {}),
+    ...(criteria ? { criteria } : {}),
+    ...(writablePaths ? { writable_paths: writablePaths } : {}),
     // La obligacion del encargo que esta tarea cumple: solo asi su verificacion cuenta como evidencia de
     // esa obligacion al cerrar (R2 de la revision de L1).
     ...(spec.obligation !== undefined ? { obligation: declaredObligationId(artifact, spec.obligation, role) } : {}),
@@ -452,7 +486,9 @@ export function planTask(artifact, spec = {}, { root = null } = {}) {
   // El metodo se fija en la operacion al planificar la primera tarea y no cambia despues: coordinador y
   // trabajadores trabajan con el mismo texto, y uno distinto a mitad de operacion se rechaza al entregar.
   const { sha256: methodSha } = artifact?.method ?? loadShippedMethod();
-  const planned = { ...artifact, method: { sha256: methodSha, path: "skills/vespi/method.md" }, tasks: [...tasks, task] };
+  // La carta se saca aquí, una vez: así pedir el encargo no escribe y su huella no depende de cuántas veces se pidió.
+  const base = role === "worker" ? offerTaskCard(artifact, { taskId: task.id }) : artifact;
+  const planned = { ...base, method: { sha256: methodSha, path: "skills/vespi/method.md" }, tasks: [...tasks, task] };
   planned.next_legitimate_action = nextLegitimateAction(planned);
   return { artifact: planned, task };
 }
@@ -482,15 +518,28 @@ function declaredRouteOf({ declaredTools = [], hostName = null, model = null, ef
 // Las condiciones para lanzar, separadas del lanzamiento: deliverTask las comprueba antes de llamar al
 // host y dispatchTask las vuelve a comprobar al registrar. Devuelve la tarea efectiva, con la instruccion
 // de reintento ya aplicada, o el artefacto detenido para buscar.
-function dispatchGate(artifact, taskId, retryChange) {
+/** Registrada con `dispatch` como lanzada fuera, sin que ningún host la viera salir. Si después se la ve salir de verdad, eso manda. */
+export const declaredOnly = (task) => task?.state === "running" && task.executor?.external === true && task.executor?.declared === true;
+
+function dispatchGate(artifact, taskId, retryChange, { overDeclared = false, relaunchAs = null, replaces = null } = {}) {
+  if (taskById(artifact, taskId).state === "cancelled") throw new Error(`dispatch cannot reopen completed task state cancelled: ${taskId}`);
+  if (artifact.state === "paused") throw new Error(`the operation is paused: resume it first with operation resume --id ${artifact.id}`);
   const retry = retryGate(artifact);
-  if (retry.blocked) return { stopped: stopForSearch(artifact, taskId, retry.stop) };
-  if (!DISPATCHABLE.has(artifact?.state) && !(artifact.state === "blocked" && artifact.retry_stop?.status === "resolved")) {
+  if (retry.blocked) {
+    // El muro es de la tarea que falló. Otra no se lanza mientras siga en pie, y tampoco queda detenida por un fallo que no es suyo.
+    if (present(retry.stop.task_id) && retry.stop.task_id !== taskId) throw new Error(`${taskId} cannot be launched while ${retry.stop.task_id} is stopped by a repeated failure: record operation retry-search, or the owner's decision with operation arbitrate`);
+    return { stopped: stopForSearch(artifact, taskId, retry.stop) };
+  }
+  if (!DISPATCHABLE.has(artifact?.state) && !(artifact.state === "blocked" && ["resolved", "abandoned"].includes(artifact.retry_stop?.status))) {
     throw new Error(`dispatch needs an authorized operation: state ${String(artifact?.state)} authorizes nobody to run`);
   }
   let task = taskById(artifact, taskId);
-  if (task.state === "running") throw new Error(`task ${taskId} is already running; observe and receive its outcome before another dispatch`);
-  if (!["proposed", "blocked"].includes(task.state) && !(task.state === "reviewed" && task.verification?.executed === true && task.verification?.passed === false)) throw new Error(`dispatch cannot reopen completed task state ${task.state}; commission a new task`);
+  // Lanzada fuera y solo declarada: si quien la tenía no llegó a trabajar, se puede declarar a otro. Hay que nombrar a quién se reemplaza:
+  // registrarla dos veces sin decirlo sigue negado, porque sería declarar dos ejecutores para una sola salida.
+  const relanza = declaredOnly(task) && typeof relaunchAs === "string" && relaunchAs.trim() !== "" && relaunchAs.trim() !== task.executor.by && replaces === task.executor.by;
+  const anotada = (overDeclared && declaredOnly(task)) || relanza;
+  if (task.state === "running" && !anotada) throw new Error(`task ${taskId} is already running; observe and receive its outcome before another dispatch${declaredOnly(task) ? `. Si ${task.executor.by} no llegó a trabajar, registra el relanzamiento con otro externalExecutor, su launchEvidence y replaces: "${task.executor.by}"` : ""}`);
+  if (!anotada && !["proposed", "blocked"].includes(task.state) && !(task.state === "reviewed" && task.verification?.executed === true && task.verification?.passed === false)) throw new Error(`dispatch cannot reopen completed task state ${task.state}; commission a new task`);
   let retryExecution = null;
   if (artifact.retry_stop?.status === "resolved" && (task.blocked?.cause === "retry-ready" || artifact.state === "blocked")) {
     if (taskId !== artifact.retry_stop.task_id) throw new Error("retry must dispatch the stopped task");
@@ -502,10 +551,10 @@ function dispatchGate(artifact, taskId, retryChange) {
       commission_before_sha256: createHash("sha256").update(before).digest("hex"), commission_after_sha256: createHash("sha256").update(after).digest("hex") };
     task = { ...task, question: after };
   }
-  if (task.received && !task.review) {
+  if (task.received && !task.review && !esperaTrasReabrir(task)) {
     throw new Error(`dispatch blocked: ${taskId} has a delivery pending review; resolve that delivery before commissioning another execution`);
   }
-  return { task, retryExecution };
+  return { task, retryExecution, relanza };
 }
 
 // dispatchTask: o corre por una ruta que el host expone, o queda bloqueada con la razon de la
@@ -513,19 +562,36 @@ function dispatchGate(artifact, taskId, retryChange) {
 // trabajador no entra por aqui: una `delivery` en las opciones publicas se ignora, porque la escribiria el
 // mismo llamador que quiere saltarse al host. Solo deliverTask la pasa, por la funcion interna.
 export function dispatchTask(artifact, taskId, { delivery: _ignorada, ...options } = {}) {
+  assertNotTerminal(artifact);
   return launchTask(artifact, taskId, options, null);
 }
 
-function launchTask(artifact, taskId, { host = {}, hostName = null, model = null, effort = null, process = null, now = null, declaredTools = [], retryChange = null, externalExecutor = null, launchEvidence = null } = {}, delivery) {
-  const gate = dispatchGate(artifact, taskId, retryChange);
+/** Reabierta y sin entrega nueva todavía: la que guarda es la de antes, y la que venga puede ser otra. Se mira la historia y no la causa
+ *  del bloqueo, que cambia si la corregida llega dañada, si se relanza o si la detiene el muro. */
+const esperaTrasReabrir = (task) => {
+  const ultima = task.review_history?.at(-1);
+  return Boolean(ultima?.reopened_by) && ultima.received?.at === task.received?.at && ultima.received?.sha256 === task.received?.sha256;
+};
+
+/** Al relanzar una tarea que ya tenía entrega, quién la hizo y su chispa pasan a la historia: no son de quien la toma ahora. */
+const relevo = (task) => (task.received && hasText(executorOf(task)) ? {
+  previous_executors: [...(task.previous_executors ?? []), { by: executorOf(task), delivery_sha256: task.received.sha256 ?? null, spark: task.spark ?? null, actualMs: task.actualMs ?? null }],
+  spark: undefined, actualMs: undefined,
+} : {});
+
+function launchTask(artifact, taskId, { host = {}, hostName = null, model = null, effort = null, process = null, now = null, declaredTools = [], retryChange = null, externalExecutor = null, launchEvidence = null, replaces = null } = {}, delivery) {
+  const gate = dispatchGate(artifact, taskId, retryChange, { overDeclared: Boolean(delivery), relaunchAs: launchEvidence != null ? externalExecutor : null, replaces });
   if (gate.stopped) return gate.stopped;
-  const { task, retryExecution } = gate;
+  const { task, retryExecution, relanza } = gate;
+  // `replaces` solo tiene sentido al relanzar: en otro caso se dice, en vez de ignorarlo.
+  if (replaces != null && !relanza) throw new Error(`replaces nombra a quien se reemplaza en una tarea declarada en marcha fuera del host; ${taskId} no lo está con ese ejecutor. Sin relanzamiento, registra dispatch sin replaces`);
   if (externalExecutor != null || launchEvidence != null) {
     if (typeof externalExecutor !== "string" || !externalExecutor.trim() || typeof launchEvidence !== "string" || !launchEvidence.trim()) {
       throw new Error("external dispatch needs a non-empty externalExecutor label and launchEvidence");
     }
   }
-  const route = routeOperation({ intent: INTENT_BY_ROLE[task.role], host });
+  // Con una entrega ya observada por el host, el rol no cambia cómo se lanzó: fue su herramienta de agentes.
+  const route = routeOperation({ intent: delivery ? "delegation" : INTENT_BY_ROLE[task.role], host });
   const declared = declaredRouteOf({ declaredTools, hostName, model, effort, now });
   if (!route.available) {
     if (typeof externalExecutor === "string" && externalExecutor.trim() && typeof launchEvidence === "string" && launchEvidence.trim()) {
@@ -537,6 +603,9 @@ function launchTask(artifact, taskId, { host = {}, hostName = null, model = null
       };
       const running = replaceTask(artifact, {
         ...task,
+        ...relevo(task),
+        // Quien la tenía declarada y no llegó a entregar queda en la historia, marcado como reemplazado.
+        ...(relanza ? { previous_executors: [...(task.previous_executors ?? []), { by: task.executor.by, startedAt: task.executor.startedAt ?? null, launchEvidence: task.executor.launchEvidence ?? null, replaced: true }] } : {}),
         ...(retryExecution ? { retry_execution: retryExecution } : {}),
         state: "running", by: executor.by, blocked: null, executor,
         ...(declared !== null ? { declared_route: declared } : {}),
@@ -547,6 +616,7 @@ function launchTask(artifact, taskId, { host = {}, hostName = null, model = null
     const declaradaAqui = declared !== null && declared.tools.includes(route.tool);
     const bloqueada = replaceTask(artifact, {
       ...task,
+      ...relevo(task),
       ...(retryExecution ? { retry_execution: retryExecution } : {}),
       state: "blocked",
       by: "coordinador",
@@ -557,6 +627,7 @@ function launchTask(artifact, taskId, { host = {}, hostName = null, model = null
         next_action: declaradaAqui
           ? `${taskId} no se ejecuto: ${declared.by} declaro ${route.tool} y este proceso no lo llama; deja el artefacto en ${task.output?.path ?? "la ruta declarada"} y dale receive a ${taskId}`
           : `esperar a que el host exponga ${route.tool} y lanzar ${taskId}; sin esa herramienta no se ejecuta ni se simula`,
+        ...(declaradaAqui ? { resume_with: "receive" } : {}),
         owner: "coordinador",
         executed: false,
       },
@@ -581,6 +652,7 @@ function launchTask(artifact, taskId, { host = {}, hostName = null, model = null
   };
   const running = replaceTask(artifact, {
     ...task,
+    ...relevo(task),
     ...(retryExecution ? { retry_execution: retryExecution } : {}),
     state: "running",
     by: executor.by,
@@ -598,15 +670,16 @@ function launchTask(artifact, taskId, { host = {}, hostName = null, model = null
 // taskPrompt: el encargo canonico de un trabajador, tal como debe cruzar el limite de un host que el kit
 // no llama (Claude Code lanza el trabajador con su propia herramienta). Usa el metodo fijado en la
 // operacion; si el metodo distribuido cambio desde que se planifico, no hay prompt.
-export function taskPrompt(artifact, taskId) {
-  const gate = dispatchGate(artifact, taskId, null);
-  if (gate.stopped) throw new Error(`operation is stopped for search; ${taskId} has no commission to deliver`);
-  if (INTENT_BY_ROLE[gate.task.role] !== "delegation") throw new Error(`taskPrompt renders a worker commission; ${gate.task.role} is not a worker`);
+/** El encargo canónico de una tarea, tal como cruza al host. Consultarlo no exige poder lanzarlo: en pausa o con un muro en pie se lee igual. */
+export function renderTaskCommission(artifact, taskId) {
+  assertNotTerminal(artifact);
+  const task = taskById(artifact, taskId);
+  if (task.state === "cancelled") throw new Error(`task ${taskId} is cancelled: it has no commission to deliver`);
   const shipped = loadShippedMethod();
   if (shipped.sha256 !== (artifact.method?.sha256 ?? shipped.sha256)) {
     throw new Error(`the shipped method changed since planning (pinned ${artifact.method.sha256}); re-plan before delivering`);
   }
-  const pkg = buildTaskMethod({ operation: artifact, task: gate.task, methodText: shipped.content, cardContent: taskCardContent(artifact, taskId) });
+  const pkg = buildTaskMethod({ operation: artifact, task, methodText: shipped.content, cardContent: taskCardContent(artifact, taskId) });
   const prompt_sha256 = packageDigest(pkg);
   const commission = renderCommission(pkg);
   const commission_sha256 = createHash("sha256").update(commission).digest("hex");
@@ -619,6 +692,35 @@ export function taskPrompt(artifact, taskId) {
     commission, commission_sha256,
     worker_reference: `@lore-task ${artifact.id} ${taskId} sha256:${commission_sha256}`,
   };
+}
+
+/** Lo único que se le escribe a un delegado que no recibe la referencia: abrir su encargo. Cualquier otra instrucción va dentro del encargo. */
+export const commissionPrompt = (path) => `Read ${path} and carry out that commission as written.`;
+
+/** Si la tarea se puede lanzar ahora y, si no, qué lo impide. No escribe. */
+export function launchability(artifact, taskId) {
+  try {
+    const gate = dispatchGate(artifact, taskId, null, { overDeclared: true });
+    return gate.stopped ? { launchable: false, blocked_by: `operation is stopped for search; ${taskId} waits for operation ${retryGate(artifact).stop?.status === "requires_arbitration" ? "arbitrate" : "retry-search"}` } : { launchable: true, blocked_by: null };
+  } catch (error) {
+    return { launchable: false, blocked_by: error.message };
+  }
+}
+
+/** Por qué el encargo en archivo de una tarea todavía no sirve para lanzarla; null si sirve o si la tarea no lleva archivo. */
+export function commissionFileProblem(task, root) {
+  if (!task.commission_path) return null;
+  let content;
+  try { content = readFileSync(resolve(root, task.commission_path), "utf8"); } catch { return `el encargo ${task.commission_path} no existe o no se puede leer`; }
+  const faltan = criteriaNotIn(content, task.criteria);
+  return faltan.length === 0 ? null : `el encargo ${task.commission_path} no trae criterios que la entrega tiene que responder; agrégale: ${faltan.map(({ id, text }) => `${id}: ${text}`).join(" | ")}`;
+}
+
+/** Lo mismo que `renderTaskCommission`, pasando antes por la puerta: es lo que usa todo lo que lanza. */
+export function taskPrompt(artifact, taskId) {
+  const { launchable, blocked_by } = launchability(artifact, taskId);
+  if (!launchable) throw new Error(blocked_by);
+  return renderTaskCommission(artifact, taskId);
 }
 
 function taskCardContent(artifact, taskId) {
@@ -640,20 +742,22 @@ const OBSERVED_OUT_OF_PROCESS = { delegate: () => { throw new Error("delegation 
 // tres pruebas del host: el tipo de agente que lanzo, el primer mensaje del subagente y la huella del metodo
 // en la definicion que el hook leyo al lanzar.
 export function confirmObservedDelivery(artifact, taskId, { observation = null, hostName = null, model = null, effort = null, process = null, now = null } = {}) {
+  assertNotTerminal(artifact);
   const task = taskById(artifact, taskId);
   if (task.state === "cancelled") throw new Error(`cannot confirm a cancelled task: ${taskId}`);
   const { prompt_sha256: fullSha, commission_sha256: commissionSha, method_sha256 } = taskPrompt(artifact, taskId);
   const kitWorker = observation?.route === "kit-worker";
   const prompt_sha256 = kitWorker ? commissionSha : fullSha;
-  const base = { package_sha256: prompt_sha256, method_sha256, observed_by: "claude-code-hook", at: clockIso(now) };
-  const bloquear = (cause, nextAction = `lanzar ${taskId} con la herramienta de agentes del host y el prompt de \`operation prompt\`, y confirmar de nuevo`) => advanceTo(replaceTask(artifact, {
+  const atStart = observation?.route === "agent-start";
+  const base = { package_sha256: prompt_sha256, method_sha256, observed_by: atStart ? "codex-hook" : "claude-code-hook", at: clockIso(now) };
+  const bloquear = (cause, nextAction = `lanzar ${taskId} con la herramienta de agentes del host y el prompt de \`operation prompt\`, y confirmar de nuevo`) => { if (declaredOnly(task)) throw new Error(`${taskId} sigue registrada como lanzada fuera por ${task.executor.by}: aquí no hay con qué confirmarla (${cause}). Espera su entrega y recíbela con operation receive`); return advanceTo(replaceTask(artifact, {
     ...task,
     state: "blocked",
     by: "coordinador",
     executor: null,
     delivery: { ...base, host_observation: observation ? { ...observation } : null, recipient: null, delivered: false },
     blocked: { cause, next_action: nextAction, owner: "coordinador", executed: false },
-  }), "running", `tarea ${taskId} no confirmada: ${cause}`);
+  }), "running", `tarea ${taskId} no confirmada: ${cause}`); };
   if (!observation) return bloquear("delivery not observed by the host: no Pre/Post pair carries this prompt",
     `Comprueba si el lanzamiento ocurrió. Si el host no expone Pre/Post para esa herramienta, pasa el encargo completo al agente y registra el lanzamiento constatado con operation dispatch --task ${taskId}, externalExecutor y launchEvidence. Si el host sí expone los eventos, comprueba el hook y confirma solo después de observarlos.`);
   if ((task.consumed_tool_use_ids ?? []).includes(observation.tool_use_id)) return bloquear(`delivery already consumed: tool_use ${observation.tool_use_id} launched this task before; launch the worker again`);
@@ -663,6 +767,8 @@ export function confirmObservedDelivery(artifact, taskId, { observation = null, 
   // modelo (la referencia) y el registro, que el hook la sustituyo por el encargo de esa misma huella.
   const respaldada = observation.transcript === "matched" || (observation.transcript === "matched-reference" && observation.expanded_by_host === true);
   if (!respaldada) return bloquear(`delivery not backed by the session transcript (${observation.transcript ?? "unknown"})`);
+  if (atStart && observation.worker_received !== "matched") return bloquear(`the subagent's own transcript does not show the whole commission (${observation.worker_received ?? "unknown"}): check that the kit's SubagentStart hook is approved in /hooks`,
+    `Aprueba en /hooks el hook SubagentStart de Lore Plugin y vuelve a lanzar ${taskId} con el nombre que da operation prompt en codex_task_name, terminado en _v2.`);
   if (observation.worker_received === "mismatch") return bloquear("the worker's own transcript shows another commission: the method did not arrive as planned");
   if (kitWorker) {
     const expectedType = kitWorkerAgentType();
@@ -676,7 +782,7 @@ export function confirmObservedDelivery(artifact, taskId, { observation = null, 
   return launchTask(artifact, taskId, { host: OBSERVED_OUT_OF_PROCESS, hostName, model, effort, process, now }, {
     ...base,
     host_observation: {
-      tool_use_id: observation.tool_use_id, session_id: observation.session_id ?? null, route: kitWorker ? "kit-worker" : "prompt",
+      tool_use_id: observation.tool_use_id, session_id: observation.session_id ?? null, route: atStart ? "agent-start" : kitWorker ? "kit-worker" : "prompt",
       transcript: observation.transcript, expanded_by_host: observation.expanded_by_host === true, worker_received: observation.worker_received ?? "absent",
       ...(kitWorker ? { worker_agent_type: observation.worker_agent_type, definition_method_sha256: observation.definition_method_sha256 } : {}),
       integrity: "same-os-user",
@@ -691,6 +797,7 @@ export function confirmObservedDelivery(artifact, taskId, { observation = null, 
 // huella del paquete que cruzo el limite y el destinatario que dice el host. Sin metodo falla antes de
 // llamar al host; si el host no toma el paquete, la tarea queda bloqueada y nada se ejecuto.
 export async function deliverTask(artifact, taskId, { host = {}, hostName = null, model = null, effort = null, process = null, now = null, retryChange = null, methodText } = {}) {
+  assertNotTerminal(artifact);
   const gate = dispatchGate(artifact, taskId, retryChange);
   if (gate.stopped) return gate.stopped;
   if (INTENT_BY_ROLE[gate.task.role] !== "delegation") {
@@ -737,30 +844,16 @@ export async function deliverTask(artifact, taskId, { host = {}, hostName = null
 // vive justamente en esa insistencia, asi que excluirla dejaria al coordinador sin forma de decir
 // "lo intente tres veces y fallo las tres".
 export function observeTask(artifact, taskId, { text = null, alive = null, at, signature = null, outcome = null } = {}) {
+  assertNotTerminal(artifact);
+  if (outcome === "cancelled") return cancelTask(artifact, taskId, { reason: text, at });
   const task = taskById(artifact, taskId);
-  const cancelled = outcome === "cancelled";
-  if (cancelled && (artifact.state !== "paused" || !["proposed", "running", "received"].includes(task.state)
-    || typeof text !== "string" || !text.trim())) {
-    throw new Error("cancelling a pending task requires a paused operation and the reason observed by the coordinator");
-  }
-  if (!cancelled && task.state !== "running" && !(task.state === "blocked" && present(task.blocked?.cause))) {
+  if (task.state !== "running" && !(task.state === "blocked" && present(task.blocked?.cause))) {
     throw new Error(`observeTask needs a running task, or one declared and not executed: ${taskId} is ${task.state}`);
   }
   if (signature !== null && signature !== undefined && typeof signature !== "string") {
     throw new Error("observe signature must be a string");
   }
-  if (at !== undefined && !validObservationTime(at)) {
-    throw new Error("observe at must be ISO 8601 with an explicit time zone or a representable integer millisecond timestamp");
-  }
-  const when = at === undefined ? new Date().toISOString() : at;
-  const observedAt = typeof when === "number" ? when : Date.parse(when);
-  if (observedAt > Date.now()) throw new Error("observe cannot claim a future observation");
-  if (cancelled) return replaceTask(artifact, {
-    ...task,
-    state: "cancelled",
-    overdue: false,
-    observations: [...(task.observations ?? []), { at: when, text, outcome, previous_state: task.state }],
-  });
+  const { when, observedAt } = observedTime(at);
   const overdue = present(task.deadline) ? observedAt > Date.parse(task.deadline) : task.overdue === true;
   const updated = replaceTask(artifact, {
     ...task,
@@ -774,7 +867,63 @@ export function observeTask(artifact, taskId, { text = null, alive = null, at, s
     overdue,
   });
   const retry = retryGate(updated);
-  return retry.blocked ? stopForSearch(updated, taskId, retry.stop) : updated;
+  return retry.blocked && (retry.stop.task_id ?? taskId) === taskId ? stopForSearch(updated, taskId, retry.stop) : updated;
+}
+
+function observedTime(at) {
+  if (at !== undefined && !validObservationTime(at)) {
+    throw new Error("observe at must be ISO 8601 with an explicit time zone or a representable integer millisecond timestamp");
+  }
+  const when = at === undefined ? new Date().toISOString() : at;
+  const observedAt = typeof when === "number" ? when : Date.parse(when);
+  if (observedAt > Date.now()) throw new Error("observe cannot claim a future observation");
+  return { when, observedAt };
+}
+
+const CANCELLABLE_TASK = ["proposed", "blocked", "running", "received", "reviewed", "verified"];
+
+/** Una tarea que ya no va: queda con su motivo y con lo que había recibido, y la operación sigue. No detiene a quien la esté ejecutando. */
+export function cancelTask(artifact, taskId, { reason, at } = {}) {
+  assertNotTerminal(artifact);
+  const task = taskById(artifact, taskId);
+  if (task.state === "integrated") throw new Error(`task ${taskId} is integrated: reopen it first with operation reopen --task ${taskId}`);
+  if (!CANCELLABLE_TASK.includes(task.state)) throw new Error(`cannot cancel ${taskId}: it is ${task.state}`);
+  if (!hasText(reason)) throw new Error("cancelling a task needs its reason");
+  const { when } = observedTime(at);
+  return replaceTask(artifact, {
+    ...task,
+    state: "cancelled",
+    overdue: false,
+    observations: [...(task.observations ?? []), { at: when, text: reason, outcome: "cancelled", previous_state: task.state }],
+  });
+}
+
+/** Cancelar la operación entera, desde cualquier estado abierto: guarda quién lo dijo, con qué palabras y cómo estaba cada tarea. */
+export function cancelOperation(artifact, { by, words, at = new Date().toISOString(), archived = null, hookLog = null } = {}) {
+  assertNotTerminal(artifact);
+  if (!hasText(by) || !hasText(words)) throw new Error("cancelling an operation needs who said it and the words: by and words. To cancel one task, add --task <t> and its reason");
+  const tasks = (artifact.tasks ?? []).map(({ id, state }) => ({ id, state }));
+  let next = artifact;
+  for (const state of statePath(artifact.state, "cancelled")) next = transitionArtifact(next, { state, note: `cancelación de ${by}: "${words}"` });
+  return { ...next, cancellation: { by, words, at, tasks, count: closureCount(artifact, { archived, hookLog }) } };
+}
+
+const COMPLETABLE = ["scope", "expected_effect", "done", "roles", "verifier"];
+const EFFECT_TERMS = ["economy", "chain"];
+
+/** Una operación que se abrió sin todo su contrato lo completa antes de autorizarse. No cambia lo que ya estaba dicho. */
+export function completePrepared(artifact, fields = {}) {
+  assertNotTerminal(artifact);
+  if (artifact?.state !== "prepared") throw new Error(`only a prepared operation can be completed: ${artifact?.id} is ${artifact?.state}`);
+  const { economy = null, chain = null } = fields ?? {};
+  const names = Object.keys(fields ?? {}).filter((name) => fields[name] !== undefined && !EFFECT_TERMS.includes(name));
+  const ajenos = names.filter((name) => !COMPLETABLE.includes(name));
+  if (ajenos.length > 0 || (names.length === 0 && !economy && !chain)) throw new Error(`hold --id completes only ${COMPLETABLE.join(", ")}${ajenos.length ? `; it cannot change ${ajenos.join(", ")}` : ""}`);
+  for (const name of names) {
+    if (contractFieldFilled(name, artifact[name])) throw new Error(`${name} already has a value and is not overwritten`);
+    if (!contractFieldFilled(name, fields[name])) throw new Error(`${name} needs a value`);
+  }
+  return withDeclaredEffect({ ...artifact, ...structuredClone(Object.fromEntries(names.map((name) => [name, fields[name]]))) }, { economy: economy ?? artifact.economy, chain: chain ?? artifact.chain });
 }
 
 function stopForSearch(artifact, taskId, stop) {
@@ -789,7 +938,30 @@ function stopForSearch(artifact, taskId, stop) {
 }
 
 // A host/coordinator attestation of a lookup already performed. This function never searches.
+/** La decisión del dueño sobre una tarea detenida por el muro. `retry` la deja lista para relanzar con el cambio que nombra;
+ *  `abandon` la cancela con sus palabras y libera a las demás. Queda en `retry_searches` como un registro más del mismo muro.
+ *  Es lo que el coordinador declara que dijo el dueño; el kit no lo autentica. Lanza si no hay muro, falta quién o faltan sus palabras. */
+export function arbitrateRetry(artifact, { by, words, decision, change } = {}) {
+  assertNotTerminal(artifact);
+  const gate = retryGate(artifact);
+  if (!gate.blocked) throw new Error("there is nothing to arbitrate: no task is stopped by a repeated failure");
+  if (!hasText(by) || !hasText(words)) throw new Error("an arbitration needs who decided and the words said: by and words");
+  if (!["retry", "abandon"].includes(decision)) throw new Error("the decision is retry or abandon");
+  if (decision === "retry" && !hasText(change)) throw new Error("retrying needs the change to apply: change");
+  const status = decision === "retry" ? "resolved" : "abandoned";
+  const at = new Date().toISOString();
+  const { digest, signature, task_id: taskId } = gate.stop;
+  const reason = decision === "retry" ? "the owner decided to retry with the named change" : "the owner abandoned the stopped task";
+  const next = { ...artifact, retry_stop: { ...gate.stop, status, reason },
+    retry_searches: [...(artifact.retry_searches ?? []), { digest, signature, at, status, decision, by, words, change: decision === "retry" ? change : null, executed_by_cli: false, source: "owner-arbitration" }] };
+  const task = taskById(next, taskId);
+  if (decision === "retry") return replaceTask(next, { ...task, state: "blocked", blocked: { cause: "retry-ready", owner: artifact.owner, next_action: reason } });
+  const sin = task.state === "cancelled" ? next : cancelTask(next, taskId, { reason: `arbitraje de ${by}: "${words}"` });
+  return sin.state === "blocked" ? transitionArtifact(sin, { state: "running", note: `${taskId} abandonada por ${by}` }) : sin;
+}
+
 export function recordRetrySearch(artifact, input = {}) {
+  assertNotTerminal(artifact);
   const gate = retryGate(artifact);
   if (!gate.blocked) throw new Error("no stopped failure stretch needs a retry search");
   if (!present(input.observedBy)) throw new Error("retry search needs the host observer");
@@ -807,19 +979,21 @@ export function recordRetrySearch(artifact, input = {}) {
     if (!present(input.tool) || !present(input.query)) throw new Error("retry search needs the observed tool and query");
     if (!Array.isArray(input.findings) || !input.findings.length) throw new Error("retry search requires findings with source, applicability and limit");
     for (const finding of input.findings) {
-      if (!present(finding.source) || !present(finding.finding) || !present(finding.limit) || finding.applies !== true) throw new Error("each finding needs a source, applicable observation and limit");
+      if (!present(finding.source) || !present(finding.finding) || !present(finding.limit) || typeof finding.applies !== "boolean") throw new Error("each finding needs a source, its observation, its limit and whether it applies (true or false)");
     }
-    if (typeof input.change !== "string" || !input.change.trim()) throw new Error("retry search must name the change before retrying");
-    if (input.same_scope !== true) throw new Error("retry change must preserve scope; a new scope returns to the owner");
+    // Buscar y no encontrar es un resultado: sin nada que aplique no hay cambio que nombrar, y decide el dueño.
+    const aplica = input.findings.some((finding) => finding.applies);
+    if (aplica && (typeof input.change !== "string" || !input.change.trim())) throw new Error("retry search must name the change before retrying");
+    if (aplica && input.same_scope !== true) throw new Error("retry change must preserve scope; a new scope returns to the owner");
     const conflicts = input.conflicts ?? [];
     if (!Array.isArray(conflicts) || conflicts.some(item => !present(item.source) || !present(item.conflict) || !present(item.proposal))) throw new Error("conflicts require source, disagreement and arbitration proposal");
     const lastAttempt = Math.max(...gate.stop.attempts.map(item => typeof item.at === "number" ? item.at : Date.parse(item.at)));
     const searchedAt = typeof at === "number" ? at : Date.parse(at);
     if (Number.isFinite(lastAttempt) && searchedAt < lastAttempt) throw new Error("retry search predates the stopped attempts");
-    const arbitration = gate.stop.status === "requires_arbitration" || conflicts.length > 0;
+    const arbitration = !aplica || gate.stop.status === "requires_arbitration" || conflicts.length > 0;
     receipt = { ...base, status: arbitration ? "requires_arbitration" : "resolved", tool: input.tool, query: input.query,
-      findings: structuredClone(input.findings), change: input.change, conflicts: structuredClone(conflicts) };
-    stop = { ...gate.stop, status: receipt.status, reason: arbitration ? "owner arbitration required for recorded Lore/agreement conflict" : "pertinent lookup recorded; retry only the named change" };
+      findings: structuredClone(input.findings), change: aplica ? input.change : null, conflicts: structuredClone(conflicts) };
+    stop = { ...gate.stop, status: receipt.status, reason: !aplica ? "search found nothing applicable; the owner decides" : arbitration ? "owner arbitration required for recorded Lore/agreement conflict" : "pertinent lookup recorded; retry only the named change" };
   }
   let next = { ...artifact, retry_stop: stop, retry_searches: [...(artifact.retry_searches ?? []), receipt] };
   const task = taskById(next, stop.task_id);
@@ -907,7 +1081,9 @@ function validateDeliveredFile(bytes, file, exemptions = [], root) {
   }
   let text;
   try { text = new TextDecoder("utf-8").decode(bytes); } catch { text = ""; }
-  if (!waived.has("BOM") && bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]))) return issue("BOM", 1);
+  // La marca de orden de bytes no daña nada: el decodificador la quita, lo demás se mira sin ella y la recepción la anota.
+  // "BOM" sigue siendo una regla conocida para que una exención planificada antes de la 2.6.2 no se vuelva inválida.
+  const bom = bytes.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
   if (!waived.has("U+FFFD")) {
     const at = text.indexOf("\uFFFD");
     if (at >= 0) return issue("U+FFFD", lineAtText(at));
@@ -942,13 +1118,54 @@ function validateDeliveredFile(bytes, file, exemptions = [], root) {
       return issue("json", lineAtText(position));
     }
   }
-  return { ok: true, exemption: exemption ? { path: exemption.path, rules: exemption.rules, reason: exemption.reason } : null };
+  return { ok: true, bom, exemption: exemption ? { path: exemption.path, rules: exemption.rules, reason: exemption.reason } : null };
 }
 
-export async function receiveTask(artifact, taskId, { path = null, exitCode = null, text = "", now = null, root = null } = {}) {
+function checkedSpark(spark) {
+  const problem = sparkProblem(spark);
+  if (problem?.rule === "words") throw new Error(`the exit spark has ${problem.words} words: the limit is ${SPARK_MAX_WORDS}. Receive again with a shorter one, or without it`);
+  if (problem) throw new Error(`the exit spark is ${problem.rule === "empty" ? "empty or is not text" : "carrying a pictograph"}. Receive again with a sentence, or without it`);
+  return spark.trim();
+}
+
+/** Una entrega que espera corrección vuelve a quien la hizo; una rechazada por segunda vez se lanza de nuevo. */
+export const returnable = (task) => ["running", "received", "reviewed"].includes(task.state) || task.state === "blocked" && lanzamientoDe(task) !== null && !deliveryRejected(task);
+/** Desde cuándo trabaja quien tiene la tarea: las devoluciones se cuentan por lanzamiento, no por tarea. */
+const lanzamientoDe = (task) => { const hizo = task.executor ?? task.declared_route ?? null; return hizo?.at ?? hizo?.startedAt ?? null; };
+
+/** Rechazada por insistir sin responder, y nadie la ha lanzado desde entonces, aunque el motivo del bloqueo ya sea otro. */
+const deliveryRejected = (task) => task.blocked?.cause === "criteria-rejected" || (task.criteria_returns ?? []).some(({ outcome, launched_at }) => outcome === "rejected" && [null, launched_at].includes(lanzamientoDe(task)));
+/** La primera entrega sin todas las respuestas vuelve con lo que falta; la segunda del mismo lanzamiento queda rechazada. */
+function returnUnanswered(operation, task, missing, sha256, at) {
+  const launched_at = lanzamientoDe(task);
+  const antes = task.criteria_returns ?? [];
+  // El mismo archivo otra vez no es insistir: nadie lo ha corregido todavía.
+  if (task.blocked?.cause === "criteria-unanswered" && antes.at(-1)?.launched_at === launched_at && antes.at(-1).delivery_sha256 === sha256) return task;
+  const rechazada = antes.some((vuelta) => vuelta.launched_at === launched_at);
+  const faltan = missing.map(({ id, text }) => `${id} (${text})`).join("; ");
+  return {
+    ...task,
+    state: "blocked",
+    by: "coordinador",
+    criteria_returns: [...antes, { at, launched_at, delivery_sha256: sha256, missing: missing.map(({ id }) => id), outcome: rechazada ? "rejected" : "returned" }],
+    blocked: rechazada
+      ? { cause: "criteria-rejected", next_action: `la entrega volvió otra vez sin responder ${faltan}: queda rechazada; lanzar ${task.id} de nuevo`, owner: "coordinador" }
+      : { cause: "criteria-unanswered", next_action: `devolver ${task.id} a quien la hizo: falta responder ${faltan}, con una línea "identificador: respuesta" por cada uno. El mensaje lleva la línea "@lore-task ${operation} ${task.id}"; después, receive`, owner: "coordinador" },
+  };
+}
+
+export async function receiveTask(artifact, taskId, { path = null, exitCode = null, text = "", now = null, root = null, spark = null, usage = null, answers = null } = {}) {
+  assertNotTerminal(artifact);
+  const costo = declaredUsage(usage);
+  // Antes de abrir nada: una chispa que no sirve no bloquea la tarea ni gasta la entrega. No traerla está bien.
+  const nueva = spark === null ? null : { text: checkedSpark(spark), words: spark.trim().split(/\s+/).length, at: clockIso(now) };
   const task = taskById(artifact, taskId);
+  // Una entrega corregida puede traer otra chispa; la de antes no se pierde.
+  const dejada = nueva === null ? {} : { spark: nueva, ...(task.spark && task.spark.text !== nueva.text ? { previous_sparks: [...(task.previous_sparks ?? []), task.spark] } : {}) };
   const file = path ?? task.output?.path ?? null;
   if (!present(file)) throw new Error(`receiveTask needs a path for ${taskId}`);
+  if (deliveryRejected(task)) throw new Error(`the delivery of ${taskId} was rejected: it came back twice without answering every criterion. Launch the task again`);
+  if (answers !== null) criteriaAnswers(task.criteria ?? [], { answers });
   const correctingRejected = task.state === "reviewed" && task.verification?.executed === true && task.verification?.passed === false;
   const correctingAdvisor = ["rejected", "changes_requested"].includes(task.review?.verdict);
   const reconcilingLegacy = task.state === "reviewed" && task.received && !task.received.root;
@@ -985,7 +1202,7 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
     if (error?.code === "ENOENT") throw new Error(`the declared output does not exist: ${file}`);
     throw new Error(`the declared output could not be read: ${file} (${error?.code ?? "unreadable"})`);
   }
-  const advisorRecovery = task.state === "blocked" && task.received && !task.review;
+  const advisorRecovery = task.state === "blocked" && task.received && !task.review && !esperaTrasReabrir(task);
   const validation = validateDeliveredFile(bytes, file, task.delivery_exemptions ?? [], root);
   if (!validation.ok) {
     const detail = `${validation.file}: ${validation.rule}, line ${validation.line}`;
@@ -1027,7 +1244,9 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
       blocked: { cause: delivery.cause, next_action: delivery.nextStep, owner: "coordinador" },
     });
   }
-  if (advisorRecovery) return replaceTask(artifact, { ...task, state: "received", blocked: null });
+  const respuestas = task.criteria && !advisorRecovery ? criteriaAnswers(task.criteria, { content: bytes.toString("utf8"), answers }) : null;
+  if (respuestas?.missing.length > 0) return replaceTask(artifact, returnUnanswered(artifact.id, { ...task, ...dejada }, respuestas.missing, createHash("sha256").update(bytes).digest("hex"), clockIso(now)));
+  if (advisorRecovery) return replaceTask(artifact, { ...task, ...dejada, ...(costo ? { received: { ...task.received, usage: costo } } : {}), state: "received", blocked: null });
   const finishedAt = clockIso(now);
   const loHizo = task.executor ?? task.declared_route ?? null;
   const startedAt = loHizo?.at ?? loHizo?.startedAt;
@@ -1037,12 +1256,13 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
   return replaceTask(artifact, {
     ...task,
     state: "received",
-    ...((correctingRejected || correctingAdvisor || reconcilingLegacy) ? {
+    ...((correctingRejected || correctingAdvisor || reconcilingLegacy || task.review) ? {
       review: null, verification: null, integration: null,
       review_history: [...(task.review_history ?? []), { received: structuredClone(task.received), review: structuredClone(task.review), verification: structuredClone(task.verification) }],
     } : {}),
     by: task.executor?.by ?? task.by ?? "coordinador",
     blocked: null,
+    ...dejada,
     finishedAt,
     ...(actualMs !== null ? { actualMs } : {}),
     received: {
@@ -1052,7 +1272,10 @@ export async function receiveTask(artifact, taskId, { path = null, exitCode = nu
       bytes: bytes.length,
       at: finishedAt,
       delivery_check: validation.kind ?? "text",
+      ...(validation.bom ? { bom: true } : {}),
       ...(validation.exemption ? { delivery_exemption: validation.exemption } : {}),
+      ...(respuestas ? { criteria_answers: respuestas.answered } : {}),
+      ...(costo ? { usage: costo } : {}),
     },
     delivery_failure: null,
   });
@@ -1097,31 +1320,12 @@ export function calibrateEstimates(tasks = []) {
 
 // reviewTask: revisada es un hecho del revisor, con lo que cotejo dicho. Cotejar es revisar; sin las
 // tres cotejadas no hay revision.
-export function blockReviewTask(artifact, taskId) {
+export function reviewTask(artifact, taskId, { reviewer, checked = [], notes = "", advisorRoute = null, verdict, findings, usage } = {}) {
+  assertNotTerminal(artifact);
   const task = taskById(artifact, taskId);
-  if (task.state !== "received") throw new Error(`blockReviewTask needs a received task: ${taskId} is ${task.state}`);
-  return replaceTask(artifact, {
-    ...task,
-    state: "blocked",
-    by: "coordinador",
-    blocked: {
-      cause: "advisor-unavailable: host does not expose decide",
-      next_action: `esperar a que el coordinador observe decide; luego volver a receive ${taskId} sobre la misma entrega y revisar el mismo acuerdo`,
-      owner: "coordinador",
-      executed: false,
-    },
-  });
-}
-
-export function reviewTask(artifact, taskId, { reviewer, checked = [], notes = "", advisorRoute = null, verdict } = {}) {
-  const task = taskById(artifact, taskId);
-  if (advisorRoute?.available !== true || advisorRoute?.tool !== "decide" || !present(advisorRoute?.observedBy)) {
-    throw new Error("review blocked: coordinator has not observed the host Advisor tool decide");
-  }
   if (task.state !== "received") throw new Error(`reviewTask needs a received task: ${taskId} is ${task.state}`);
   if (!present(reviewer)) throw new Error("review needs a reviewer");
-  const executor = task.executor?.by ?? task.declared_route?.by ?? "";
-  if (executor && String(reviewer).trim().toLowerCase() === String(executor).trim().toLowerCase()) {
+  if (ejecuto(task, reviewer)) {
     throw new Error(`review must be independent: ${String(reviewer)} executed ${taskId}`);
   }
   const missing = REVIEW_CHECKS.filter((check) => !checked.includes(check));
@@ -1132,12 +1336,19 @@ export function reviewTask(artifact, taskId, { reviewer, checked = [], notes = "
     throw new Error("review needs an explicit verdict: accepted, changes_requested or rejected");
   }
   if (verdict !== "accepted" && !present(notes)) throw new Error("a non-accepted review needs its findings in notes");
-  const review = { by: reviewer, verdict, checked: [...checked], notes: notes ?? "", artifact_sha256: task.received?.sha256, advisor_route: { tool: advisorRoute.tool, observed_by: advisorRoute.observedBy, source: "coordinator-attestation" }, at: new Date().toISOString() };
+  // Por dónde se consultó al revisor es una declaración de quien coordina, que nadie puede comprobar: se anota si viene y no se exige.
+  const ruta = advisorRoute?.available === true && present(advisorRoute.tool) && present(advisorRoute.observedBy)
+    ? { tool: advisorRoute.tool, observed_by: advisorRoute.observedBy, source: "coordinator-attestation" } : null;
+  const hallazgos = declaredFindings(findings), costo = declaredUsage(usage);
+  const review = { by: reviewer, verdict, checked: [...checked], notes: notes ?? "", artifact_sha256: task.received?.sha256, advisor_route: ruta, at: new Date().toISOString(),
+    ...(hallazgos !== undefined ? { findings: hallazgos } : {}), ...(Array.isArray(findings) ? { findings_list: findings.map((item) => item.trim()) } : {}), ...(costo ? { usage: costo } : {}) };
   return replaceTask(artifact, {
     ...task,
     state: verdict === "accepted" ? "reviewed" : "blocked",
     by: reviewer,
     review,
+    // Lo que se preparó para verificar llevaba la revisión anterior.
+    verification_request: undefined,
     blocked: verdict === "accepted" ? null : { cause: `advisor-${verdict}`, next_action: `corregir ${taskId} segun el veredicto y recibir la entrega para una nueva revision; un cambio de acuerdo vuelve a su dueno`, owner: "coordinador" },
   });
 }
@@ -1179,18 +1390,34 @@ function verifyCoverage(task, evidence) {
   }
 }
 
+const executorOf = (task) => task.executor?.by ?? task.declared_route?.by ?? "";
+/** Dos etiquetas nombran a la misma persona o agente. Compara lo declarado, sin mayúsculas ni espacios de más; no prueba quién es. */
+const sameLabel = (a, b) => hasText(a) && String(a).trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+/** Si esa etiqueta hizo la entrega que la tarea guarda: quien la ejecuta ahora, o quien la había hecho antes si es el mismo archivo. */
+const ejecuto = (task, by) => sameLabel(executorOf(task), by)
+  || (task.previous_executors ?? []).some((previo) => previo.delivery_sha256 === task.received?.sha256 && sameLabel(previo.by, by));
+
+/** Si esa etiqueta revisó la entrega que la tarea guarda, ahora o antes de reabrirla. */
+const reviso = (task, by) => sameLabel(task.review?.by, by)
+  || (task.review_history ?? []).some((vuelta) => vuelta.received?.sha256 === task.received?.sha256 && sameLabel(vuelta.review?.by, by));
+
+/** Un veredicto que rechazó queda anotado en la tarea: si después otro aprueba lo mismo, el conteo todavía lo dice. */
+export function rejectVerification(artifact, taskId, { verifier, evidence, execution } = {}) {
+  assertNotTerminal(artifact);
+  const task = taskById(artifact, taskId), at = new Date().toISOString();
+  return replaceTask(artifact, { ...task, state: "reviewed",
+    verification: { by: verifier, executed: true, observed: true, passed: false, evidence, execution, independence: "labels_only", at },
+    rejected_verifications: [...(task.rejected_verifications ?? []), { by: verifier, at, adapter: execution.adapter ?? null, artifact_sha256: task.received?.sha256 ?? null, observation: evidence.checks?.[0]?.observation ?? null }] });
+}
+
 export function verifyTask(artifact, taskId, { verifier, observed, evidence } = {}) {
+  assertNotTerminal(artifact);
   const task = taskById(artifact, taskId);
   if (task.state !== "reviewed") throw new Error(`verifyTask needs a reviewed task: ${taskId} is ${task.state}`);
   if (task.review?.verdict !== "accepted") throw new Error("verification requires an accepted Advisor verdict");
   if (!task.received?.sha256 || task.review.artifact_sha256 !== task.received.sha256) throw new Error("Advisor verdict does not match the received artifact");
-  const loHizo = task.executor?.by ?? task.declared_route?.by ?? "";
-  const executorBy = String(loHizo).trim().toLowerCase();
-  const verifierNormalized = String(verifier ?? "").trim().toLowerCase();
-  const reviewerNormalized = String(task.review?.by ?? "").trim().toLowerCase();
-  if (!present(verifier) || (executorBy.length > 0 && verifierNormalized === executorBy)
-      || (reviewerNormalized.length > 0 && verifierNormalized === reviewerNormalized)) {
-    throw new Error(`verification must be independent: ${String(verifier) ?? "nobody"} cannot verify a task executed by ${loHizo}`);
+  if (!hasText(verifier) || ejecuto(task, verifier) || reviso(task, verifier)) {
+    throw new Error(`verification must be independent: ${String(verifier) ?? "nobody"} cannot verify a task executed by ${executorOf(task)}`);
   }
   if (observed !== true) throw new Error("verification requires observed: true, the criterion checked with one's own eyes");
   if (!present(evidence)) throw new Error("verification requires evidence: what was opened, read and compared");
@@ -1225,14 +1452,42 @@ function verifyIntegration(task) {
   }
 }
 
+// Una verificación guardada, comprobada de nuevo. Si dejó de valer, el error dice cómo rehacerla.
+function assertStillVerified(artifact, task) {
+  try {
+    verifyCoverage(task, task.verification?.evidence);
+    assertExecuted(artifact, task, task.verification?.evidence);
+  } catch (error) {
+    throw new Error(`${error.message}. To redo it: operation reopen --task ${task.id}`);
+  }
+}
+
+const REOPENABLE_TASK = ["reviewed", "verified", "integrated"];
+/** Devuelve al ciclo una tarea ya revisada, verificada o integrada: se vuelve a recibir, revisar y verificar. Lo que tenía queda en
+ *  `review_history` con quién la reabrió, por qué y cuándo. Lanza si falta alguno o si la tarea está en otro estado. */
+export function reopenTask(artifact, taskId, { by, reason, at } = {}) {
+  assertNotTerminal(artifact);
+  const task = taskById(artifact, taskId);
+  if (!REOPENABLE_TASK.includes(task.state)) throw new Error(`cannot reopen ${taskId}: it is ${task.state}`);
+  if (!hasText(by) || !hasText(reason)) throw new Error("reopening a task needs who and why: by and reason");
+  const { received, review, verification, integration } = structuredClone(task);
+  return replaceTask(artifact, {
+    ...task,
+    state: "blocked",
+    by,
+    review: null, verification: null, integration: null,
+    review_history: [...(task.review_history ?? []), { received, review, verification: verification ?? null, integration: integration ?? null, reopened_by: by, reason, at: observedTime(at).when }],
+    blocked: { cause: "reopened", next_action: `receive ${taskId}`, owner: "coordinador" },
+  });
+}
+
 // Integrar acredita los bytes del destino; una sintesis nueva necesita su propia verificacion.
 export function integrateTask(artifact, taskId, { destination } = {}) {
+  assertNotTerminal(artifact);
   const task = taskById(artifact, taskId);
-  if (["closed", "cancelled"].includes(artifact.state)) throw new Error('integration cannot change a terminal operation');
   if (!["verified", "integrated"].includes(task.state)) throw new Error(`integrateTask needs a verified task: ${taskId} is ${task.state}`);
   if (!present(destination)) throw new Error("integration needs a destination: where the verified output lands");
-  verifyCoverage(task, task.verification?.evidence);
-  assertExecuted(artifact, task, task.verification?.evidence);
+  assertStillVerified(artifact, task);
   const reference = integrationReference(task, destination);
   return replaceTask(artifact, {
     ...task,
@@ -1252,7 +1507,7 @@ const OBLIGATIONS_NOTE = "obligaciones declaradas sha256:";
 const filled = (value) => typeof value === "string" && value.trim().length > 0;
 
 export function declareObligations(artifact, obligations) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("obligations cannot change a terminal operation");
+  assertNotTerminal(artifact);
   if (Array.isArray(artifact?.obligations) || declaredInTrail(artifact) !== null) throw new Error("obligations already declared; changing the mandate is a decision of its owner");
   if (!Array.isArray(obligations) || obligations.length === 0) throw new Error("declareObligations needs at least one obligation");
   const ids = new Set();
@@ -1326,7 +1581,7 @@ function checkEvidenceShape(artifact, id, evidence, root = null) {
 }
 
 export function fulfillObligation(artifact, id, { evidence = null, at = null, root = null } = {}) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("obligations cannot change a terminal operation");
+  assertNotTerminal(artifact);
   const found = (artifact?.obligations ?? []).find((item) => item.id === id);
   if (!found) throw new Error(`unknown obligation: ${String(id)}`);
   checkEvidenceShape(artifact, id, evidence, root);
@@ -1429,7 +1684,7 @@ function declaredFinalOutput(artifact, id, spec) {
 }
 
 export function declareFinalOutputs(artifact, outputs) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("final outputs cannot change a terminal operation");
+  assertNotTerminal(artifact);
   if (Array.isArray(artifact?.final_outputs) || declaredFinalOutputsInTrail(artifact) !== null) throw new Error("final outputs already declared; changing the mandate is a decision of its owner");
   if (!Array.isArray(outputs) || outputs.length === 0) throw new Error("declareFinalOutputs needs at least one output");
   const ids = new Set(), paths = new Set();
@@ -1480,8 +1735,7 @@ function assertFinalOutputs(artifact) {
     const task = (artifact.tasks ?? []).find((candidate) => candidate.final_output === output.id);
     if (!task || task.state !== "integrated") throw new Error(`final output ${output.id} has no integrated task that composes it`);
     try {
-      verifyCoverage(task, task.verification?.evidence);
-      assertExecuted(artifact, task, task.verification?.evidence);
+      assertStillVerified(artifact, task);
       verifyIntegration(task);
       if (task.integration?.path !== resolve(task.received.root, output.path)) throw new Error(`it is not integrated at its declared path ${output.path}`);
     } catch (error) {
@@ -1500,15 +1754,19 @@ const CLOSURE_BOUNDARY = { host: "same-os-user", prevents: [],
   detects: ["destination-bytes-at-closure", "receipt-edit-without-key", "manifest-edit-without-fingerprint-and-note"],
   independence: "deteccion-sin-independencia" };
 
-function closureReceipt(artifact) {
+function closureReceipt(artifact, tasks) {
   const proofs = [], sources = [], commission_conformity = [];
-  for (const task of artifact.tasks ?? []) {
+  for (const task of tasks) {
     if (task.state !== "integrated") continue;
     const evidence = task.verification?.evidence ?? {};
     const execution = task.verification?.execution ?? {};
-    proofs.push({ task: task.id, adapter: execution.adapter ?? null, passed: evidence.notCovered?.length === 0,
+    proofs.push({ task: task.id, adapter: execution.adapter ?? null, verifier: task.verification?.by ?? null,
+      // Solo con Codex el kit corrió al verificador. Con una prueba observó la prueba, y con otro agente del host su nombre es el declarado.
+      verifier_observed: execution.adapter === "codex", passed: evidence.notCovered?.length === 0,
       checks: (evidence.checks ?? []).map((check) => ({ observation: check.observation, passed: check.passed === true })) });
-    for (const source of evidence.sources ?? []) sources.push({ task: task.id, ref: source.ref, sha256: source.evidence?.sha256 ?? null });
+    // `not_pinned`: el kit no pudo fijar esa fuente por su huella (una web, una carpeta); que se leyó lo dice quien verificó.
+    const externas = new Map((execution.external_sources ?? []).filter(({ reason }) => reason !== "outside-root").map(({ ref, reason }) => [ref, reason]));
+    for (const source of evidence.sources ?? []) sources.push({ task: task.id, ref: source.ref, sha256: externas.has(source.ref) ? null : source.evidence?.sha256 ?? null, ...(externas.has(source.ref) ? { not_pinned: externas.get(source.ref) } : {}) });
     if (task.final_output) {
       const output = (artifact.final_outputs ?? []).find((item) => item.id === task.final_output);
       commission_conformity.push({ output: task.final_output, path: output?.path ?? null, sha256: task.integration?.sha256 ?? null,
@@ -1522,14 +1780,20 @@ function closureReceipt(artifact) {
     const attestation = item.fulfilled?.evidence?.attestation;
     return attestation ? [{ obligation: item.id, by: attestation.by, words: attestation.words }] : [];
   });
-  return { proofs, sources, commission_conformity, human_approval, boundary: { ...CLOSURE_BOUNDARY, prevents: [...CLOSURE_BOUNDARY.prevents], detects: [...CLOSURE_BOUNDARY.detects] } };
+  // Lo que respondió quien coordina, y no la entrega.
+  const answers_by_coordinator = tasks.filter((task) => task.state === "integrated").flatMap((task) => (task.received?.criteria_answers ?? []).filter(({ source }) => source === "coordinator").map(({ id }) => `${task.id}:${id}`));
+  return { proofs, sources, commission_conformity, human_approval, ...(answers_by_coordinator.length ? { answers_by_coordinator } : {}), boundary: { ...CLOSURE_BOUNDARY, prevents: [...CLOSURE_BOUNDARY.prevents], detects: [...CLOSURE_BOUNDARY.detects] } };
 }
 
 // closeOperation: no se cierra con una tarea abierta. Una tarea bloqueada con su razon si puede: su
 // bloqueo ya dice que falta y quien lo resuelve.
-export function closeOperation(artifact, { verification, root = null } = {}) {
+export function closeOperation(artifact, { verification, root = null, archived = null, perturbation_effects = [], hookLog = null } = {}) {
+  assertNotTerminal(artifact);
+  // `archived` es lo que devolvió `loadArchivedTasks`. Quien no lo carga no lo esconde: cada archivo cuenta como no leído.
+  const archivadas = archivedTaskStates(archived ?? (artifact.archived_tasks?.files ?? []).map(({ file, states }) => ({ file, unreadable: true, states })));
   // `independence` y `closure` los escribe el kit: una etiqueta que aporta quien llama no se copia
   // al registro, porque el recibo debe decir lo que el kit midio, no lo que el llamador declara.
+  if (artifact.state === "paused") throw new Error(`the operation is paused: resume it first with operation resume --id ${artifact.id}`);
   const { independence: _etiquetaAjena, closure: _cierreAjeno, ...observed } = verification ?? {};
   if (retryGate(artifact).blocked) throw new Error("stop_and_search: resolve search or owner arbitration before closure");
   // Antes de mirar las tareas: una salida declarada y no integrada se nombra por su id, no se pierde
@@ -1537,11 +1801,7 @@ export function closeOperation(artifact, { verification, root = null } = {}) {
   assertFinalOutputs(artifact);
   assertObligationsMet(artifact, root);
   validateGateBContract({ ...artifact, next_action: artifact?.next_legitimate_action });
-  const abiertas = (artifact?.tasks ?? []).filter(
-    (task) => task.state !== "integrated"
-      && !(task.state === "cancelled" && task.observations?.some(({ outcome, text }) => outcome === "cancelled" && present(text)))
-      && !(task.state === "blocked" && present(task.blocked?.cause)),
-  );
+  const abiertas = (artifact?.tasks ?? []).filter((task) => !taskSettled(task));
   if (abiertas.length > 0) {
     throw new Error(
       `closeOperation needs every task integrated, cancelled or blocked with a reason: ${abiertas.map((task) => `${task.id} (${task.state})`).join(", ")}`,
@@ -1553,37 +1813,41 @@ export function closeOperation(artifact, { verification, root = null } = {}) {
   if (observed.verified !== true) throw new Error("closure requires a verified observation: verification.verified must be true");
   for (const task of artifact?.tasks ?? []) {
     if (task.state === "integrated") {
-      verifyCoverage(task, task.verification?.evidence);
-      assertExecuted(artifact, task, task.verification?.evidence);
+      assertStillVerified(artifact, task);
       verifyIntegration(task);
     }
   }
   if (observed.observed !== true) throw new Error("closure requires a verification observed by whoever certifies");
-  if (!present(observed.by)) throw new Error("closure requires a verification by a named certifier");
+  if (!hasText(observed.by)) throw new Error("closure requires a verification by a named certifier");
+  // Archivar una tarea no la saca del cierre: sus pruebas y sus fuentes también van en el recibo.
+  const todas = [...(archived ?? []).flatMap(({ tasks }) => tasks ?? []), ...(artifact.tasks ?? [])];
+  const propias = todas.filter((task) => task.state === "integrated" && ejecuto(task, observed.by)).map((task) => task.id);
+  if (propias.length > 0) throw new Error(`closure must be independent: ${observed.by} executed ${propias.join(", ")} and cannot certify it`);
   const integratedIds = (artifact.tasks ?? []).filter(task => task.state === "integrated").map(task => task.id);
   if ((observed.verified_tasks ?? []).some(id => !integratedIds.includes(id))) throw new Error("closure cannot claim an unverified task in verified_tasks");
   const notCovered = [...new Set([...(observed.notCovered ?? []),
     ...(artifact.tasks ?? []).filter(task => task.state !== "integrated").map(task => `task:${task.id}`),
+    ...archivadas.filter((item) => item.state !== "integrated").map((item) => (item.unreadable ? `archived-file:${item.file}:unreadable` : `archived-task:${item.id}:${item.state}`)),
+    // Lo que el contrato obliga a leer y la verificación no pudo abrir, también en las tareas ya archivadas.
+    ...todas.filter(task => task.state === "integrated")
+      .flatMap(task => (task.verification?.execution?.criterion_gaps ?? []).map(gap => `criterion:${task.id}:${gap.pointer}:${gap.reason}`)),
     ...(observed.unverified_effects ?? []).map(id => `effect:${id}`),
     ...(artifact.effects ?? []).filter(effect => effect.status !== "verified" && effect.reconciliation !== "reconciled-absent").map((effect, index) => `effect:${effect.id ?? index}`),
     ...(artifact.uncertainty ?? []).map(item => `uncertainty:${typeof item === "string" ? item : JSON.stringify(item)}`),
     ...((artifact.tasks ?? []).length === 0 ? ["no verified tasks"] : []),
     // Una obligacion cumplida por atestacion cierra, pero el cierre no la cuenta como verificada.
     ...attestedObligations(artifact),
-    // Un final declarado se certifica con el juez nativo del host, y el kit no tiene ninguna ruta que
-    // produzca independencia real: mientras el verificador comparta el usuario del sistema operativo,
-    // el cierre lo declara y queda parcial. Antes de D2, lo compuesto no se certifica completo.
-    ...(Array.isArray(artifact.final_outputs) && artifact.final_outputs.length > 0
-      ? artifact.final_outputs.map((output) => `final-output:${output.id}:verifier-not-independent`) : []),
     // Dos o mas tareas sin finales declarados: nada dice cual es el resultado, asi que el cierre lo
     // declara en lugar de aceptar cualquier archivo escrito por terminal. Una lista vacia cuenta como
     // no declarada: fabricar `final_outputs: []` no mejora el cierre. Una sola tarea cierra igual.
-    ...(!(Array.isArray(artifact.final_outputs) && artifact.final_outputs.length > 0) && (artifact.tasks ?? []).length >= 2 ? ["final-outputs:undeclared"] : []),
+    ...(!(Array.isArray(artifact.final_outputs) && artifact.final_outputs.length > 0) && (artifact.tasks ?? []).length + (artifact.archived_tasks?.count ?? 0) >= 2 ? ["final-outputs:undeclared"] : []),
   ])];
+  // El conteo se guarda aquí porque el bloque de una operación cerrada reduce sus tareas a unos pocos campos.
+  const { perturbations, ...count } = closureCount(artifact, { archived, effects: perturbation_effects, hookLog });
   let next = { ...artifact, verification: { ...observed,
     verified: notCovered.length === 0, verified_tasks: integratedIds,
     completion: notCovered.length === 0 ? "complete" : "partial", notCovered,
-    closure: closureReceipt(artifact),
+    closure: { ...closureReceipt(artifact, todas), count, perturbations },
   } };
   const already = CLOSURE_LADDER.indexOf(next.state);
   for (const state of already === -1 ? CLOSURE_LADDER : CLOSURE_LADDER.slice(already + 1)) {
@@ -1663,6 +1927,7 @@ export function validateRelationalTrace(events) {
 }
 
 export function recordInteractionTrace(artifact, events) {
+  assertNotTerminal(artifact);
   validateRelationalTrace(events);
   return { ...artifact, interaction_trace: structuredClone(events) };
 }
@@ -1671,6 +1936,7 @@ const SELF_REPORT_VALUES = new Set(["affirmative", "negative", "absent", "uncert
 const SELF_REPORT_FIELDS = ["yo_tu", "fertility", "simplicity", "recommend"];
 
 export function recordSelfReport(artifact, report) {
+  assertNotTerminal(artifact);
   if (report === null || report === undefined) return artifact;
   if (!report || typeof report !== "object" || Array.isArray(report) || report.reported_by !== "user") {
     throw new Error("self-report must be an explicit user declaration");
@@ -1687,7 +1953,7 @@ export function recordSelfReport(artifact, report) {
 }
 
 export function recordCoordinatorTestimony(artifact, testimony) {
-  if (["closed", "cancelled"].includes(artifact?.state)) throw new Error("cannot change a terminal operation");
+  assertNotTerminal(artifact);
   const fields = { quote: "literal quote", saidAt: "when said", saidWhere: "where said", attestedBy: "coordinator label", decision: "decision" };
   for (const [field, label] of Object.entries(fields)) {
     if (typeof testimony?.[field] !== "string" || !testimony[field].trim()) throw new Error(`coordinator testimony ${label} is required`);

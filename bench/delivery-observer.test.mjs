@@ -5,6 +5,7 @@
 // coincide con ese encargo y que el transcript de la sesion respalda. Lo que se lanzo por otra via (Bash)
 // no deja par y queda sin observar. La integridad es la del mismo usuario del sistema operativo: un
 // usuario que reescribe registro y transcript a la vez no se detecta aqui, y el recibo lo dice.
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

@@ -1,0 +1,32 @@
+{
+  "ancla": "v2.6.1",
+  "nota": "Bytes UTF-8 con finales de línea normalizados. Lo que entra en un archivo se compensa en el mismo archivo.",
+  "archivos": {
+    "skills/brainstorming-lore/SKILL.md": 17432,
+    "skills/create-area/SKILL.md": 26956,
+    "skills/create-bot/SKILL.md": 65400,
+    "skills/create-project/SKILL.md": 17329,
+    "skills/save-to-lore/SKILL.md": 41397,
+    "skills/save-to-lore/notas.md": 7271,
+    "skills/stale-lore/SKILL.md": 9745,
+    "skills/transmute-lore/SKILL.md": 15680,
+    "skills/transmute-lore/modes/add.md": 8924,
+    "skills/transmute-lore/modes/clean.md": 2721,
+    "skills/transmute-lore/modes/crystallize.md": 10688,
+    "skills/transmute-lore/modes/leave.md": 4330,
+    "skills/transmute-lore/modes/mycelium.md": 23063,
+    "skills/transmute-lore/modes/prune.md": 8946,
+    "skills/transmute-lore/modes/translate.md": 3635,
+    "skills/transmute-lore/modes/upgrade.md": 15747,
+    "skills/use-lore/SKILL.md": 63403,
+    "skills/use-lore/handoff.md": 1294,
+    "skills/vespi/SKILL.md": 16621,
+    "skills/vespi/capabilities.md": 8011,
+    "skills/vespi/cards-method.md": 1667,
+    "skills/vespi/choices-method.md": 3054,
+    "skills/vespi/claude-code-worker.md": 2345,
+    "skills/vespi/lus-method.md": 2020,
+    "skills/vespi/method.md": 9642,
+    "skills/vespi/retry-method.md": 1353
+  }
+}

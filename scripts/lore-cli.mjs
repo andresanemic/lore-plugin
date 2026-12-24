@@ -4,26 +4,24 @@
 // registry, where the package was not published. An instruction that names something the host
 // does not have is not an instruction: it is a promise, and a promise writes no receipt.
 //
-// Why a separate entry instead of `lore-plugin.mjs`: that file carries the whole surface —
-// install, statusline, crystallize — and `crystallize` shells out to
-// `skills/transmute-lore/scripts/crystallize.mjs`, which does not travel in a short chain.
-// Copying the whole entry and promising one part leaves an executable that advertises
-// capabilities it lacks. This entry advertises exactly what it ships: MYCELIUM, the level
-// knob a skill may also reach through the same launcher, and the read-only hygiene scan
-// `save-to-lore` orders at the close of every pass. Everything else stays on the
-// npm/marketplace path, where the full package is present — and what stays out is declared,
-// with its reason, where the prosa is checked against it (`NO_VIAJA_EN_LA_ENTRADA_LOCAL`).
+// Why a separate entry instead of `lore-plugin.mjs`: that file carries the whole surface and needs the whole package beside it.
+// This entry does MYCELIUM, the level knob, the hygiene scan and the commands the skills order by itself; everything else it runs
+// from the full copy of the kit that each host has (`copia-completa.mjs`). Without that copy it says where it looked and exits
+// with its own code.
 // The behaviour below is the installed `lore-plugin.mjs` behaviour, reduced to this subset.
 // It is not a re-implementation: a receipt computed two ways would be a second truth.
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { evaluateState, formatIntervention } from "../hooks/lore-guard.mjs";
-import { claimAnnounce, readReceipt, snapshot, unnamedBodies, writeReceipt, RECEIPT } from "../hooks/lore-state.mjs";
+import { evaluateState, formatIntervention, receiptClaims } from "../hooks/lore-guard.mjs";
+import { approvalOf, claimAnnounce, federatedRule, formatBodies, readReceipt, snapshot, unnamedBodies, writeReceipt, RECEIPT } from "../hooks/lore-state.mjs";
 import { DEFECTO_NIVEL, NIVELES, estado, estadoDir, marca } from "../hooks/lore-turno.mjs";
+import { DELEGADOS, SIN_COPIA, copiaCompleta, dondeBusca } from "./copia-completa.mjs";
 import { scanHygiene, salidaHygiene } from "./hygiene.mjs";
+import { SKILL_COMMANDS_HELP, exitWithSkillCommand } from "./skill-commands.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, "..", "..");
@@ -40,6 +38,8 @@ function usage(stream = process.stderr) {
     "       lore-cli mycelium announce  [--tree <dir>]",
     "       lore-cli hygiene [ruta] [--json]",
     "       lore-cli nivel [off|lite|full]",
+    ...SKILL_COMMANDS_HELP.map((line) => `       lore-cli ${line}`),
+    `       lore-cli ${DELEGADOS.join("|")} …   run by the full copy of the kit on this host`,
     "       lore-cli --help",
     "",
   ].join("\n"));
@@ -47,9 +47,21 @@ function usage(stream = process.stderr) {
 
 // Preguntar la guía sale con 0, también aquí: esta entrada es la misma CLI reducida, y la prosa
 // la invoca por ruta. Un 2 donde solo se preguntaba delata a quien no conoce el 2.
-if (command === undefined || args.includes("--help") || args.includes("-h")) {
+// `operation` trae la suya, por subcomando: sin ella el agente termina leyendo el código para saber qué escribir.
+if (command === undefined || (command !== "operation" && (args.includes("--help") || args.includes("-h")))) {
   usage(process.stdout);
   process.exit(0);
+}
+
+exitWithSkillCommand(command, args.slice(1));
+
+// Lo demás lo hace la copia completa del host, en un proceso aparte y con el mismo entorno. La entrada vive en `entry/<host>/scripts`.
+if (DELEGADOS.includes(command)) {
+  const donde = { host: basename(resolve(here, "..")), desde: here };
+  const completa = copiaCompleta(donde);
+  if (completa) process.exit(spawnSync(process.execPath, [completa, ...args], { stdio: "inherit" }).status ?? 1);
+  console.error(`«${command}» lo hace la copia completa del kit y aquí no hay ninguna. Se buscó en: ${dondeBusca(donde).join("; ")}. Instala Lore Plugin en este host y vuelve a correrlo.`);
+  process.exit(SIN_COPIA);
 }
 
 // Records that the MYCELIUM sweep ran over this tree. The receipt is a fact derived from the
@@ -64,6 +76,12 @@ if (command === "mycelium") {
   // The receipt distinguishes between structural scan (bodies/federated) and full scan
   // (every clue with its step). MYCELIUM closure is not taken for granted after running only
   // the structural scans: the receipt records which type of scan was performed.
+  // Una opción que no existe se dice: ignorada, `--full` registraba otra cosa que la que se pidió.
+  const extrana = args.slice(2).find((arg, at) => arg.startsWith("--") && !["--tree", "--sweep-type", "--accept-always-on"].includes(arg) && args[at + 1] !== "--tree");
+  if (extrana) {
+    console.error(`Unknown option for mycelium: ${extrana}. It takes --tree <dir>, --sweep-type structural|full and --accept-always-on.`);
+    process.exit(2);
+  }
   const sweepTypeIndex = args.indexOf("--sweep-type");
   const sweepType = sweepTypeIndex === -1 ? "structural" : args[sweepTypeIndex + 1];
   if (!["structural", "full"].includes(sweepType)) {
@@ -75,28 +93,7 @@ if (command === "mycelium") {
   // named is repaired either by naming it so it loads, or by declaring it out of the universe
   // in writing with its reason — and no directory walk knows which one applies.
   if (sub === "bodies") {
-    const r = unnamedBodies(tree);
-    if (!r.contract) {
-      console.log(`No CLAUDE.md or AGENTS.md at ${tree} - nothing to compare the bodies against.`);
-      process.exit(0);
-    }
-    const total = r.unnamed.length + r.unindexed.length;
-    if (total === 0) {
-      console.log(`${r.contract}: every core piece is named${r.hasBlock ? " in the always-on block" : ""}, and the index reaches every module.`);
-    } else {
-      for (const f of r.unnamed) console.log(`  not named by ${r.contract}: ${f}`);
-      for (const f of r.unindexed) console.log(`  not named by lore/index.md: ${f}`);
-      console.log("");
-      console.log("Two repairs are possible and they are opposite: name it so it loads, or");
-      console.log("declare it out of the universe in writing, with its reason. Decide each one.");
-    }
-    // Declared coverage: the line above is true and narrower than it reads. It says which
-    // class of object was left out of the universe, and no verdict about it.
-    console.log("");
-    console.log("Coverage: this walked contract -> index -> module and nothing else. It did not");
-    console.log("ask what step runs any clue, and validity boundaries were never in its universe.");
-    console.log("");
-    console.log("This scan does not close the sweep: closing needs the full MYCELIUM pass (every clue gets a step, a junction written or declined with its reason) and then `mycelium receipt`.");
+    console.log(formatBodies(unnamedBodies(tree), tree));
     process.exit(0);
   }
 
@@ -104,28 +101,13 @@ if (command === "mycelium") {
   // rule. Reports data, not a verdict: in red it says the rule is missing and points at
   // transmute-lore UPGRADE. It does not demand literal bodies.
   if (sub === "federated") {
-    const contract = ["CLAUDE.md", "AGENTS.md"].map((n) => join(tree, n)).find((p) => existsSync(p)) || null;
-    if (!contract) {
-      console.log(`No CLAUDE.md or AGENTS.md at ${tree} - nothing to check the federated load against.`);
-      process.exit(0);
-    }
-    if (!existsSync(join(tree, "lore", "enrutamiento.md"))) {
-      console.log(`No lore/enrutamiento.md at ${tree} - not a federated bot, nothing to check.`);
-      process.exit(0);
-    }
-    const text = readFileSync(contract, "utf8");
-    const block = (text.match(/<!-- lore:always-on -->([\s\S]*?)<!-- \/lore:always-on -->/) || [])[1] || "";
-    const hasRule = /triplete/i.test(block) && /(hermano|no ancestro|no los inyecta|no lo inyecta)/i.test(block);
-    if (hasRule) {
-      console.log(`${contract}: federated load declares the triplete rule.`);
-      console.log("This scan does not close the sweep: it checked one rule, not what step runs each clue. Closing needs the full MYCELIUM pass and then `mycelium receipt`.");
-      process.exit(0);
-    }
-    console.log("  the always-on block does not declare the triplete rule for sibling trees");
-    console.log("");
-    console.log("Declare the rule or run transmute-lore UPGRADE.");
-    console.log("This scan does not close the sweep: it checked one rule, not what step runs each clue. Closing needs the full MYCELIUM pass and then `mycelium receipt`.");
-    process.exit(1);
+    const { source, rule } = federatedRule(tree);
+    const cierre = "This scan does not close the sweep: it checked one rule, not what step runs each clue. Closing needs the full MYCELIUM pass and then `mycelium receipt`.";
+    if (source === null) console.log(`No CLAUDE.md or AGENTS.md at ${tree} - nothing to check the federated load against.`);
+    else if (rule === null) console.log(`No lore/enrutamiento.md at ${tree} - not a federated bot, nothing to check.`);
+    else if (rule) console.log(`${source}: federated load declares the triplete rule.\n${cierre}`);
+    else console.log(`  the always-on block of ${source} does not declare the triplete rule for sibling trees\n\nDeclare the rule or run transmute-lore UPGRADE.\n${cierre}`);
+    process.exit(rule === false ? 1 : 0);
   }
 
   // The Announce budget: claims one of the tree's three slots. It does not emit the announce
@@ -139,8 +121,8 @@ if (command === "mycelium") {
       process.exit(0);
     }
     console.log(claim.reason === "exhausted"
-      ? `Announce pool spent for ${tree} (${claim.used}/${claim.pool}). No budget left.`
-      : `No ${RECEIPT} at ${tree} - no recorded sweep to meter an announce against.`);
+      ? `Announce pool spent for ${tree} (${claim.used}/${claim.pool}). No budget left. A full sweep recorded over changed Lore refills it: node "${process.argv[1]}" mycelium receipt --tree "${tree}" --sweep-type full --accept-always-on`
+      : `${claim.reason === "no-sweep" ? `The ${RECEIPT} at ${tree} was left when a session opened` : `No ${RECEIPT} at ${tree}`} - no recorded sweep to meter an announce against.`);
     process.exit(1);
   }
 
@@ -156,24 +138,14 @@ if (command === "mycelium") {
   if (!args.includes("--accept-always-on")) {
     console.log(`Nothing recorded for ${tree}: mycelium receipt writes ${RECEIPT}, and writing needs the explicit --accept-always-on.`);
     console.log(`Would record ${current.fileCount} Lore file(s) in ${tree}; digest ${current.digest.slice(0, 12)}...`);
-    if (guard.requiresApproval) console.log(formatIntervention({ ...guard, pendingLore: false }));
+    if (guard.requiresApproval) console.log(formatIntervention({ ...guard, pendingLore: false }, { root: tree }));
     console.log("Missing: --accept-always-on — the acceptance of this tree's state. Nothing was written and nothing was changed.");
-    if (sweepType === "full") {
-      console.log("This records the state of the tree after the FULL MYCELIUM sweep.");
-    } else {
-      console.log("This records the state of the tree after a STRUCTURAL scan (bodies/federated).");
-      console.log("It does not certify that the full MYCELIUM sweep ran (every clue getting a step, a junction written or declined with its reason).");
-    }
+    console.log(`Sweep type it would declare: ${sweepType}. ${sweepType === "full" ? "Nothing checks that the FULL MYCELIUM sweep ran." : "A STRUCTURAL scan does not certify that the full MYCELIUM sweep ran."}`);
     process.exit(2);
   }
-  const value = writeReceipt(tree, { ...current, sweepType });
+  const value = writeReceipt(tree, { ...current, sweepType, approval: approvalOf(tree, current) });
   console.log(`MYCELIUM state recorded for ${current.fileCount} Lore file(s) in ${tree}`);
-  if (sweepType === "full") {
-    console.log("This records the state of the tree after the FULL MYCELIUM sweep.");
-  } else {
-    console.log("This records the state of the tree after a STRUCTURAL scan (bodies/federated).");
-    console.log("It does not certify that the full MYCELIUM sweep ran (every clue getting a step, a junction written or declined with its reason).");
-  }
+  for (const line of receiptClaims(value)) console.log(line);
   console.log(`${RECEIPT}: ${value.digest.slice(0, 12)}...`);
   process.exit(0);
 }
@@ -206,5 +178,9 @@ if (command === "nivel") {
   process.exit(0);
 }
 
+// Una entrada instalada puede ser más vieja que la skill que la nombra: dice cuál es para que se note.
+let version = "desconocida";
+try { version = JSON.parse(readFileSync(resolve(here, "..", "package.json"), "utf8")).version; } catch { /* sin manifiesto se dice que no se sabe */ }
+console.error(`comando desconocido: ${command} (lore-cli ${version})`);
 usage();
 process.exit(2);

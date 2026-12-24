@@ -86,7 +86,7 @@
 //   · La UNIDAD (byte) sale de `andamiaje` #30. No es elección de este archivo.
 //   · La NORMA (`delta ≤ 0` por cifra) es la ley del corte, textual: «no puede agregar nada que no
 //     quite lo mismo». No es un techo nuevo.
-//   · El ANCLA sale de `docs/RC2-la-unidad-con-reloj.md:100`, textual: *«el tag `v2.4.9` ya es una
+//   · El ANCLA sale de `v2.6.1:docs/RC2-la-unidad-con-reloj.md:100` (tag de git), textual: *«el tag `v2.4.9` ya es una
 //     coordenada que no se mueve: esto es RC2 sobre `release/2.5-prep`»*.
 //
 //   LO QUE NO SE INVENTA, y se dice en voz alta porque la ley lo exige:
@@ -125,7 +125,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Que no exista es exactamente el defecto que este instrumento viene a tapar.
 const DECLARACION = join(repo, "bench", "techo-de-peso.json");
 
-// El ancla: la coordenada congelada del «antes». Sale de `docs/RC2-la-unidad-con-reloj.md:100`.
+// El ancla: la coordenada congelada del «antes». Sale de `v2.6.1:docs/RC2-la-unidad-con-reloj.md:100` (tag de git).
 // Un tag, no una rama — ver el bloque de comentarios arriba.
 const ANCLA = "v2.4.9";
 
@@ -317,7 +317,7 @@ test("la cifra «antes» se apoya en un artefacto publicado que viaja a cualquie
 
   assert.equal(d.ancla, ANCLA,
     `el ancla del techo es ${d.ancla} y la ley escrita exige el ancla que fija este corte\n` +
-    `(docs/RC2-la-unidad-con-reloj.md:100). Cambiarla mueve la línea de base sin que nadie lo decida.`);
+    `(v2.6.1:docs/RC2-la-unidad-con-reloj.md:100, en el tag de git). Cambiarla mueve la línea de base sin que nadie lo decida.`);
 
   // Un tag, no una rama: una rama no baja a ningún clon y la medición se vuelve local.
   let tipo = null;

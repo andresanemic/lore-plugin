@@ -1,8 +1,26 @@
 import { createHash, randomBytes } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync, statSync, readlinkSync, symlinkSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { opencodeKitRoot } from "./copia-completa.mjs";
 import { CONTENT_RECEIPT, pluginContentHash } from "./doctor-codex.mjs";
 import { spawnSync } from "node:child_process";
+
+// Copia una carpeta o un archivo y reemplaza lo que haya. No usa `cpSync`: en Windows, el de Node 22 estropea las rutas con tildes o eñes
+// (crea otra carpeta con el nombre corrupto, se cae sin aviso o no puede reemplazar un archivo), y ahí vive la carpeta de quien se llama José.
+export function copyTree(from, to, { recursive = false, filter = () => true } = {}) {
+  if (!filter(from, to)) return;
+  const stat = lstatSync(from);
+  if (stat.isDirectory()) {
+    if (!recursive) throw new Error(`copying a folder needs recursive: ${from}`);
+    mkdirSync(to, { recursive: true });
+    for (const name of readdirSync(from)) copyTree(join(from, name), join(to, name), { recursive, filter });
+    return;
+  }
+  mkdirSync(dirname(to), { recursive: true });
+  rmSync(to, { force: true });
+  if (stat.isSymbolicLink()) symlinkSync(resolve(dirname(from), readlinkSync(from)), to);
+  else copyFileSync(from, to);
+}
 
 const loreEntry = {
   name: "lore",
@@ -59,7 +77,7 @@ export function claudePluginInstallPath({ home }) {
 // uno que lo decida por archivo.
 //
 // Esto solo cambia un veredicto de igualdad. Los bytes que se escriben en el host siguen siendo los
-// del origen, tal cual los copia `cpSync`: el núcleo de Vespi, que `.gitattributes` marca `-text`,
+// del origen, tal cual los copia `copyTree`: el núcleo de Vespi, que `.gitattributes` marca `-text`,
 // nunca se convierte por pasar por aquí.
 const BINARY_EXTENSIONS = new Set([
   ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".ico", ".tif", ".tiff",
@@ -220,6 +238,11 @@ export const LOCAL_CHAIN = [
   "hooks/lore-state.mjs",
   "hooks/lore-turno.mjs",
   "skills/use-lore/scripts/acuerdo.mjs",
+  // Los comandos que las skills ordenan aparte de MYCELIUM, y el módulo que los hace: solo importan piezas de Node.
+  "skills/save-to-lore/scripts/save-to-lore.mjs",
+  "scripts/skill-commands.mjs",
+  // Dónde está la copia completa, para correr desde ella lo que esta cadena no trae.
+  "scripts/copia-completa.mjs",
   // La puerta de entrada de la operacion, que `hooks/lore-turno.mjs` corre al abrir la sesion para
   // entregar el veredicto de lo guardado en vez de nombrar el lugar donde vive. Entra por la misma
   // razon que `acuerdo.mjs` y con la misma condicion: este modulo no importa NADA del kit, solo
@@ -449,7 +472,7 @@ function recoverManagedPath({ transactionRoot, destination }) {
 }
 
 /** Replace one host-managed path only after its staged copy has the source digest. */
-export function replaceManagedPath({ home, host, source, destination, label, rename = renameSync, remove = rmSync, copy = cpSync, exists = existsSync }) {
+export function replaceManagedPath({ home, host, source, destination, label, rename = renameSync, remove = rmSync, copy = copyTree, exists = existsSync }) {
   const digest = treeDigest(source);
   if (!digest) throw new Error(`${label}: source is missing: ${source}`);
   const id = createHash("sha256").update(resolve(destination)).digest("hex").slice(0, 12);
@@ -520,6 +543,93 @@ export function validateLocalBundle(packageRoot) {
  * Preflight completo antes de la primera mutación; staging separado; publicación por
  * `rename`, que es atómico dentro del mismo volumen; y verificación por digest después.
  */
+/** Retira de `~/.lore-plugin/p/` los paquetes que ya no nombra el recibo de ningún host, y devuelve sus nombres. */
+export function pruneLocalPackages({ home }) {
+  const base = join(physicalHome(home), LOCAL_HOME_DIR);
+  const paquetes = join(base, "p");
+  if (!existsSync(paquetes)) return [];
+  const enUso = new Set();
+  for (const host of LOCAL_HOSTS) {
+    const { receiptPath } = preflightLocalEntry({ home, host });
+    if (!existsSync(receiptPath)) continue;
+    // Un recibo que no se lee puede nombrar cualquiera: no se retira nada.
+    try { enUso.add(basename(JSON.parse(readFileSync(receiptPath, "utf8")).packageDir)); } catch { return []; }
+  }
+  const sobran = readdirSync(paquetes).filter((nombre) => /^[0-9a-f]{12}$/.test(nombre) && !enUso.has(nombre));
+  for (const nombre of sobran) {
+    const target = join(paquetes, nombre);
+    assertInsidePerimeter({ home, target, label: "unused local package" });
+    rmSync(target, { recursive: true, force: true });
+  }
+  return sobran;
+}
+
+const TURNO_VENCE_MS = 15 * 60_000;
+/**
+ * Una instalación a la vez en este directorio de usuario: la segunda espera a la primera y no choca con sus archivos a medio mover.
+ * El turno es un archivo con el número del proceso; se suelta al salir, y el de un proceso que ya no existe no retiene a nadie.
+ */
+export function tomarTurno({ home, espera = 120_000, avisar = () => {} }) {
+  const ruta = join(physicalHome(home), LOCAL_HOME_DIR, "install.lock"), hasta = Date.now() + espera; let avisado = false, sinArchivo = 0;
+  // Se mira la carpeta y no el archivo: en Windows, la ruta real de un turno que se está borrando es una interna del disco. Crearlo no sigue enlaces.
+  assertInsidePerimeter({ home, target: dirname(ruta), label: "install turn" });
+  mkdirSync(dirname(ruta), { recursive: true });
+  const duenio = () => { try { const texto = readFileSync(ruta, "utf8"); return { texto, pid: Number(texto), edad: Date.now() - statSync(ruta).mtimeMs }; } catch { return null; } };
+  const vive = (pid) => { if (!Number.isSafeInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
+  for (;;) {
+    // Pase lo que pase con el turno ajeno, la espera termina: nada de lo que sigue puede dar vueltas sin fin.
+    if (Date.now() > hasta + 5_000) throw new Error(`the install turn at ${ruta} could not be taken; if no other install is running, delete that file (and ${ruta}.limpia, if it is there) and run this again`);
+    // En Windows, un turno que se está borrando también contesta EPERM: se reintenta un momento. Si el archivo no está y sigue, no hay permiso.
+    try { writeFileSync(ruta, String(process.pid), { flag: "wx" }); break; } catch (error) { if (!["EEXIST", "EPERM", "EBUSY"].includes(error.code) || (error.code !== "EEXIST" && !existsSync(ruta) && ++sinArchivo > 10)) throw error; }
+    const otro = duenio();
+    // Recién creado puede estar vacío: se le da un momento antes de tomarlo por abandonado.
+    if (otro && (Math.abs(otro.edad) > TURNO_VENCE_MS || (!vive(otro.pid) && Math.abs(otro.edad) > 1_000))) {
+      // Lo retira un solo proceso a la vez, y vuelve a mirarlo antes: así nadie se lleva el turno que otro acaba de tomar.
+      const limpia = `${ruta}.limpia`;
+      try {
+        writeFileSync(limpia, String(process.pid), { flag: "wx" });
+        try { if (readFileSync(ruta, "utf8") === otro.texto) rmSync(ruta, { force: true }); } finally { rmSync(limpia, { force: true }); }
+      } catch {
+        // Otro lo está retirando. Si quien lo hacía murió a la mitad, su marca se quita al minuto.
+        try { if (Math.abs(Date.now() - statSync(limpia).mtimeMs) > 60_000) rmSync(limpia, { recursive: true, force: true }); } catch { /* ya no está */ }
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      }
+      continue;
+    }
+    if (Date.now() > hasta) throw new Error(`another install (process ${otro?.pid || "unknown"}) is still running. Run this again when it ends; if none is running, delete ${ruta}`);
+    if (!avisado) { avisar(); avisado = true; }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 150);
+  }
+  return () => { if (duenio()?.pid === process.pid) rmSync(ruta, { force: true }); };
+}
+
+/** Dónde quedan, dentro de `~/.lore-plugin/`, las piezas que el instalador apartó. */
+export const RETIRADOS = "retirados";
+
+/**
+ * Lo que dejó otra versión de Lore: está en la lista que esa versión anotó y no en la que se instala.
+ * Sin lista anotada no se sabe qué era de Lore, así que no se retira nada y se dice.
+ */
+function retirarSobrantes({ home, anteriores, actuales, raiz, label }) {
+  const removed = [];
+  // Se apartan y no se borran: con el nombre de algo que era de Lore puede haber ahora algo de la persona.
+  const aparte = join(physicalHome(home), LOCAL_HOME_DIR, RETIRADOS, new Date().toISOString().replace(/[:.]/g, "-"));
+  for (const nombre of anteriores.filter((n) => typeof n === "string" && basename(n) === n && ![".", "..", ""].includes(n) && !actuales.includes(n))) {
+    const target = join(raiz, nombre);
+    if (!existsSync(target)) continue;
+    assertInsidePerimeter({ home, target, label });
+    const copia = join(aparte, nombre);
+    assertInsidePerimeter({ home, target: copia, label: `${label} (set aside)` });
+    mkdirSync(aparte, { recursive: true });
+    copyTree(target, copia, { recursive: true });
+    rmSync(target, { recursive: true, force: true });
+    removed.push(nombre);
+  }
+  return removed;
+}
+const estadoDeSobrantes = ({ habiaAntes, lista, removed }) => habiaAntes && !lista ? "desconocido" : removed.length ? "retirados" : "ninguno";
+const listaDe = (valor) => Array.isArray(valor) ? valor : null;
+
 export function installLocalEntry({ home, packageRoot, host = "claude" }) {
   if (!LOCAL_HOSTS.includes(host)) {
     throw new Error(`Unknown host "${host}"; the local entry is installed for ${LOCAL_HOSTS.join(", ")}`);
@@ -530,6 +640,15 @@ export function installLocalEntry({ home, packageRoot, host = "claude" }) {
   const localPaths = preflightLocalEntry({ home, host });
   recoverLocalEntry({ transactionRoot: localPaths.transactionRoot, entryRoot: localPaths.entryRoot, receiptPath: localPaths.receiptPath });
   const base = join(physicalHome(home), LOCAL_HOME_DIR);
+  // Lo que dejó una instalación cortada: son copias a medio armar, con un nombre al azar que nadie vuelve a buscar. Las
+  // transacciones, que pueden guardar la copia anterior, tienen otro nombre y las recupera quien las abrió.
+  try {
+    for (const nombre of readdirSync(join(base, "staging"))) {
+      const resto = join(base, "staging", nombre);
+      if (!/^(?:(?:claude|codex|opencode)|codex-pick|opencode-skills|opencode-kit)-[0-9a-f]{12}$/.test(nombre) || Date.now() - statSync(resto).mtimeMs < TURNO_VENCE_MS) continue;
+      assertInsidePerimeter({ home, target: resto, label: "leftover staging" }); rmSync(resto, { recursive: true, force: true });
+    }
+  } catch { /* no hay restos, o no se dejan mirar: no detienen una instalación */ }
   const staging = join(base, "staging", `${host}-${randomBytes(6).toString("hex")}`);
   const entryRoot = localPaths.entryRoot;
   const receiptPath = localPaths.receiptPath;
@@ -550,7 +669,7 @@ export function installLocalEntry({ home, packageRoot, host = "claude" }) {
   for (const rel of LOCAL_CHAIN) {
     const dest = chainPath(stagingDir, rel);
     mkdirSync(dirname(dest), { recursive: true });
-    cpSync(chainPath(kitRoot, rel), dest, { force: true });
+    copyTree(chainPath(kitRoot, rel), dest, { force: true });
   }
   const digest = treeDigest(stagingDir);
 
@@ -573,7 +692,7 @@ export function installLocalEntry({ home, packageRoot, host = "claude" }) {
 
   // Preparar y verificar el reemplazo entero antes de mover la entrada activa.
   const stagedEntry = join(staging, "entry");
-  cpSync(packageDir, stagedEntry, { recursive: true, force: true });
+  copyTree(packageDir, stagedEntry, { recursive: true, force: true });
   if (treeDigest(stagedEntry) !== digest) {
     rmSync(staging, { recursive: true, force: true });
     throw new Error(`Staged local entry for ${host} does not match its package digest`);
@@ -594,6 +713,7 @@ export function installLocalEntry({ home, packageRoot, host = "claude" }) {
     verify: () => treeDigest(entryRoot) === digest && JSON.parse(readFileSync(receiptPath, "utf8")).digest === digest,
   });
   rmSync(staging, { recursive: true, force: true });
+  if (verified) pruneLocalPackages({ home });
 
   return {
     verified,
@@ -639,7 +759,8 @@ const CODEX_DEFAULT_SHIPPED = [
   "scripts/install-claude-statusline.mjs", "scripts/installer.mjs", "scripts/hygiene.mjs",
   "scripts/vigilante.mjs", "scripts/fases-pre-commit.mjs",
   "scripts/lore-cli.mjs", "scripts/lore-plugin.mjs", "scripts/opencode-permissions.mjs",
-  "scripts/operation-cli.mjs", "README.md", "LICENSE", "NOTICE",
+  "scripts/operation-cli.mjs", "scripts/doctor-codex.mjs", "scripts/doctor-entrada.mjs",
+  "scripts/doctor-hosts.mjs", "scripts/copia-completa.mjs", "README.md", "LICENSE", "NOTICE",
 ];
 
 // El manifiesto viaja siempre: es lo que identifica lo instalado.
@@ -664,7 +785,30 @@ function codexPlan(packageRoot) {
     if (files === null) continue;
     plan.set(top, [...(files ?? []), rest.join("/")]);
   }
+  plan.declarado = declared !== CODEX_DEFAULT_SHIPPED;
   return plan;
+}
+
+/** Las piezas que el manifiesto declara y el paquete no trae. Con la lista de respaldo no hay declaración que incumplir. */
+function piezasAusentes(plan, packageRoot) {
+  if (!plan.declarado) return [];
+  return [...plan].flatMap(([name, files]) => files === null ? [name] : files.map((rel) => `${name}/${rel}`)).filter((rel) => !existsSync(join(packageRoot, ...rel.split("/"))));
+}
+
+/** Las piezas que a una copia completa del kit le faltan, según el manifiesto que ella misma trae. */
+export const faltaEnLaCopia = (root) => piezasAusentes(codexPlan(root), root);
+
+/** Cada archivo que una copia completa lleva, relativo a `packageRoot`. Las pruebas de `skills/` no viajan. */
+export function archivosDelKit(packageRoot) {
+  const lista = [];
+  const recorre = (rel) => {
+    const ruta = join(packageRoot, ...rel.split("/"));
+    if (!existsSync(ruta)) return;
+    if (lstatSync(ruta).isDirectory()) { for (const nombre of readdirSync(ruta)) recorre(`${rel}/${nombre}`); return; }
+    if (!(rel.startsWith("skills/") && /\.test\.mjs$/i.test(rel))) lista.push(rel);
+  };
+  for (const [name, files] of codexPlan(packageRoot)) for (const rel of files === null ? [name] : files.map((hijo) => `${name}/${hijo}`)) recorre(rel);
+  return lista.sort();
 }
 
 export function codexComponents(packageRoot) {
@@ -677,7 +821,7 @@ function stageCodexComponent(plan, packageRoot, name, stageRoot) {
   if (!existsSync(source)) return source;
   if (files === null && name === "skills") {
     const stagedSkills = join(stageRoot, name);
-    cpSync(source, stagedSkills, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
+    copyTree(source, stagedSkills, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
     return stagedSkills;
   }
   if (files === null) return source;
@@ -714,7 +858,14 @@ export function installCodex({ home, packageRoot }) {
   // aquí: el repositorio vive fuera de HOME por definición, y `validateLocalBundle` ya
   // comprobó que cada miembro existe, es un archivo regular y resuelve dentro del paquete.
   const plan = codexPlan(packageRoot);
+  const ausentes = piezasAusentes(plan, packageRoot);
+  if (ausentes.length) throw new Error(`Lore package declares pieces it does not contain: ${ausentes.join(", ")}; nothing was installed`);
   const components = [...plan.keys()].sort();
+  const componentsReceipt = join(home, LOCAL_HOME_DIR, "codex-plugin.json");
+  assertInsidePerimeter({ home, target: componentsReceipt, label: "Codex components receipt" });
+  const habiaAntes = existsSync(pluginRoot);
+  let anteriores = null;
+  if (habiaAntes) { try { anteriores = listaDe(JSON.parse(readFileSync(componentsReceipt, "utf8")).components); } catch { anteriores = null; } }
   for (const name of components) {
     assertInsidePerimeter({ home, target: join(pluginRoot, name), label: `Codex destination ${name}` });
   }
@@ -746,7 +897,12 @@ export function installCodex({ home, packageRoot }) {
   } finally {
     rmSync(stageRoot, { recursive: true, force: true });
   }
+  let removed = [];
   if (verified) {
+    removed = retirarSobrantes({ home, anteriores: anteriores ?? [], actuales: components, raiz: pluginRoot, label: "Codex leftover component" });
+    // Fuera de la raíz del plugin: Codex pide aprobar los hooks otra vez si cambia un archivo de adentro.
+    mkdirSync(dirname(componentsReceipt), { recursive: true });
+    writeFileSync(componentsReceipt, JSON.stringify({ name: "@andresanemic/lore-plugin", components }, null, 2) + "\n", "utf8");
     const receipt = join(pluginRoot, CONTENT_RECEIPT);
     assertInsidePerimeter({ home, target: receipt, label: "Codex content receipt" });
     if (existsSync(receipt) && (lstatSync(receipt).isSymbolicLink() || !lstatSync(receipt).isFile())) {
@@ -771,6 +927,8 @@ export function installCodex({ home, packageRoot }) {
     entryRoot: cli.entryRoot,
     digest: cli.digest,
     cli,
+    removed,
+    leftovers: estadoDeSobrantes({ habiaAntes, lista: anteriores, removed }),
     verified: verified && cli.verified,
   };
 }
@@ -798,10 +956,20 @@ export function refreshCodexPlugin({ run = runCodexRefresh } = {}) {
 // la lista, el plugin instalado revienta al importar y TODO el guard de OpenCode deja de
 // funcionar. Lo que se importa tiene que estar en la lista; es la misma ley de la que trata
 // el test del plugin de una sola función.
-const OPENCODE_PLUGIN = [
+//
+// `reopen-payload.mjs` entra con la 2.6.2: el aviso de sesión compactada lo carga al reabrir, con una
+// importación dinámica, así que su falta no rompe la carga del plugin sino la reapertura. Lo demás
+// que esa cadena importa (`operation-sheet.mjs`, `operation-state.mjs`) viaja con las skills.
+// `scripts/doctor-hosts.mjs` lee esta misma lista.
+export const OPENCODE_PLUGIN = [
   "opencode-plugin.js",
+  "hook-log.mjs",
   "session-opening-context.mjs",
+  "reopen-payload.mjs",
   "delegation-guard.mjs",
+  "codex-agents.mjs",
+  "shell-words.mjs",
+  "protected-files.mjs",
   "delivery-observer.mjs",
   "opencode-input.mjs",
   "lore-guard.mjs",
@@ -809,6 +977,7 @@ const OPENCODE_PLUGIN = [
   "lore-turno.mjs",
 ];
 const OPENCODE_TUI_PLUGIN = "opencode-statusline.tui.tsx";
+const OPENCODE_TUI_ID = /\bid\s*:\s*(["'])lore-plugin\.statusline\1/;
 const OPENCODE_TUI_ENTRY = `./plugins/${OPENCODE_TUI_PLUGIN}`;
 
 export function installOpenCode({ home, packageRoot }) {
@@ -816,6 +985,9 @@ export function installOpenCode({ home, packageRoot }) {
   // copiaban skills y plugins y solo al final se descubría un problema.
   validateLocalBundle(packageRoot);
   preflightLocalEntry({ home, host: "opencode" });
+
+  const plan = codexPlan(packageRoot), ausentes = piezasAusentes(plan, packageRoot), kitRoot = opencodeKitRoot(home);
+  if (ausentes.length) throw new Error(`Lore package declares pieces it does not contain: ${ausentes.join(", ")}; nothing was installed`);
 
   const configRoot = join(home, ".config", "opencode");
   const sourceRoot = join(packageRoot, "skills");
@@ -835,12 +1007,10 @@ export function installOpenCode({ home, packageRoot }) {
   const tuiSource = join(packageRoot, "hooks", "opencode-statusline.tui.tsx");
   const tuiDestination = join(tuiRoot, OPENCODE_TUI_PLUGIN);
 
-  // Validate the TUI side before changing skills or server plugins. The CLI cannot
-  // safely merge JSONC in this version, so do not create a partial installation.
-  if (existsSync(join(configRoot, "tui.jsonc"))) {
-    throw new Error("OpenCode tui.jsonc exists; refusing to edit a second TUI configuration");
-  }
-  const tuiConfig = existsSync(tuiConfigPath)
+  // La configuración de la TUI se mira antes de escribir nada. Un `tui.jsonc` no se puede editar sin perder sus
+  // comentarios: se instala todo lo demás, la marca no, y el resultado lo dice.
+  const tuiMotivo = existsSync(join(configRoot, "tui.jsonc")) ? "tui.jsonc exists and this installer does not edit it" : null;
+  const tuiConfig = !tuiMotivo && existsSync(tuiConfigPath)
     ? JSON.parse(readFileSync(tuiConfigPath, "utf8"))
     : {};
   if (!tuiConfig || typeof tuiConfig !== "object" || Array.isArray(tuiConfig)) {
@@ -861,10 +1031,13 @@ export function installOpenCode({ home, packageRoot }) {
     ["OpenCode TUI config", tuiConfigPath],
     ["OpenCode TUI plugin", tuiDestination],
     ["OpenCode Lore version receipt", versionReceiptPath],
+    ["OpenCode full kit copy", kitRoot],
   ]) {
     assertInsidePerimeter({ home, target, label });
   }
 
+  const habiaAntes = existsSync(versionReceiptPath) || existsSync(join(pluginRoot, "opencode-plugin.js"));
+  let instalados = null;
   if (existsSync(versionReceiptPath)) {
     if (lstatSync(versionReceiptPath).isSymbolicLink() || !lstatSync(versionReceiptPath).isFile()) {
       throw new Error(`Refusing to replace a non-regular OpenCode Lore version receipt: ${versionReceiptPath}`);
@@ -873,12 +1046,14 @@ export function installOpenCode({ home, packageRoot }) {
     if (oldReceipt.name !== "@andresanemic/lore-plugin") {
       throw new Error(`Refusing to replace a different file at ${versionReceiptPath}`);
     }
+    if (listaDe(oldReceipt.installed?.skills) && listaDe(oldReceipt.installed?.plugin)) instalados = oldReceipt.installed;
   }
 
-  if (existsSync(tuiDestination) && lstatSync(tuiDestination).isSymbolicLink()) {
+  if (!tuiMotivo && existsSync(tuiDestination) && lstatSync(tuiDestination).isSymbolicLink()) {
     throw new Error(`Refusing to replace symbolic-link TUI plugin: ${tuiDestination}`);
   }
-  if (existsSync(tuiDestination) && !sameTree(tuiSource, tuiDestination)) {
+  // Una marca de otra versión de Lore se reconoce por su identificador y se reemplaza; un archivo ajeno, no.
+  if (!tuiMotivo && existsSync(tuiDestination) && !sameTree(tuiSource, tuiDestination) && !OPENCODE_TUI_ID.test(readFileSync(tuiDestination, "utf8"))) {
     throw new Error(`Refusing to replace a different TUI plugin at ${tuiDestination}`);
   }
 
@@ -886,16 +1061,18 @@ export function installOpenCode({ home, packageRoot }) {
   // Igual que npm y Codex: las pruebas bajo skills/ no viajan a la instalación.
   const skillsStage = join(physicalHome(home), LOCAL_HOME_DIR, "staging", `opencode-skills-${randomBytes(6).toString("hex")}`);
   assertInsidePerimeter({ home, target: skillsStage, label: "OpenCode skills staging" });
-  cpSync(sourceRoot, skillsStage, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
-  for (const entry of readdirSync(skillsStage, { withFileTypes: true }).filter((item) => item.isDirectory())) {
-    const source = join(skillsStage, entry.name);
-    const destination = join(skillsRoot, entry.name);
-    replaceManagedPath({ home, host: "opencode", source, destination, label: `OpenCode skill ${entry.name}` });
+  let skills = [];
+  let skillsVerificadas = false;
+  try {
+    copyTree(sourceRoot, skillsStage, { recursive: true, filter: (path) => !/\.test\.mjs$/i.test(path) });
+    skills = readdirSync(skillsStage, { withFileTypes: true }).filter((item) => item.isDirectory()).map((item) => item.name).sort();
+    for (const nombre of skills) {
+      replaceManagedPath({ home, host: "opencode", source: join(skillsStage, nombre), destination: join(skillsRoot, nombre), label: `OpenCode skill ${nombre}` });
+    }
+    skillsVerificadas = skills.every((nombre) => sameTree(join(skillsStage, nombre), join(skillsRoot, nombre)));
+  } finally {
+    rmSync(skillsStage, { recursive: true, force: true });
   }
-  const skillsVerificadas = readdirSync(skillsStage, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .every((entry) => sameTree(join(skillsStage, entry.name), join(skillsRoot, entry.name)));
-  rmSync(skillsStage, { recursive: true, force: true });
 
   if (existsSync(pluginRoot) && lstatSync(pluginRoot).isSymbolicLink()) {
     throw new Error(`Refusing to replace symbolic-link plugin directory: ${pluginRoot}`);
@@ -913,18 +1090,41 @@ export function installOpenCode({ home, packageRoot }) {
 
   // OpenCode 1.18.33 loads TUI plugins from `tui.json`, separately from server plugins.
   // Preserve user entries and fail closed on JSONC or malformed settings.
-  mkdirSync(tuiRoot, { recursive: true });
-  replaceManagedPath({ home, host: "opencode", source: tuiSource, destination: tuiDestination, label: "OpenCode TUI plugin" });
-  writeFileSync(tuiConfigPath, JSON.stringify(tuiConfig, null, 2) + "\n");
-  const tuiVerificado = sameTree(tuiSource, tuiDestination) &&
-    JSON.parse(readFileSync(tuiConfigPath, "utf8")).plugin.includes(OPENCODE_TUI_ENTRY);
+  let tuiVerificado = true;
+  if (!tuiMotivo) {
+    mkdirSync(tuiRoot, { recursive: true });
+    replaceManagedPath({ home, host: "opencode", source: tuiSource, destination: tuiDestination, label: "OpenCode TUI plugin" });
+    writeFileSync(tuiConfigPath, JSON.stringify(tuiConfig, null, 2) + "\n");
+    tuiVerificado = sameTree(tuiSource, tuiDestination) &&
+      JSON.parse(readFileSync(tuiConfigPath, "utf8")).plugin.includes(OPENCODE_TUI_ENTRY);
+  }
+
+  const removed = skillsVerificadas && pluginVerificado ? [
+    ...retirarSobrantes({ home, anteriores: instalados?.skills ?? [], actuales: skills, raiz: skillsRoot, label: "OpenCode leftover skill" }),
+    ...retirarSobrantes({ home, anteriores: instalados?.plugin ?? [], actuales: OPENCODE_PLUGIN, raiz: pluginRoot, label: "OpenCode leftover plugin file" }),
+  ] : [];
+
+  // La copia completa, con lo mismo que recibe Codex: de ella corre la entrada local lo que no trae.
+  const kitStage = join(physicalHome(home), LOCAL_HOME_DIR, "staging", `opencode-kit-${randomBytes(6).toString("hex")}`);
+  let kitVerificado = false;
+  try {
+    for (const name of plan.keys()) {
+      const source = stageCodexComponent(plan, packageRoot, name, join(kitStage, "partes"));
+      if (existsSync(source)) copyTree(source, join(kitStage, "kit", name), { recursive: true });
+    }
+    mkdirSync(dirname(kitRoot), { recursive: true });
+    replaceManagedPath({ home, host: "opencode", source: join(kitStage, "kit"), destination: kitRoot, label: "OpenCode full kit copy" });
+    kitVerificado = sameTree(join(kitStage, "kit"), kitRoot);
+  } finally {
+    rmSync(kitStage, { recursive: true, force: true });
+  }
 
   const cli = installLocalEntry({ home, packageRoot, host: "opencode" });
 
   // OpenCode stores individual skills and hooks, not the package manifest. Keep a small
   // Lore-owned version receipt beside them so a read-only host audit can report exactly
   // which package version the copied skills came from.
-  const versionReceipt = { name: "@andresanemic/lore-plugin", version: packageManifest.version, kernelVersion };
+  const versionReceipt = { name: "@andresanemic/lore-plugin", version: packageManifest.version, kernelVersion, installed: { skills, plugin: [...OPENCODE_PLUGIN], kit: true } };
   writeFileSync(versionReceiptPath, JSON.stringify(versionReceipt, null, 2) + "\n", "utf8");
   const versionVerified = JSON.parse(readFileSync(versionReceiptPath, "utf8")).version === packageManifest.version;
 
@@ -934,13 +1134,17 @@ export function installOpenCode({ home, packageRoot }) {
   return {
     skillsRoot,
     pluginRoot,
+    kitRoot,
     tuiRoot,
     tuiConfigPath,
+    tui: { installed: !tuiMotivo, motivo: tuiMotivo },
+    removed,
+    leftovers: estadoDeSobrantes({ habiaAntes, lista: instalados, removed }),
     versionReceiptPath,
     cliRoot: cli.cliRoot,
     entryRoot: cli.entryRoot,
     digest: cli.digest,
     cli,
-    verified: skillsVerificadas && pluginVerificado && tuiVerificado && cli.verified && versionVerified,
+    verified: skillsVerificadas && pluginVerificado && kitVerificado && tuiVerificado && cli.verified && versionVerified,
   };
 }

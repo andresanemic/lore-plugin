@@ -17,6 +17,7 @@
 // Lo que NO se afirma aquí: que el host dispare el evento. Eso no lo verifica una prueba de
 // repositorio, y queda dicho en el informe y en `docs/REFERENCE_*`.
 
+import "./temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -173,13 +174,13 @@ test("use-lore trata una compactación como una apertura de sesión, no como una
     .replace(/\s+/g, " ");
 
   // La regla vive DENTRO del bloque que ya trata de apertura de sesión, no en un sección nueva.
-  assert.match(useLore, /governs session openings too[\s\S]{0,900}A compaction is an opening too/);
-  assert.match(useLore, /compacts or resumes, re-read this tree's contract/);
-  assert.match(useLore, /contract, its Lore and its `FASES\.md` silently before continuing\./);
-  assert.match(useLore, /Report a blocked read or a decision the person needs to make\./);
+  assert.match(useLore, /governs session openings too[\s\S]{0,900}After a compaction, the operation sheet is the opening/);
+  // Desde la 2.6.2 no se relee todo: con una operación abierta manda su hoja, y sin ella la parte viva del estado y el índice.
+  assert.match(useLore, /Continue from it, the criteria delivered with it and its plan; with several operations open, check it is yours\. Read first only what it says did not fit, and report a read that fails\. Do not reopen the contract, `lore\/` or `FASES\.md`, nor run the check below/);
+  assert.match(useLore, /With no sheet, read the live part of `FASES\.md` and the tree's own index\./);
   assert.match(useLore, /Near the context limit, or when the person says you are about to compact/);
   assert.match(useLore, /leave one line per decision in `FASES\.md` or in the operation's own state first\./);
-  assert.match(useLore, /In a host with no compaction event, only this rule stands\./);
+  assert.match(useLore, /With no compaction event, only that last rule stands\./);
 
   // Y la prohibición que la motivó: la regla NO es un canal de hook.
   assert.doesNotMatch(
@@ -226,7 +227,7 @@ test("las descriptions de use-lore y Vespi conservan su disparador y el diff con
 
 // --- B. La marca silenciosa antes de compactar (Claude Code) -------------------
 
-test("pre_compact deja la marca con la hora, el cwd, la raíz y el triplete, y no dice nada", () => {
+test("pre_compact deja la marca con la hora, el cwd, la raíz, y no dice nada", () => {
   const dir = tree({
     "CLAUDE.md": "<!-- lore:always-on -->\n<!-- /lore:always-on -->\n",
     "lore/index.md": "# Índice\n",
@@ -243,7 +244,7 @@ test("pre_compact deja la marca con la hora, el cwd, la raíz y el triplete, y n
   assert.equal(marca.trigger, "auto");
   assert.equal(marca.cwd, dir);
   assert.equal(marca.raiz, dir);
-  assert.deepEqual(marca.triplete, ["CLAUDE.md", "lore/index.md", "FASES.md"]);
+  assert.equal("triplete" in marca, false, "nadie lee ese campo");
   assert.match(marca.at, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/, "la hora va en ISO, no en un formato libre");
 });
 
@@ -255,29 +256,6 @@ test("pre_compact no toca el árbol de la persona", () => {
   const antes = readdirSync(dir).sort().join("|");
   hookEvent(dir, "pre_compact", { session_id: sessionId, trigger: "manual" });
   assert.equal(readdirSync(dir).sort().join("|"), antes, "la marca vive en el tmp, no en el árbol del usuario");
-});
-
-test("el triplete registra lo que existe y solo lo que existe", async () => {
-  const { tripleteOf } = await NUEVO();
-  assert.deepEqual(tripleteOf(tree({
-    "CLAUDE.md": "# c\n", "lore/index.md": "# i\n", "FASES.md": "# f\n",
-  })), ["CLAUDE.md", "lore/index.md", "FASES.md"]);
-
-  // Un bot: enrutamiento en vez de índice, y `canon/` donde el kit lo pone.
-  assert.deepEqual(tripleteOf(tree({
-    "AGENTS.md": "# c\n", "canon/enrutamiento.md": "# e\n", "PHASES.md": "# p\n",
-  })), ["AGENTS.md", "canon/enrutamiento.md", "PHASES.md"]);
-
-  // Un proyecto con criterio y sin estado: dos de tres, y la marca lo dice así.
-  assert.deepEqual(tripleteOf(tree({
-    "CLAUDE.md": "# c\n", "lore/index.md": "# i\n",
-  })), ["CLAUDE.md", "lore/index.md"]);
-
-  // Sin contrato no se inventa: la lista vacía es la respuesta honesta.
-  assert.deepEqual(tripleteOf(tree({ "lore/principios.md": "# p\n" })), []);
-  // Un FASES de otro árbol no cuenta: la búsqueda no sube.
-  assert.deepEqual(tripleteOf(tree({ "CLAUDE.md": "# c\n", "FASES.md": "# f\n", "sub/FASES.md": "# f\n" })),
-    ["CLAUDE.md", "FASES.md"]);
 });
 
 test("la marca usa la raíz de jurisdicción, no el cwd que derivó", () => {
@@ -297,7 +275,6 @@ test("la marca usa la raíz de jurisdicción, no el cwd que derivó", () => {
   const marca = leerMarca(sessionId);
   assert.equal(marca.raiz, own, "la jurisdicción sigue en la raíz donde abrió la sesión");
   assert.equal(marca.cwd, drifted, "el cwd queda registrado como lo que fue, no como la raíz");
-  assert.deepEqual(marca.triplete, ["CLAUDE.md", "FASES.md"]);
 });
 
 test("un session_id con traversal no escribe fuera del tmp de sesión", () => {

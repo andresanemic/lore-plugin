@@ -1,6 +1,6 @@
 ## LEAVE mode — leaving Lore without losing the project — 2.3.3
 
-> **Premise:** a kit you cannot leave makes voluntary return (`H13`) unmeasurable by construction. Leaving is not failure — it is a structural operation that preserves the criterion while removing the governance.
+> **Premise:** a kit you cannot leave makes voluntary return unmeasurable by construction. Leaving is not failure — it is a structural operation that preserves the criterion while removing the governance.
 
 **Trigger:** the person chooses to leave or the project outgrows Lore. **Do not invoke `save-to-lore` — this is transmutation, not capture.** A clue that *leaving should be possible* belongs in `principios.md`; the steps to leave belong here.
 
@@ -29,4 +29,4 @@ Retain the approved junction checklist beside the final marker as the dated rest
 UPGRADE can arbitrate on re-entry. If either check fails, keep `leave:partial` and report the exact
 remaining junction.
 
-**Why here and not in `save-to-lore`:** `save-to-lore` adds one clue at a time (`use-lore:282`); `transmute-lore` migrates/restructures a whole project (`use-lore:284`). LEAVE touches three artifacts at once — it is ADD/CLEAN/PRUNE class, not CAPTURE/GRAFT. Placing it in `save-to-lore` was the exact error `H14` describes: well written, right frontier, wrong module, never governed.
+**Why here and not in `save-to-lore`:** `save-to-lore` adds one clue at a time; `transmute-lore` restructures a whole project (the skills table in `use-lore`). LEAVE touches three artifacts at once — it is ADD/CLEAN/PRUNE class, not CAPTURE/GRAFT. Placed in `save-to-lore` it was well written, had the right frontier, sat in the wrong module and never governed.

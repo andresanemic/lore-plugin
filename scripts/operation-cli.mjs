@@ -1,16 +1,18 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import {
   closeOperation,
   calibrateEstimates,
-  blockReviewTask,
   delegationStatus,
   dispatchTask,
   holdOperation,
   integrateTask,
+  reopenTask,
   observeTask,
   recordRetrySearch,
+  arbitrateRetry,
   consultCriterion,
   operationEntry,
   planTask,
@@ -19,26 +21,33 @@ import {
   resumeOperation,
   reviewTask,
   taskSummary,
+  rejectVerification,
   verifyTask,
+  withDeclaredEffect,
 } from "../skills/vespi/core/vespi.mjs";
-import { approveExternalEffect, attemptWall, authorizeExternalEffect, migrateOperationsFile, operationStatePath, requestExternalEffect, revokeExternalEffectApproval, saveOperationState, transitionArtifact, withOperationLock } from "../skills/vespi/core/operation-state.mjs";
-import { assertExecuted, executeVerification } from "../skills/vespi/core/verification-execution.mjs";
+import { approveExternalEffect, archivedOperation, assertNotTerminal, attemptWall, authorizeExternalEffect, handEdited, handEditedReason, migrateOperationsFile, migrationBlockers, operationsFileOf, operationStatePath, replaceBlockWithArchiveLine, requestExternalEffect, resealOperation, revokeExternalEffectApproval, saveOperationState, transitionArtifact, validateGateBContract, withOperationLock } from "../skills/vespi/core/operation-state.mjs";
+import { assertExecuted, executeHostVerification, executeVerification, prepareHostVerification } from "../skills/vespi/core/verification-execution.mjs";
 import { readCalibrationSeed } from "../skills/vespi/core/calibration-seed.mjs";
-import { recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, operationTrust, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
+import { agentTaskName, handEditedNotice, seenLeaving, verifierName } from "../hooks/codex-agents.mjs";
+import { cancelOperation, cancelTask, declaredOnly, commissionFileProblem, commissionPrompt, completePrepared, recordInteractionTrace, recordSelfReport, recordCoordinatorTestimony, compareTechnology, describeOperationCapability, launchability, operationTrust, renderTaskCommission, taskPrompt, confirmObservedDelivery, declareFinalOutputs, declareObligations, fulfillObligation } from "../skills/vespi/core/coordinator.mjs";
 import { createHash } from "node:crypto";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { ARCHIVE_DIRECTORY, FASES_WARN_BYTES, applyCompaction, prepareCompaction, serializeArchive } from "../skills/vespi/core/operation-archive.mjs";
+import { readHookLog } from "../hooks/hook-log.mjs";
+import { treeRoot } from "../hooks/session-opening-context.mjs";
+import { closureCount, hookLinesFor, storedCount } from "../skills/vespi/core/closure-count.mjs";
+import { ARCHIVE_DIRECTORY, FASES_WARN_BYTES, applyCompaction, loadArchivedTasks, prepareCompaction, prepareOperationArchive, serializeArchive } from "../skills/vespi/core/operation-archive.mjs";
+import { archiveSheet, readSheet, renderSheet, sheetCommand, sheetPath, sheetStaleness, writeSheet } from "../skills/vespi/core/operation-sheet.mjs";
 import { offerOperationCard, answerOperationCard, arbitrateOperationCard } from "../skills/vespi/core/cards.mjs";
 import { ofrecerFormaTrabajo } from "../skills/vespi/ofrece-formas-trabajo.mjs";
-import { inyectarCartaEnPrompt } from "../hooks/baraja-entry.mjs";
 
-const COMMANDS = [
+export const COMMANDS = [
   "entry",
   "recommend",
   "hold",
   "authorize",
   "pause",
+  "cancel",
   "plan",
   "dispatch",
   "prompt",
@@ -48,6 +57,7 @@ const COMMANDS = [
   "fulfill",
   "observe",
   "retry-search",
+  "arbitrate",
   "consult",
   "card",
   "compare",
@@ -64,33 +74,59 @@ const COMMANDS = [
   "review",
   "verify",
   "integrate",
+  "reopen",
   "close",
+  "count",
+  "current",
   "compact",
   "migrate",
+  "reseal",
+  "sheet",
   "status",
   "resume",
 ];
+
+// Los que consultan. Todo lo demás escribe, también lo que se agregue después: olvidarse de clasificar un subcomando lo deja vigilado.
+const READING_COMMANDS = ["entry", "recommend", "prompt", "capability", "trust", "effect-permission", "status", "resume", "count", "current"];
+export const WRITING_COMMANDS = COMMANDS.filter((sub) => !READING_COMMANDS.includes(sub));
 
 // El codigo con el que la puerta dice que hay algo abierto. No es 1 (un fallo) ni 2 (no entiendo el
 // comando): es una respuesta, y tiene que poder distinguirse de las dos para que quien la invoca no
 // la confunda con que la CLI se rompio.
 const PUERTA_CERRADA = 3;
 
-const FLAGS = new Set(["root", "id", "task", "tools", "json", "file"]);
+const FLAGS = new Set(["root", "id", "task", "tools", "json", "file", "reason", "restore", "by", "words"]);
 
 function usage() {
   return [
     "operation <sub> --root <dir> [--id <op>] [--task <t>] [--tools <a,b>] [--json '<obj>' | --file <ruta>]",
     "  entry                              que operacion hay abierta y cual es el primer paso",
     "  recommend  <oferta>                elige una ruta viable y explica por que",
-    "  hold       {goal, owner, authority}  deja la operacion preparada en FASES.md",
+    "  hold       {goal, owner, authority, scope, expected_effect, done, roles, verifier, economy, chain}  prepara la operación en el archivo de operaciones; economy y chain, solo si el efecto es externo",
+    "             --json '{\"goal\":\"…\",\"owner\":\"…\",\"authority\":{\"spend\":[]},\"scope\":\"…\",\"expected_effect\":{\"kind\":\"none\"},\"done\":\"…\",\"roles\":[\"worker\",\"verifier\"],\"verifier\":\"…\"}'",
     "  authorize  {by, words}               las palabras citadas, o no hay autorizacion",
+    "             --json '{\"by\":\"…\",\"words\":\"…\"}'",
+    "  hold       --id <op> {scope, expected_effect, done, roles, verifier}  completa lo que falta en una preparada; no pisa lo dicho",
+    "             --json '{\"scope\":\"…\",\"expected_effect\":{\"kind\":\"none\"},\"done\":\"…\",\"roles\":[\"worker\",\"verifier\"],\"verifier\":\"…\"}'",
+    "  cancel     {by, words}               termina la operación sin cerrarla: quién lo dijo y con qué palabras; archiva su hoja",
+    "             --json '{\"by\":\"…\",\"words\":\"…\"}'",
+    "  cancel     --task <t> {reason}       retira una tarea con su motivo; la operación sigue",
+    "             --json '{\"reason\":\"…\"}'",
     "  pause      {note}                    deja el checkpoint durable en pausa",
     "  plan       <spec de tarea>           agrega version nueva y conserva la tarea anterior",
+    "             --json '{\"role\":\"worker\",\"question\":\"…\",\"scope\":\"…\",\"done_criterion\":\"…\",\"proof\":\"…\",\"output\":{\"path\":\"entrega.md\"},\"timeoutMs\":1800000,\"nextCheckAt\":\"2027-01-31T15:00:00Z\"}'",
+    "             criteria:[\"…\", {id, text}] numera lo que la entrega debe responder; sin todas las respuestas, vuelve una vez y después queda rechazada",
+    "             writable_paths:[\"carpeta\", \"archivo.md\"] dice dónde puede escribir quien la hace; en Claude Code y Codex se le niega el resto",
     "  dispatch   --task <t> --tools <a,b>  declara la ruta observada; este proceso no ejecuta",
-    "  dispatch   {externalExecutor, launchEvidence}  registra un lanzamiento externo ya constatado",
+    "  dispatch   {externalExecutor, launchEvidence}  registra, después de lanzarlo, un trabajo que corre fuera de este host",
+    "             si quien la tenía no llegó a trabajar: otro externalExecutor y replaces con el nombre del anterior",
+    "             --json '{\"externalExecutor\":\"quien ejecuta\",\"launchEvidence\":\"…\"}'",
     "  observe    {text, alive, at}         deja escrito que se vio",
+    "             --json '{\"text\":\"…\",\"alive\":true}'",
     "  retry-search <recibo>                registra búsqueda del host o su ausencia; no busca",
+    "             --json '{\"available\":true,\"observedBy\":\"…\",\"tool\":\"…\",\"query\":\"…\",\"findings\":[{\"source\":\"…\",\"finding\":\"…\",\"limit\":\"…\",\"applies\":false}]}'",
+    "  arbitrate  {by, words, decision, change} lo que decidió el dueño sobre la tarea detenida: retry (con change) o abandon",
+    "             --json '{\"by\":\"…\",\"words\":\"…\",\"decision\":\"retry\",\"change\":\"…\"}'",
     "  consult    <fuente/decisión>         lee criterio situado; MCP solo mediante host real",
     "  card offer|answer|arbitrate          ofrece y registra perturbación con efecto posterior",
     "  compare <alternativas>               conserva comparación; no ejecuta efectos",
@@ -99,9 +135,11 @@ function usage() {
     "  obligations {obligations:[{id,description}]}  declara una vez todo lo que el encargo pide entregar",
     "  outputs    {outputs:[{id,path,criterion,sources}]}  declara una vez las salidas finales del encargo",
     "  fulfill {id, evidence}              cumple una obligacion con task, artifact o attestation",
-    "  prompt                              encargo canonico de un trabajador, con el metodo fijado; no lanza nada",
+    "  prompt                              encargo canónico de una tarea de cualquier rol, con el método fijado; no escribe ni lanza, y dice si se puede lanzar",
     "  confirm-delivery {hostName, model}  pone en marcha solo con par Pre/Post del host y transcript que lo respalda",
-    "  receive    {path}                    lee, dentro de root, el archivo que el ejecutor dejo",
+    "  receive    {path, spark, usage:{tokens}}  lee, dentro de root, el archivo que el ejecutor dejo; spark es su frase de salida, de 20 palabras o menos",
+    "             answers:{c1:\"…\"} trae las respuestas del informe cuando la entrega no es prosa; queda anotado que las puso quien coordina",
+    "             --json '{\"path\":\"entrega.md\",\"spark\":\"…\"}'",
     "  request-effect {action, destination} registra una solicitud; no ejecuta el efecto",
     "  approve-effect {requestId, action, destination, by, words, expiresAt} autoriza ese efecto exacto",
     "  revoke-effect {approvalId} revoca un permiso",
@@ -109,15 +147,46 @@ function usage() {
     "  trace      {events}                  guarda la traza relacional validada por separado",
     "  self-report {report|null}            registra solo declaracion explicita del usuario",
     "  attest {quote, saidAt, saidWhere, attestedBy, decision} registra testimonio del coordinador; no autoriza efectos",
-    "  review     {reviewer, checked, notes}",
-    "  verify     {verifier, observed, evidence}",
-    "  integrate  {destination}",
-    "  close      {verification}",
-    "  compact    {apply, includeReceived}  mueve a FASES-archivo las tareas terminadas; sin apply solo muestra qué movería",
-    "  migrate    {apply}                   saca las operaciones de FASES.md a OPERACIONES.md; sin apply solo muestra qué movería (no pide --id)",
+    "  review     {verdict, reviewer, checked, notes, findings, usage:{tokens}}  verdict: accepted, changes_requested o rejected; revisa quien no lo ejecutó",
+    "             findings: una lista de textos o un número",
+    "             --json '{\"verdict\":\"accepted\",\"reviewer\":\"quien revisa\",\"checked\":[\"scope\",\"sources\",\"risks\"],\"notes\":\"…\"}'",
+    "  verify     {verifier}                corre la comprobación que el encargo dejó declarada, o lee el veredicto preparado; verifica quien no lo ejecutó ni lo revisó",
+    "             --json '{\"verifier\":\"quien verifica\"}'",
+    "  verify     {prepare:true, verifier}  la prepara para otro agente de este host: devuelve su encargo y dónde deja el veredicto",
+    "             --json '{\"prepare\":true,\"verifier\":\"quien verifica\"}'",
+    "  integrate  {destination}             registra dónde quedó la entrega verificada",
+    "             --json '{\"destination\":\"entrega.md\"}'",
+    "  reopen     {by, reason}             devuelve al ciclo una tarea revisada, verificada o integrada, y guarda lo que tenía",
+    "             --json '{\"by\":\"…\",\"reason\":\"…\"}'",
+    "  close      {verification, perturbation_effects:[{ref, changed, decision}]}  cierra la operación y archiva su hoja en FASES-archivo; ref es el id de la carta o spark:<t>, y lo que no se nombra queda no observado",
+    "             --json '{\"verification\":{\"verified\":true,\"observed\":true,\"by\":\"quien verifica\"}}'",
+    "  reseal                              repone lo que se lee en el archivo si alguien lo editó a mano",
+    "  reseal     --restore yes            si cambiaron los datos, vuelve a lo último que el kit había escrito y dice qué deshizo",
+    "  reseal     --by <quién> --words <sus palabras>  si cambiaron los datos y la persona los quiere así, lo deja escrito",
+    "  current                              declara que esta sesión sirve esta operación y muestra su hoja; no cambia la operación",
+    "  count                                qué hizo y costó cada tarea, sus revisiones y qué movieron las cartas y chispas; lee y no escribe",
+    "  compact    {apply, includeReceived}  mueve a FASES-archivo las tareas terminadas; sin apply solo muestra qué movería. Una operación terminada se archiva entera",
+    "             --json '{\"apply\":true}'",
+    "  migrate    {apply, from}             saca las operaciones de FASES.md a OPERACIONES.md; sin apply solo muestra qué movería (no pide --id); from, las que quedaron en otro documento",
+    "             --json '{\"apply\":true}'",
+    "  sheet      {meta, quienJuega, donde, criterio, pasoEnCurso}  la hoja de la operación; sin carga, la muestra",
+    "             con hoja ya escrita, una carga sin meta ni quienJuega cambia solo lo que trae: --json '{\"pasoEnCurso\":\"…\"}'",
+    "             --json '{\"meta\":\"…\",\"quienJuega\":\"…\",\"donde\":{\"plan\":\"specs/plan.md\"},\"criterio\":[\"lore/principios.md#Encabezado\"]}'",
     "  status                              una linea por tarea",
-    "  resume                              veredicto del kernel sobre lo guardado",
+    "  resume                              veredicto del kernel sobre lo guardado; si está en pausa y se puede seguir, la saca de la pausa",
   ].join("\n");
+}
+
+/** La ayuda de un subcomando, con su ejemplo; la completa si no se nombró uno. */
+export function operationHelp(sub = null) {
+  if (!COMMANDS.includes(sub)) return usage();
+  const lines = usage().split("\n"), out = [lines[0].replace("<sub>", sub)];
+  let own = false;
+  for (const line of lines.slice(1)) {
+    if (/^  \S/.test(line)) own = line.trimStart().split(/[ |]/)[0] === sub;
+    if (own) out.push(line);
+  }
+  return out.join("\n");
 }
 
 function present(value) {
@@ -196,7 +265,7 @@ function requiredRoot(flags) {
 }
 
 function requiredId(flags, sub) {
-  if (!present(flags.id)) throw new Error(`operation id is missing (root: ${flags.root}; id: <missing>). Next step: list operations in ${flags.root}/FASES.md and retry with --id <id>`);
+  if (!present(flags.id)) throw new Error(`operation id is missing (root: ${flags.root}; id: <missing>). Next step: list operations in ${operationsFileOf(flags.root)} and retry with --id <id>`);
   return flags.id;
 }
 
@@ -223,19 +292,86 @@ async function load(sub, flags) {
     artifact = await readOperation({ root, id });
   } catch (error) {
     if (/not found|does not exist|no existe/i.test(message(error))) {
-      throw new Error(`operation ${id} was not found under root ${root} (FASES.md). Next step: list operations in ${root}/FASES.md, then run lore-plugin operation status --root <ruta> --id <id>`);
+      const archivada = archivedOperation(root, id);
+      if (archivada) throw new Error(`operation ${id} está ${archivada.state} y archivada en ${archivada.file} (sha256 ${archivada.sha256})`);
+      throw new Error(`operation ${id} was not found under root ${root} (${basename(operationsFileOf(root))}). Next step: list operations in ${operationsFileOf(root)}, then run node "${fileURLToPath(import.meta.url).replaceAll("\\", "/")}" status --root <ruta> --id <id>`);
     }
     throw error;
   }
   return { root, id, artifact, directory: operationStatePath(root, id).directory };
 }
 
+/**
+ * Guarda un documento en la carpeta de archivo y lo relee antes de que nadie quite nada de la operación: sin copia verificada, no se poda.
+ * Si ya existe, solo sirve cuando `same` dice que es el mismo contenido: un corte entre guardar y quitar deja los dos.
+ */
+async function writeArchive({ root, id }, name, document, same = () => false) {
+  let { text, sha256 } = serializeArchive(document);
+  const folder = join(dirname(operationStatePath(root, id).file), ARCHIVE_DIRECTORY);
+  const path = join(folder, name);
+  await mkdir(folder, { recursive: true });
+  try { await writeFile(path, text, { flag: "wx" }); }
+  catch (error) {
+    if (error?.code !== "EEXIST") throw error;
+    const previous = await readFile(path, "utf8");
+    let igual = false;
+    try { igual = same(previous); } catch { /* no se entiende: no es el mismo */ }
+    if (!igual) throw new Error(`archive ${ARCHIVE_DIRECTORY}/${name} already exists with other content; nothing was removed from the operation`);
+    text = previous;
+    sha256 = createHash("sha256").update(text).digest("hex");
+  }
+  const back = createHash("sha256").update(await readFile(path, "utf8")).digest("hex");
+  if (back !== sha256) throw new Error(`archive ${name} did not read back with the same sha256; nothing was removed from the operation`);
+  return { file: `${ARCHIVE_DIRECTORY}/${name}`, sha256 };
+}
+
+/** La operación ya terminó y está guardada: su hoja va al archivo, y si no se puede se dice sin deshacer nada. */
+function archivedSheet({ root, id, track }, sub, terminada) {
+  const path = sheetPath(root, id);
+  try {
+    const archived = archiveSheet(root, id);
+    return archived === null ? {} : { sheet: { archived: true, path: archived } };
+  } catch (error) {
+    const target = join(dirname(path), ARCHIVE_DIRECTORY, basename(path));
+    const note = `La operación quedó ${terminada} y ${terminada === "cerrada" ? "su cierre está guardado" : "su cancelación está guardada"}. La hoja no se archivó: sigue en ${path}. Una operación ${terminada} no se reabre para repetirlo: mueve la hoja a mano a ${target}, sin pisar la que ya esté ahí.`;
+    if (track) track.warning = `operation ${sub}: la hoja no se archivó (${message(error)}). ${note}`;
+    return { sheet: { archived: false, path, error: message(error), note } };
+  }
+}
+
+// El aviso de peso se dice al cruzar un tramo, no en cada comando: repetido deja de leerse.
+const WEIGHT_STEP_BYTES = 50 * 1024;
+const weightBand = (size) => (size > FASES_WARN_BYTES ? 1 + Math.floor((size - FASES_WARN_BYTES) / WEIGHT_STEP_BYTES) : 0);
+
+// Hasta qué tramo se dijo ya, por archivo. Vive con las marcas de sesión, en la carpeta temporal: si se pierde, el aviso sale una vez más.
+// Se guarda y no se calcula con el antes y el después de este comando, porque no todo lo que escribe el archivo pasa por aquí.
+async function weightAlreadySaid(file, band) {
+  const { SESSION_DIR, ensureSessionDir } = await import("../hooks/lore-state.mjs");
+  const marca = join(SESSION_DIR, `peso-${createHash("sha256").update(resolve(file).toLowerCase()).digest("hex").slice(0, 32)}.json`);
+  let dicho = 0;
+  try { dicho = Number(JSON.parse(await readFile(marca, "utf8")).band) || 0; } catch { /* nunca se dijo */ }
+  if (band !== dicho && ensureSessionDir()) await writeFile(marca, JSON.stringify({ band }), { mode: 0o600 }).catch(() => {});
+  return band <= dicho;
+}
+
 async function persist(context, artifact) {
   await saveOperationState(context.directory, artifact);
+  // Este comando cambió la operación: es lo que deja anotar, si termina bien, qué operación modificó la sesión.
+  if (context.track) Object.assign(context.track, { changed: true, ended: ["closed", "cancelled"].includes(artifact.state) });
+  // La hoja envejece callada: cuando las tareas cambiadas desde que se escribió su paso cruzan un múltiplo de tres, se dice en una línea.
+  // Se calcula con el antes y el después de este comando, así que no guarda nada ni se repite en cada uno.
+  try {
+    const sheet = readSheet(context.root, context.id);
+    if (sheet && !sheet.damaged && sheet.written !== null) {
+      const antes = sheetStaleness(context.artifact, sheet.written).moved, ahora = sheetStaleness(artifact, sheet.written).moved;
+      if (Math.floor(ahora / 3) > Math.floor(antes / 3)) process.stderr.write(`Aviso: el paso en curso de la hoja es del ${sheet.written} y desde entonces cambiaron ${ahora} tareas. Ponlo al día con: ${sheetCommand(context.root)} --id ${context.id} --json '{"pasoEnCurso":"…"}'\n`);
+    }
+  } catch { /* sin hoja no hay aviso */ }
   // El kit cuida el peso del estado: cada sesión nueva paga FASES.md al abrir. Va por stderr para no cambiar la línea JSON de stdout.
   try {
-    const { size } = await stat(operationStatePath(context.root, context.id).file);
-    if (size > FASES_WARN_BYTES) process.stderr.write(`Aviso: ${basename(operationStatePath(context.root, context.id).file)} pesa ${Math.round(size / 1024)} KB. Las tareas terminadas se pueden archivar con: operation compact --root ${context.root} --id ${context.id} (sin apply solo muestra qué movería).${basename(operationStatePath(context.root, context.id).file) === "FASES.md" ? ` Para sacar las operaciones de FASES.md: operation migrate --root ${context.root}.` : ""}\n`);
+    const { file } = operationStatePath(context.root, context.id);
+    const { size } = await stat(file);
+    if (!(await weightAlreadySaid(file, weightBand(size)))) process.stderr.write(`Aviso: ${basename(file)} pesa ${Math.round(size / 1024)} KB. Las tareas terminadas se pueden archivar con: operation compact --root ${context.root} --id ${context.id} (sin apply solo muestra qué movería).${basename(file) === "FASES.md" && migrationBlockers(await readFile(file, "utf8")).length === 0 ? ` Para sacar las operaciones de FASES.md: operation migrate --root ${context.root}.` : ""}\n`);
   } catch {}
   return artifact;
 }
@@ -256,6 +392,17 @@ async function observedDelivery(root, operationId, taskId, { promptSha, commissi
   const post = mine.filter((line) => line.event === "post").at(-1);
   const pre = post ? mine.find((line) => line.event === "pre" && line.tool_use_id === post.tool_use_id) : null;
   if (!post || !pre) return null;
+  if (pre.route === "agent-start") {
+    // Codex: el encargo no viaja en la herramienta, lo entrega el kit cuando el subagente empieza.
+    const start = lines.findLast((line) => line.event === "start" && line.operation === operationId && line.task === taskId && line.prompt_sha256 === promptSha
+      && line.session_id === pre.session_id && String(line.agent_path ?? "").split("/").pop() === pre.agent_name && !(line.at < pre.at));
+    return {
+      tool_use_id: pre.tool_use_id, session_id: pre.session_id ?? null, agent_id: start?.agent_id ?? null, route: "agent-start", prompt_sha256: promptSha,
+      expanded_by_host: start !== undefined,
+      transcript: await codexCallBacks(pre.transcript_path, pre.tool_use_id, pre.agent_name),
+      worker_received: start ? await codexReceived(start.transcript_path, start.agent_id, promptSha) : "absent",
+    };
+  }
   const route = pre.route === "kit-worker" && pre.prompt_sha256 === commissionSha ? "kit-worker" : "prompt";
   const expected = route === "kit-worker" ? commissionSha : promptSha;
   if (pre.prompt_sha256 !== expected) return null;
@@ -297,6 +444,30 @@ async function workerReceived(sessionTranscript, agentId, toolUseId, promptSha) 
     return { status: createHash("sha256").update(first).digest("hex") === promptSha ? "matched" : "mismatch", agentType };
   }
   return { status: "absent", agentType };
+}
+
+async function codexEntries(path) {
+  if (typeof path !== "string" || !path) return [];
+  let text;
+  try { text = await readFile(path, "utf8"); } catch { return []; }
+  return text.split(/\r?\n/).flatMap((line) => { try { return [JSON.parse(line)]; } catch { return []; } });
+}
+
+/** La transcripción de la sesión de Codex muestra ese lanzamiento con ese nombre. El texto va cifrado y no se compara. */
+async function codexCallBacks(path, toolUseId, name) {
+  const call = (await codexEntries(path)).map(({ payload }) => payload).find((item) => item?.type === "function_call" && item.call_id === toolUseId);
+  if (!call) return "absent";
+  try { return JSON.parse(call.arguments).task_name === name ? "matched-reference" : "mismatch"; } catch { return "mismatch"; }
+}
+
+/** El encargo y el método, enteros, en la transcripción del propio subagente: Codex guarda cada entrega como un mensaje. */
+async function codexReceived(path, agentId, promptSha) {
+  const entries = await codexEntries(path);
+  if (entries[0]?.payload?.id !== agentId) return "absent";
+  const texts = entries.flatMap(({ payload }) => payload?.type === "message" && payload.role === "developer" && Array.isArray(payload.content) ? payload.content.map((block) => block?.text ?? "") : []);
+  const commission = texts.find((text) => /^# Task t\d+ of operation /.test(text)), method = texts.find((text) => text.startsWith("<<<METHOD\n"));
+  if (!commission || !method) return "absent";
+  return createHash("sha256").update(`${commission.trimEnd()}\n\n${method.trimEnd()}\n`).digest("hex") === promptSha ? "matched" : "mismatch";
 }
 
 // El transcript guarda lo que escribio el modelo. Si escribio el encargo entero, su huella debe ser la del
@@ -343,16 +514,21 @@ function recordOf(artifact, taskId) {
 function murosDeVencimiento(tareas, ahora = Date.now()) {
   const muros = [];
   for (const tarea of tareas ?? []) {
-    const { overdue, dueAt } = delegationStatus({ dueAt: Date.parse(tarea?.due_at), state: tarea?.state }, ahora);
-    if (!overdue) continue;
-    muros.push({
-      task: tarea.id,
-      state: tarea.state,
-      role: tarea.role ?? null,
-      due_at: new Date(dueAt).toISOString(),
-      age_ms: ahora - dueAt,
-      age_human: edadLegible(ahora - dueAt),
-    });
+    // Tres horas distintas: el plazo de la entrega vale hasta que se integra; el de ejecución y la hora de mirarla, mientras corre.
+    const corre = tarea?.state === "running";
+    for (const [kind, hora] of [["due_at", tarea?.due_at], ["deadline", corre ? tarea.deadline : null], ["next_check", corre ? tarea.nextCheckAt : null]]) {
+      const { overdue, dueAt } = delegationStatus({ dueAt: Date.parse(hora), state: tarea?.state }, ahora);
+      if (!overdue) continue;
+      muros.push({
+        task: tarea.id,
+        kind,
+        state: tarea.state,
+        role: tarea.role ?? null,
+        [kind === "due_at" ? "due_at" : "at"]: new Date(dueAt).toISOString(),
+        age_ms: ahora - dueAt,
+        age_human: edadLegible(ahora - dueAt),
+      });
+    }
   }
   return muros;
 }
@@ -373,25 +549,32 @@ function edadLegible(ms) {
 
 function fraseDelMuro(muros) {
   if (muros.length === 0) return "";
-  const lista = muros.map((m) => `${m.task} (${m.role ?? "sin rol"}, ${m.state}) vencida hace ${m.age_human}`).join(", ");
-  return ` Tarea vencida, sin verificar: ${lista}. El plazo informa, no bloquea: la consecuencia la decide quien coordina.`;
+  const dicho = { due_at: "vencida hace", deadline: "pasó su plazo de ejecución hace", next_check: "por mirar desde hace" };
+  const lista = muros.map((m) => `${m.task} (${m.role ?? "sin rol"}, ${m.state}) ${dicho[m.kind]} ${m.age_human}`).join(", ");
+  return ` ${muros.some((m) => m.kind === "due_at") ? "Tarea vencida, sin verificar" : "Reloj"}: ${lista}. El plazo informa, no bloquea: la consecuencia la decide quien coordina.`;
 }
 
-async function execute(sub, flags, stdout) {
+async function execute(sub, flags, stdout, track = null) {
   const payload = await readPayload(flags);
 
   // `entry` es la unica puerta y por eso va antes de `load`: no pide un id, porque lo que responde
   // es si hay algo abierto. Sin `--root` sigue fallando con el mismo mensaje que el resto.
   if (sub === "migrate") {
-    const result = await migrateOperationsFile(requiredRoot(flags), { apply: payload.apply === true });
-    return emit(stdout, { ok: true, ...result, ...(result.applied || result.moved.length === 0 ? {} : { next: "repite con {\"apply\":true} para mover las operaciones" }) });
+    const result = await migrateOperationsFile(requiredRoot(flags), { apply: payload.apply === true, from: payload.from ?? null });
+    return emit(stdout, { ok: true, ...result, ...(result.applied || result.moved.length === 0 ? {} : { next: `repite con ${JSON.stringify({ ...(payload.from ? { from: payload.from } : {}), apply: true })} para mover las operaciones` }) });
   }
 
   if (sub === "entry") {
     const root = requiredRoot(flags);
     const entrada = operationEntry({ root });
+    const fuera = (entrada.misplaced ?? []).map(({ file, ids }) => ` Hay operaciones guardadas en ${file}, que no es el archivo de estado (${ids.join(", ")}): ningún comando las ve hasta moverlas con operation migrate --json '${JSON.stringify({ from: file, apply: true })}'.`).join("");
+    // Una operación que alguien dejó «cerrada» a mano ya no cuenta como abierta: se dice igual.
+    const editadas = handEdited(root), aviso = editadas.length > 0 ? ` ${handEditedNotice(root, editadas)}` : "";
     if (!entrada.open) {
-      return emit(stdout, { ok: true, gate: "operation_entry", ...entrada });
+      const pendiente = aviso !== "" || (entrada.misplaced ?? []).some(({ open }) => open.length > 0);
+      emit(stdout, { ok: !pendiente, gate: "operation_entry", ...entrada, ...(fuera + aviso ? { instruction: `operation entry:${fuera}${aviso}` } : {}) });
+      if (fuera + aviso) process.stderr.write(`operation entry:${fuera}${aviso}\n`);
+      return pendiente ? PUERTA_CERRADA : 0;
     }
     // El muro se consulta tambien en la puerta, y no solo en `status`: son las dos superficies por
     // las que se pregunta, y una que supiera y la otra no seria una consulta sino dos. Lo que
@@ -399,10 +582,13 @@ async function execute(sub, flags, stdout) {
     // importar el kernel.
     const muros = murosDeVencimiento((entrada.pending_by_role ?? []).flatMap(({ tasks }) => tasks ?? []));
     const instruction = `operation entry: hay una operacion abierta y su entrada sigue sin leerse. `
-      + `Abre ${entrada.file} (${entrada.file_to_open}) antes de coordinar nada; siguiente: ${entrada.next_step}.`
-      + (entrada.next_step.startsWith("prompt ") ? " Lanza con la herramienta del host y registra con confirm-delivery si el host lo observa. Para un lanzamiento externo constatado, registra dispatch con externalExecutor y launchEvidence." : "")
+      + `Abre ${entrada.file} (${entrada.file_to_open}) antes de coordinar nada; ${entrada.next_step ? `siguiente: ${entrada.next_step}` : entrada.next_note}.`
+      + (entrada.blocked_next_action ? ` La tarea está detenida: ${entrada.blocked_next_action}.` : "")
+      + (entrada.next_step?.startsWith("prompt ") ? " Lanza con la herramienta del host y registra con confirm-delivery si el host lo observa. Para un lanzamiento externo constatado, registra dispatch con externalExecutor y launchEvidence." : "")
       + (entrada.also_open.length > 0 ? ` Tambien abiertas: ${entrada.also_open.join(", ")}.` : "")
-      + fraseDelMuro(muros);
+      + fuera
+      + fraseDelMuro(muros)
+      + aviso;
     emit(stdout, { ok: false, gate: "operation_entry", ...entrada, ...(muros.length > 0 ? { muro: muros } : {}), instruction });
     process.stderr.write(`${instruction}\n`);
     return PUERTA_CERRADA;
@@ -434,6 +620,13 @@ async function execute(sub, flags, stdout) {
     return emit(stdout, { ok: true, offer });
   }
   if (sub === "hold") {
+    if (present(flags.id)) {
+      const context = await load(sub, flags);
+      context.track = track;
+      const artifact = completePrepared(context.artifact, payload);
+      await persist(context, artifact);
+      return emit(stdout, { ok: true, id: context.id, state: artifact.state, completed: Object.keys(payload) });
+    }
     const root = requiredRoot(flags);
     const authority = payload.authority ?? { spend: [] };
     if (!Array.isArray(authority.spend)) {
@@ -442,7 +635,7 @@ async function execute(sub, flags, stdout) {
     if (authority.spend.length > 0) {
       return emit(stdout, { ok: false, error: "hold no acepta authority.spend: el gasto real pide credencial externa y se declara en otra ruta" });
     }
-    const { artifact, file } = await holdOperation({
+    const { artifact, file, migrated, warning } = await holdOperation({
       root,
       goal: payload.goal,
       intent: payload.intent ?? payload.goal,
@@ -455,15 +648,40 @@ async function execute(sub, flags, stdout) {
       roles: payload.roles,
       verifier: payload.verifier,
       receipt: payload.receipt,
+      economy: payload.economy ?? null,
+      chain: payload.chain ?? null,
     });
-    return emit(stdout, { ok: true, id: artifact.id, state: artifact.state, file });
+    return emit(stdout, { ok: true, id: artifact.id, state: artifact.state, file, ...(migrated.length > 0 ? { migrated } : {}), ...(warning ? { warning } : {}) });
+  }
+
+  // Va antes de cargar la operación: unos datos que ya no se leen también se pueden reponer.
+  if (sub === "reseal") {
+    const id = requiredId(flags, sub);
+    const hecho = await resealOperation(requiredRoot(flags), id, { restore: payload.restore === true || /^(?:yes|si|sí|true|1)$/i.test(flags.restore ?? ""), by: flags.by ?? payload.by, words: flags.words ?? payload.words });
+    return emit(stdout, { ok: true, id, ...hecho, ...(hecho.resealed ? {} : { note: "el archivo ya dice lo que el kit registró" }) });
   }
 
   const context = await load(sub, flags);
+  context.track = track;
+  // Una operación terminada no cambia. Una sola guarda para todo lo que escribe; ver la hoja es consulta, y archivarla entera no la cambia.
+  const consulta = (sub === "sheet" && !present(flags.json) && !present(flags.file)) || sub === "compact";
+  if (WRITING_COMMANDS.includes(sub) && !consulta) {
+    // Unos datos cambiados a mano se dicen antes que nada: «cerrada» pudo escribirla cualquiera.
+    const editada = handEdited(context.root).find(({ id, data }) => id === context.id && !data);
+    if (editada) throw new Error(handEditedReason(editada));
+    assertNotTerminal(context.artifact);
+  }
 
   if (sub === "authorize") {
-    if (!present(payload.by) || !present(payload.words)) {
+    if (![payload.by, payload.words].every((value) => typeof value === "string" && value.trim() !== "")) {
       throw new Error("an authorization needs who authorized and the words said: by and words cannot be empty");
+    }
+    // Una guardada por una versión anterior puede esperar un efecto externo sin haber dicho su costo: se completa con `hold --id`.
+    try { withDeclaredEffect(context.artifact, context.artifact); } catch (error) {
+      throw new Error(`${message(error)}. Next step: operation hold --id ${context.id} --json '{"economy":{…},"chain":{…}}', then authorize`);
+    }
+    try { validateGateBContract({ ...context.artifact, next_action: context.artifact.next_legitimate_action }); } catch (error) {
+      throw new Error(`${message(error)}. Next step: operation hold --id ${context.id} with those fields in --json, then authorize`);
     }
     const artifact = transitionArtifact(context.artifact, {
       state: "authorized",
@@ -471,6 +689,19 @@ async function execute(sub, flags, stdout) {
     });
     await persist(context, artifact);
     return emit(stdout, { ok: true, id: context.id, state: artifact.state });
+  }
+
+  if (sub === "cancel") {
+    if (present(flags.task)) {
+      const taskId = requiredTask(flags);
+      // `--reason` evita el JSON entre comillas, que cada terminal parte a su manera.
+      const artifact = cancelTask(context.artifact, taskId, flags.reason === undefined ? payload : { ...payload, reason: flags.reason });
+      await persist(context, artifact);
+      return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
+    }
+    const artifact = cancelOperation(context.artifact, { by: payload.by, words: payload.words, archived: loadArchivedTasks(operationStatePath(context.root, context.id).file, context.artifact), hookLog: hookLinesFor(context.artifact, context.root, readHookLog({ limit: Infinity }), { rootOf: treeRoot }) });
+    await persist(context, artifact);
+    return emit(stdout, { ok: true, id: context.id, state: artifact.state, ...archivedSheet(context, sub, "cancelada") });
   }
 
   if (sub === "pause") {
@@ -485,7 +716,8 @@ async function execute(sub, flags, stdout) {
   if (sub === "plan") {
     const { artifact, task } = planTask(context.artifact, payload, { root: context.root });
     await persist(context, artifact);
-    return emit(stdout, { ok: true, task: task.id, taskRecord: task });
+    const notice = task.role === "worker" && !task.criteria ? "sin `criteria`, receive no comprueba que la entrega responda a cada punto del encargo" : commissionFileProblem(task, context.root);
+    return emit(stdout, { ok: true, task: task.id, taskRecord: task, ...(notice ? { notice } : {}) });
   }
 
   if (sub === "dispatch") {
@@ -505,6 +737,7 @@ async function execute(sub, flags, stdout) {
       effort: payload.effort,
       process: payload.process,
       externalExecutor: payload.externalExecutor,
+      replaces: typeof payload.replaces === "string" ? payload.replaces : null,
       launchEvidence: payload.launchEvidence,
       retryChange: payload.retryChange,
       now: payload.now,
@@ -533,11 +766,11 @@ async function execute(sub, flags, stdout) {
 
   if (sub === "prompt") {
     const taskId = requiredTask(flags);
-    taskPrompt(context.artifact, taskId); // Validate the task before persisting its card.
-    const card = await inyectarCartaEnPrompt({ root: context.root, operacion: context.artifact, taskId });
-    const artifact = await readOperation({ root: context.root, id: context.id });
-    const prompt = taskPrompt(artifact, taskId);
-    return emit(stdout, { ok: true, task: taskId, ...prompt, ...(card ? { systemPrompt: card } : {}) });
+    const registro = recordOf(context.artifact, taskId), encargo = registro.commission_path;
+    // Solo registrada y ya vista salir: la puerta no la deja lanzar otra vez, y aquí se dice lo mismo.
+    const yaSalio = declaredOnly(registro) && seenLeaving(context.root, context.id, registro) ? `${taskId} ya salió: espera su entrega y recíbela con operation receive` : null;
+    const puerta = launchability(context.artifact, taskId), blocked_by = puerta.blocked_by ?? yaSalio ?? commissionFileProblem(registro, context.root), launchable = blocked_by === null;
+    return emit(stdout, { ok: true, task: taskId, ...renderTaskCommission(context.artifact, taskId), codex_task_name: agentTaskName(context.artifact.id, taskId), ...(encargo ? { terminal_prompt: commissionPrompt(resolve(context.root, encargo)) } : {}), launchable, launch_blocked_by: blocked_by });
   }
 
   if (sub === "confirm-delivery") {
@@ -555,6 +788,11 @@ async function execute(sub, flags, stdout) {
     return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
   }
 
+  if (sub === "arbitrate") {
+    const artifact = arbitrateRetry(context.artifact, payload);
+    await persist(context, artifact);
+    return emit(stdout, { ok: true, task: recordOf(artifact, artifact.retry_stop.task_id), retry_stop: artifact.retry_stop });
+  }
   if (sub === "retry-search") {
     const artifact = recordRetrySearch(context.artifact, payload);
     await persist(context, artifact);
@@ -624,14 +862,12 @@ async function execute(sub, flags, stdout) {
   }
 
   if (sub === "trace") {
-    if (["closed", "cancelled"].includes(context.artifact.state)) throw new Error("cannot change a terminal operation");
     const artifact = recordInteractionTrace(context.artifact, payload.events);
     await persist(context, artifact);
     return emit(stdout, { ok: true, id: context.id, state: artifact.state, interaction_events: artifact.interaction_trace.length });
   }
 
   if (sub === "self-report") {
-    if (["closed", "cancelled"].includes(context.artifact.state)) throw new Error("cannot change a terminal operation");
     if (!Object.hasOwn(payload, "report")) throw new Error("self-report needs an explicit report field; leave it absent when the user has not declared one");
     const artifact = recordSelfReport(context.artifact, payload.report);
     await persist(context, artifact);
@@ -646,11 +882,6 @@ async function execute(sub, flags, stdout) {
 
   if (sub === "review") {
     const taskId = requiredTask(flags);
-    if (payload.advisorRoute?.available !== true || payload.advisorRoute?.tool !== "decide" || !present(payload.advisorRoute?.observedBy)) {
-      const blocked = blockReviewTask(context.artifact, taskId);
-      await persist(context, blocked);
-      throw new Error(`review blocked: coordinator has not observed the host Advisor tool decide; task ${taskId} is durably blocked, then receive ${taskId} again after the tool is observed`);
-    }
     const artifact = reviewTask(context.artifact, taskId, payload);
     await persist(context, artifact);
     return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
@@ -661,18 +892,21 @@ async function execute(sub, flags, stdout) {
     const task = recordOf(context.artifact, taskId);
     if (task.state !== "reviewed") throw new Error("verify needs a reviewed task before executing any check");
     const executor = task.executor?.by ?? task.declared_route?.by ?? "";
-    if (!payload.verifier || String(payload.verifier).trim().toLowerCase() === String(executor).trim().toLowerCase()) throw new Error("verification must be independent");
-    const evidence = task.final_output || !payload.evidence?.execution_receipt
-      ? await executeVerification(context.artifact, taskId, { root: context.root })
-      : payload.evidence;
+    if (!String(payload.verifier ?? "").trim()) throw new Error("verification needs a verifier: who will read and judge");
+    if (String(payload.verifier).trim().toLowerCase() === String(executor).trim().toLowerCase()) throw new Error("verification must be independent");
+    if (payload.prepare === true) {
+      const { artifact, prepared } = prepareHostVerification(context.artifact, taskId, { root: context.root, verifier: payload.verifier });
+      await persist(context, artifact);
+      return emit(stdout, { ok: true, task: taskId, prepared, launch_prompt: commissionPrompt(resolve(context.root, prepared.commission_path)), codex_task_name: verifierName(context.artifact.id, taskId), next_action: "launch another agent whose whole prompt is launch_prompt, copied as is (in Codex, a subagent named codex_task_name: it gets the commission when it starts); when it has written its verdict, run operation verify with the same verifier" });
+    }
+    const evidence = payload.evidence?.execution_receipt && !task.final_output ? payload.evidence
+      : task.verification_request && payload.prepare !== false ? executeHostVerification(context.artifact, taskId, { root: context.root, verifier: payload.verifier })
+        : await executeVerification(context.artifact, taskId, { root: context.root });
     const execution = assertExecuted(context.artifact, task, evidence, { requirePass: false });
     if (execution.passed !== true) {
-      const rejectedTask = { ...task, state: "reviewed", verification: {
-        by: payload.verifier, executed: true, observed: true, passed: false, evidence,
-        execution, independence: "labels_only", at: new Date().toISOString(),
-      } };
-      await persist(context, { ...context.artifact, tasks: context.artifact.tasks.map(item => item.id === taskId ? rejectedTask : item) });
-      emit(stdout, { ok: false, task: rejectedTask, next_action: "correct the result, receive it again, review it, then run verify", reason: "executed verification rejected the result" });
+      const rejected = rejectVerification(context.artifact, taskId, { verifier: payload.verifier, evidence, execution });
+      await persist(context, rejected);
+      emit(stdout, { ok: false, task: recordOf(rejected, taskId), next_action: "correct the result, receive it again, review it, then run verify", reason: "executed verification rejected the result" });
       return 1;
     }
     const artifact = verifyTask(context.artifact, taskId, { verifier: payload.verifier, observed: true, evidence });
@@ -680,6 +914,12 @@ async function execute(sub, flags, stdout) {
     return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
   }
 
+  if (sub === "reopen") {
+    const taskId = requiredTask(flags);
+    const artifact = reopenTask(context.artifact, taskId, payload);
+    await persist(context, artifact);
+    return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
+  }
   if (sub === "integrate") {
     const taskId = requiredTask(flags);
     const artifact = integrateTask(context.artifact, taskId, payload);
@@ -687,10 +927,37 @@ async function execute(sub, flags, stdout) {
     return emit(stdout, { ok: true, task: recordOf(artifact, taskId) });
   }
 
+  // Cerrar archiva la hoja junto con la operación (2.6.2, criterio A-18): la mueve a la carpeta que ya usa `compact`. Primero se
+  // guarda el cierre y después se mueve la hoja: si archivar falla (ya hay una hoja archivada con ese nombre, o la carpeta no se
+  // puede escribir), el cierre ya guardado no se pierde ni se deshace, el comando termina bien y dice que la hoja quedó donde estaba,
+  // por qué y adónde iba. Una operación sin hoja se cierra como siempre, sin mencionarla.
   if (sub === "close") {
-    const artifact = closeOperation(context.artifact, { verification: payload.verification, root: context.root });
+    const artifact = closeOperation(context.artifact, { verification: payload.verification, perturbation_effects: payload.perturbation_effects ?? [], root: context.root, archived: loadArchivedTasks(operationStatePath(context.root, context.id).file, context.artifact), hookLog: hookLinesFor(context.artifact, context.root, readHookLog({ limit: Infinity }), { rootOf: treeRoot }) });
     await persist(context, artifact);
-    return emit(stdout, { ok: true, id: context.id, state: artifact.state });
+    // Cada carta y chispa con lo que se dijo de ella: lo que nadie nombró queda `not_observed`, y quien cierra lo ve aquí.
+    return emit(stdout, { ok: true, id: context.id, state: artifact.state, completion: artifact.verification.completion, perturbations: artifact.verification.closure.perturbations.map(({ ref, effect }) => ({ ref, effect })), ...archivedSheet(context, sub, "cerrada") });
+  }
+
+  if (sub === "count") {
+    if (["closed", "cancelled"].includes(context.artifact.state)) {
+      const count = storedCount(context.artifact);
+      return emit(stdout, { ok: true, id: context.id, count, ...(count ? {} : { note: `la operación terminó antes de que el kit guardara el conteo` }) });
+    }
+    return emit(stdout, { ok: true, id: context.id, count: closureCount(context.artifact, { archived: loadArchivedTasks(operationStatePath(context.root, context.id).file, context.artifact), hookLog: hookLinesFor(context.artifact, context.root, readHookLog({ limit: Infinity }), { rootOf: treeRoot }) }) });
+  }
+
+  // Archivar escribe un archivo antes de tocar el bloque: unos datos cambiados a mano se ven primero.
+  if (sub === "compact" && payload.apply === true) {
+    const editada = handEdited(context.root).find(({ id, data }) => id === context.id && !data);
+    if (editada) throw new Error(handEditedReason(editada));
+  }
+  if (sub === "compact" && ["closed", "cancelled"].includes(context.artifact.state)) {
+    if (payload.apply !== true) return emit(stdout, { ok: true, applied: false, operation: context.id, next: "la operación terminó: repite con {\"apply\":true} para archivarla entera" });
+    const prepared = prepareOperationArchive(context.artifact);
+    const archive = await writeArchive(context, prepared.name, prepared.document, (text) => isDeepStrictEqual(JSON.parse(text).artifact, context.artifact));
+    await replaceBlockWithArchiveLine(context.root, context.artifact, archive);
+    context.track.changed = context.track.ended = true;
+    return emit(stdout, { ok: true, applied: true, operation: context.id, archive });
   }
 
   if (sub === "compact") {
@@ -699,23 +966,43 @@ async function execute(sub, flags, stdout) {
     if (!prepared.document || payload.apply !== true) {
       return emit(stdout, { ok: true, applied: false, ...summary, next: prepared.document ? "repite con {\"apply\":true} para archivar" : "no hay tareas por archivar" });
     }
-    const { text, sha256 } = serializeArchive(prepared.document);
-    const folder = join(dirname(operationStatePath(context.root, context.id).file), ARCHIVE_DIRECTORY);
-    const name = `${context.id}-${prepared.document.archived_at.replace(/[:.]/g, "-")}.json`;
-    await mkdir(folder, { recursive: true });
-    await writeFile(join(folder, name), text, { flag: "wx" });
-    // El archivo se relee antes de quitar nada de la operación: sin copia verificada, no se poda.
-    const back = createHash("sha256").update(await readFile(join(folder, name), "utf8")).digest("hex");
-    if (back !== sha256) throw new Error(`archive ${name} did not read back with the same sha256; nothing was removed from the operation`);
-    const artifact = applyCompaction(context.artifact, { moved: prepared.moved, file: `${ARCHIVE_DIRECTORY}/${name}`, sha256, at: prepared.document.archived_at });
-    await persist(context, artifact);
-    return emit(stdout, { ok: true, applied: true, ...summary, archive: { file: `${ARCHIVE_DIRECTORY}/${name}`, sha256 } });
+    const archive = await writeArchive(context, `${context.id}-${prepared.document.archived_at.replace(/[:.]/g, "-")}.json`, prepared.document);
+    await persist(context, applyCompaction(context.artifact, { moved: prepared.moved, ...archive, at: prepared.document.archived_at }));
+    return emit(stdout, { ok: true, applied: true, ...summary, archive });
+  }
+
+  // La hoja no pasa por `persist`: es un archivo aparte, junto al de operaciones, y escribirla no cambia el estado de la operación.
+  // Sin carga se muestra, con el marcador derivado del estado recién leído. Un rechazo sube como error: `{ ok: false, error }` y código 1.
+  // Al escribir, un criterio pesado no se rechaza: la respuesta dice cuánto pesa cada sección (`criterion`, `notes`) y, por host, qué
+  // piezas se exigirían tras compactar en vez de entregarse (`reopen`), con la misma decisión que usa la reapertura.
+  if (sub === "sheet") {
+    if (!present(flags.json) && !present(flags.file)) return emit(stdout, { ok: true, text: renderSheet(context.root, context.id, context.artifact) });
+    const written = writeSheet(context.root, context.id, payload, { artifact: context.artifact });
+    if (track) track.changed = true;
+    // Se carga aquí y no al principio: solo este subcomando lo usa, y el resto de la CLI no tiene por qué cargar los hooks de apertura.
+    const { HOST_CAPACITY_BYTES, buildReopen } = await import("../hooks/reopen-payload.mjs");
+    const reopen = Object.entries(HOST_CAPACITY_BYTES).map(([host, capacityBytes]) => {
+      const decided = buildReopen({ root: context.root, host, capacityBytes, operation: context.id });
+      const pieces = decided.require.filter((piece) => piece.kind === "sheet" || piece.kind === "section").map((piece) => (piece.kind === "sheet" ? "hoja" : piece.pointer));
+      return { host, capacityBytes, required: decided.operation === context.id ? [...new Set(pieces)] : null };
+    });
+    return emit(stdout, { ok: true, ...written, reopen, reopenNote: "Lo que se exigiría leer tras compactar en cada host, contra su capacidad medida (0: sin medir, se exige todo). El aviso suma su encabezado: en el límite puede exigirse una pieza más. null: no se pudo estimar desde esta raíz." });
+  }
+
+  // La sesión dice qué operación sirve, en vez de que el kit lo deduzca. No escribe en la operación: mueve la marca de la sesión.
+  if (sub === "current") {
+    assertNotTerminal(context.artifact);
+    if (track) track.changed = true;
+    const { sessionIdFromEnv } = await import("../hooks/lore-state.mjs");
+    let sheet = null;
+    try { sheet = renderSheet(context.root, context.id, context.artifact); } catch { /* sin hoja, o dañada: se dice con null */ }
+    return emit(stdout, { ok: true, id: context.id, state: context.artifact.state, sheet, ...(sessionIdFromEnv(track?.env ?? process.env) === null ? { note: "este host no le dice su sesión a la CLI: tras compactar, el kit busca este comando en el registro de la sesión" } : {}) });
   }
 
   if (sub === "status") {
     const ahora = Date.now();
     const muros = murosDeVencimiento(context.artifact.tasks ?? [], ahora);
-    const vencido = new Set(muros.map((m) => m.task));
+    const vencido = new Set(muros.filter((m) => m.kind !== "next_check").map((m) => m.task));
     // El `overdue` que se escribe al observar no se tira: es la vencida que alguien YA vio y nadie
     // consulto despues. El reloj no lo reemplaza, lo confirma —son la misma pregunta hecha por dos
     // caminos— y por eso la linea dice vencido con cualquiera de los dos.
@@ -743,10 +1030,12 @@ async function execute(sub, flags, stdout) {
         : "sin referencia";
       calibrationLines.push({ task: task.id, line });
     }
+    const editadas = handEdited(context.root).filter(({ id }) => id === context.id);
     return emit(stdout, {
       ok: true,
       id: context.id,
       state: context.artifact.state,
+      ...(editadas.length > 0 ? { hand_edited: editadas[0].data ? "view" : "data", warning: handEditedNotice(context.root, editadas) } : {}),
       tasks,
       calibrationLines,
       ...(Object.keys(measured).length > 0
@@ -766,7 +1055,7 @@ async function execute(sub, flags, stdout) {
 
   const verdict = await resumeOperation({ root: context.root, id: context.id });
   if (verdict.allowed && verdict.artifact.state === "paused") {
-    const artifact = transitionArtifact(verdict.artifact, { state: "running", note: "operacion reanudada desde FASES.md" });
+    const artifact = transitionArtifact(verdict.artifact, { state: "running", note: "operación reanudada" });
     await persist(context, artifact);
     return emit(stdout, {
       ok: true,
@@ -793,9 +1082,33 @@ function wallReceipt(wall) {
   };
 }
 
-export async function runOperationCli(argv = [], { stdout = process.stdout, stderr = process.stderr } = {}) {
+// Enmiendas 2 y 3 de la spec de la 2.6.2: cuando un comando que cambia la operación termina bien y encuentra en su entorno la sesión
+// del host, anota «esta sesión modificó esta operación» en el estado de sesión del kit, y la reapertura tras compactar lee esa marca
+// antes de mirar el registro. «Cambia la operación» es haber escrito su estado o su hoja: planificar, despachar, confirmar una
+// entrega, recibir, revisar, verificar, integrar, escribir la hoja, autorizar, pausar, reanudar una pausada y los demás que guardan.
+// La mueve también `current`, que es la sesión diciendo cuál sirve. No la mueve mirar (`status`, `prompt`, `sheet` sin carga, `entry`, un `resume` que solo responde, un `compact` sin aplicar), ni un
+// comando rechazado, ni un `--id` que no existe: ninguno de esos llega aquí. Cerrar o cancelar la operación quita la marca que la nombra.
+// La raíz es la de `--root`, que para un comando que terminó bien es la carpeta donde vive el archivo de operaciones: la misma que
+// resuelve la reapertura. Es una ayuda: sin sesión en el entorno no escribe nada, y si no puede escribir (o cargar el módulo de los
+// hooks) no dice nada y el comando ya terminó.
+async function markServedOperation(track, flags, env) {
+  try {
+    if (!present(flags.id) || !present(flags.root)) return;
+    const { clearServedOperation, sessionIdFromEnv, writeServedOperation } = await import("../hooks/lore-state.mjs");
+    const sessionId = sessionIdFromEnv(env);
+    if (sessionId === null) return;
+    if (track.ended) clearServedOperation(sessionId, resolve(flags.root), String(flags.id));
+    else writeServedOperation(sessionId, resolve(flags.root), String(flags.id));
+  } catch { /* la marca no frena la CLI */ }
+}
+
+export async function runOperationCli(argv = [], { stdout = process.stdout, stderr = process.stderr, env = process.env } = {}) {
   const list = Array.isArray(argv) ? argv.map((token) => String(token)) : [];
-  const sub = list.length > 0 && !list[0].startsWith("--") ? list[0] : null;
+  const sub = list.length > 0 && !list[0].startsWith("-") ? list[0] : null;
+  if (sub === "help" || list.includes("--help") || list.includes("-h")) {
+    stdout.write(`${operationHelp(sub === "help" ? list[1] : sub)}\n`);
+    return 0;
+  }
   if (sub === null || !COMMANDS.includes(sub)) {
     stderr.write(`${sub === null ? "operation needs a subcommand" : `unknown operation subcommand: ${sub}`}\n`);
     stderr.write(`${usage()}\n`);
@@ -805,8 +1118,13 @@ export async function runOperationCli(argv = [], { stdout = process.stdout, stde
     if (sub === "card" && !["offer", "answer", "arbitrate"].includes(list[1])) throw new Error("card needs offer, answer or arbitrate");
     const flags = parseFlags(list.slice(sub === "card" ? 2 : 1));
     if (sub === "card") flags.cardAction = list[1];
-    if (["entry", "recommend", "status", "capability", "trust", "effect-permission", "migrate"].includes(sub)) return await execute(sub, flags, stdout);
-    return await withOperationLock(requiredRoot(flags), () => execute(sub, flags, stdout));
+    const track = { changed: false, env };
+    const code = ["entry", "recommend", "status", "capability", "trust", "effect-permission", "migrate", "prompt", "count", "current"].includes(sub)
+      ? await execute(sub, flags, stdout, track)
+      : await withOperationLock(requiredRoot(flags), () => execute(sub, flags, stdout, track));
+    if (code === 0 && track.changed) await markServedOperation(track, flags, env);
+    if (typeof track.warning === "string") stderr.write(`${track.warning}\n`);
+    return code;
   } catch (error) {
     return fail(stdout, error, stderr);
   }

@@ -1,55 +1,15 @@
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, renameSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync, renameSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
-import { spawnSync } from "node:child_process";
+import { dirname, join, relative } from "node:path";
+import { spawn, spawnSync } from "node:child_process";
 import test from "node:test";
 
-import { installClaude, installCodex, installOpenCode, claudeCommands, claudePluginInstallPath, sameTree, replaceLocalEntry, recoverLocalEntry, replaceManagedPath } from "./installer.mjs";
-import { comandosOrdenados, ayudaDe, NO_VIAJA_EN_LA_ENTRADA_LOCAL } from "./skill-text.mjs";
-
-const makePackage = () => {
-  const root = mkdtempSync(join(tmpdir(), "lore-package-"));
-  writeFileSync(join(root, "package.json"), '{"name":"@andresanemic/lore-plugin","version":"2.0.0"}\n');
-  mkdirSync(join(root, ".codex-plugin"), { recursive: true });
-  mkdirSync(join(root, "skills", "use-lore"), { recursive: true });
-  mkdirSync(join(root, "hooks"), { recursive: true });
-  writeFileSync(join(root, ".codex-plugin", "plugin.json"), '{"name":"lore","version":"2.0.0"}');
-  writeFileSync(join(root, "skills", "use-lore", "SKILL.md"), "---\nname: use-lore\n---\n");
-  mkdirSync(join(root, "skills", "vespi", "core", "kernel"), { recursive: true });
-  writeFileSync(join(root, "skills", "vespi", "core", "kernel", "SOURCE.md"), "Fixed copy of the Vespi kernel **0.1.4** inside Lore Plugin **2.0.0**.\n");
-  writeFileSync(join(root, "hooks", "hooks.json"), '{"hooks":{}}');
-  // OpenCode carga `{plugin,plugins}/*.{ts,js}`: el adaptador y el núcleo que comparte
-  // viajan en el paquete, y un fixture que los omitiera certificaría un instalador que
-  // nunca instaló el hook — el defecto que este archivo ya persiguió una vez.
-  writeFileSync(join(root, "hooks", "opencode-plugin.js"), "export const LorePlugin = async () => ({})\n");
-  writeFileSync(join(root, "hooks", "session-opening-context.mjs"), "export const contextFor = () => '';\n");
-  writeFileSync(join(root, "hooks", "delegation-guard.mjs"), "export const guard = true;\n");
-  writeFileSync(join(root, "hooks", "delivery-observer.mjs"), "export const observer = true;\n");
-  writeFileSync(join(root, "hooks", "opencode-input.mjs"), "export const input = true;\n");
-  writeFileSync(join(root, "hooks", "lore-guard.mjs"), "export const classifyWrite = () => \"own\";\n");
-  writeFileSync(join(root, "hooks", "lore-state.mjs"), "export const snapshot = () => ({ fileCount: 0 });\n");
-  writeFileSync(join(root, "hooks", "lore-turno.mjs"), "export const marca = () => '[Lore Plugin]'; export const nivel = () => 'full';\n");
-  writeFileSync(join(root, "hooks", "opencode-statusline.tui.tsx"), "export default { id: 'lore-plugin.statusline', tui(api) { api.slots.register({ slots: { app_bottom: () => <text>[Lore Plugin]</text> } }); } };\n");
-  mkdirSync(join(root, "scripts"), { recursive: true });
-  writeFileSync(join(root, "scripts", "lore-plugin.mjs"), "// cli\n");
-  // La entrada local y su cadena son obligatorias desde RC7: sin ellas la instalación no
-  // procede, y un fixture que las omitiera certificaría un instalador que deja a la prosa
-  // mandando correr un comando que el host no tiene — el defecto que esta prueba persiguió.
-  writeFileSync(join(root, "scripts", "lore-cli.mjs"), "// local entry\n");
-  // La cadena local es «la entrada y todo lo que importa», y desde R4 la entrada importa la
-  // higiene de salida. Un fixture que la omitiera certificaria un instalador que copia una
-  // entrada con un import roto: el mismo defecto que esta lista de fixtures ya persiguió.
-  writeFileSync(join(root, "scripts", "hygiene.mjs"), "export const scanHygiene = () => ({ findings: [], coverage: [], notCovered: [] });\nexport const salidaHygiene = () => [];\n");
-  writeFileSync(join(root, "scripts", "installer.mjs"), "// installer\n");
-  mkdirSync(join(root, "skills", "use-lore", "scripts"), { recursive: true });
-  writeFileSync(join(root, "skills", "use-lore", "scripts", "acuerdo.mjs"), "export const acuerdo = {};\n");
-  // Y la puerta de entrada de la operacion, que `lore-turno.mjs` corre al abrir: entra en la
-  // cadena local porque no importa nada del kit, y sin ella el ejecutable local no arranca.
-  mkdirSync(join(root, "skills", "vespi", "core"), { recursive: true });
-  writeFileSync(join(root, "skills", "vespi", "core", "operation-state.mjs"), "export const piece = true;\n");
-  return root;
-};
+import { tomarTurno, installClaude, installCodex, installOpenCode, claudeCommands, claudePluginInstallPath, sameTree, replaceLocalEntry, recoverLocalEntry, replaceManagedPath, installLocalEntry, OPENCODE_PLUGIN } from "./installer.mjs";
+import { makePackage } from "../bench/paquete-de-prueba.mjs";
+import { comandosOrdenados, ayudaDe } from "./skill-text.mjs";
+import { DELEGADOS } from "./copia-completa.mjs";
 
 test("Codex instala el plugin y crea un marketplace personal válido", () => {
   const home = mkdtempSync(join(tmpdir(), "lore-home-"));
@@ -154,8 +114,7 @@ test("Codex recibe todo comando que la prosa de una skill ordena correr", () => 
     // ordena y que solo vive en la entrada de la vía npm es una promesa: no se resuelve
     // donde se la pide correr, y no escribe recibo. Verificado el 2026-10-04 con el bot de
     // Desarrollo Web —`save-to-lore` pedía `lore-plugin hygiene` y `lore-cli` no lo ofrecía.
-    if (NO_VIAJA_EN_LA_ENTRADA_LOCAL.has(comando)) continue;
-    for (const sub of [comando, ...subs]) {
+    for (const sub of DELEGADOS.includes(comando) ? [comando] : [comando, ...subs]) {
       assert.match(ayuda.local, new RegExp(`\\b${sub}\\b`),
         `la prosa ordena "${sub}" y la entrada local instalada no lo anuncia`);
     }
@@ -213,6 +172,7 @@ test("OpenCode reinstala las skills locales y verifica su digest", () => {
     name: "@andresanemic/lore-plugin",
     version: "2.0.0",
     kernelVersion: "0.1.4",
+    installed: { skills: ["save-to-lore", "use-lore", "vespi"], plugin: OPENCODE_PLUGIN, kit: true },
   });
 
   writeFileSync(join(result.skillsRoot, "use-lore", "SKILL.md"), "alterado\n");
@@ -286,18 +246,23 @@ test("OpenCode reinstala cuando el checkout paso de LF a CRLF y la copia instala
   );
 });
 
-test("OpenCode sigue negandose a reemplazar un TUI ajeno que cambio de verdad", (t) => {
-  // El relax de CR+LF no puede volver permisiva la comparacion: un TUI de otro que cambio de
-  // verdad sigue siendo un TUI de otro, y la negativa tiene que seguir siendo la misma.
+test("OpenCode reemplaza la marca de otra versión de Lore, y un archivo sin su identificador no (H4-03)", (t) => {
+  // El relax de CR+LF no puede volver permisiva la comparacion: un TUI de otro sigue siendo de otro.
   const home = mkdtempSync(join(tmpdir(), "lore-opencode-tui-ajeno-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const configRoot = join(home, ".config", "opencode");
   mkdirSync(join(configRoot, "plugins"), { recursive: true });
   const ajeno = readFileSync(join(makePackage(), "hooks", "opencode-statusline.tui.tsx"), "utf8")
     .replace("app_bottom", "app_top");
-  writeFileSync(join(configRoot, "plugins", "opencode-statusline.tui.tsx"), ajeno.replaceAll("\n", "\r\n"));
+  const marca = join(configRoot, "plugins", "opencode-statusline.tui.tsx");
+  const deOtro = ajeno.replace("lore-plugin.statusline", "otra.statusline").replaceAll("\n", "\r\n");
+  writeFileSync(marca, deOtro);
   assert.throws(() => installOpenCode({ home, packageRoot: makePackage() }), /Refusing to replace a different TUI plugin/);
-  assert.equal(readFileSync(join(configRoot, "plugins", "opencode-statusline.tui.tsx"), "utf8"), ajeno.replaceAll("\n", "\r\n"));
+  assert.equal(readFileSync(marca, "utf8"), deOtro);
+  for (const propia of [ajeno, ajeno.replaceAll("'", '"').replaceAll("\n", "\r\n")]) {
+    writeFileSync(marca, propia); const packageRoot = makePackage(); const r = installOpenCode({ home, packageRoot });
+    assert.equal(r.verified, true); assert.equal(readFileSync(marca, "utf8"), readFileSync(join(packageRoot, "hooks", "opencode-statusline.tui.tsx"), "utf8"));
+  }
 });
 
 test("OpenCode instala la marca TUI en app_bottom y conserva su configuración y plugins", () => {
@@ -317,7 +282,7 @@ test("OpenCode instala la marca TUI en app_bottom y conserva su configuración y
   assert.equal(result.verified, true);
 });
 
-test("OpenCode TUI install is idempotent and refuses JSONC instead of shadowing it", () => {
+test("OpenCode TUI install is idempotent, and with JSONC it leaves the TUI alone and says so (H4-04)", () => {
   const home = mkdtempSync(join(tmpdir(), "lore-opencode-tui-idempotent-"));
   const packageRoot = makePackage();
   installOpenCode({ home, packageRoot });
@@ -325,20 +290,24 @@ test("OpenCode TUI install is idempotent and refuses JSONC instead of shadowing 
   const configPath = join(home, ".config", "opencode", "tui.json");
   assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).plugin, ["./plugins/opencode-statusline.tui.tsx"]);
   writeFileSync(join(home, ".config", "opencode", "tui.jsonc"), '{ "plugin": ["./plugins/foreign.tsx"] }\n');
-  assert.throws(() => installOpenCode({ home, packageRoot }), /tui\.jsonc exists/);
+  const r = installOpenCode({ home, packageRoot });
+  assert.equal(r.verified, true); assert.equal(r.tui.installed, false); assert.match(r.tui.motivo, /tui\.jsonc/);
   assert.deepEqual(JSON.parse(readFileSync(configPath, "utf8")).plugin, ["./plugins/opencode-statusline.tui.tsx"]);
 });
 
-test("OpenCode rejects unsupported TUI config before changing host files", () => {
+test("OpenCode con tui.jsonc instala skills, adaptador y entrada local, y no toca la TUI (H4-04)", () => {
   const home = mkdtempSync(join(tmpdir(), "lore-opencode-jsonc-"));
   const configRoot = join(home, ".config", "opencode");
   mkdirSync(join(configRoot, "plugin"), { recursive: true });
   writeFileSync(join(configRoot, "plugin", "foreign.mjs"), "foreign plugin\n");
-  writeFileSync(join(configRoot, "tui.jsonc"), '{ "plugin": ["./plugins/foreign.tsx"] }\n');
-  const packageRoot = makePackage();
-  assert.throws(() => installOpenCode({ home, packageRoot }), /tui\.jsonc exists/);
-  assert.equal(existsSync(join(configRoot, "skills")), false);
-  assert.equal(existsSync(join(configRoot, "plugins")), false);
+  const jsonc = '{ "plugin": ["./plugins/foreign.tsx"] } // mío\n'; writeFileSync(join(configRoot, "tui.jsonc"), jsonc);
+  const r = installOpenCode({ home, packageRoot: makePackage() });
+  assert.equal(r.verified, true); assert.equal(r.tui.installed, false);
+  assert.equal(existsSync(join(configRoot, "skills", "use-lore", "SKILL.md")), true);
+  assert.equal(existsSync(join(configRoot, "plugin", "opencode-plugin.js")), true);
+  assert.equal(existsSync(join(home, ".lore-plugin", "entry", "opencode", "package.json")), true);
+  for (const nada of ["plugins", "tui.json"]) assert.equal(existsSync(join(configRoot, nada)), false, nada);
+  assert.equal(readFileSync(join(configRoot, "tui.jsonc"), "utf8"), jsonc);
   assert.equal(readFileSync(join(configRoot, "plugin", "foreign.mjs"), "utf8"), "foreign plugin\n");
 });
 
@@ -580,4 +549,84 @@ test("el instalador ejecuta el shim de Codex en Windows sin DEP0190", { skip: pr
     assert.match(result.stdout, /SHIM: plugin add lore@personal/);
     assert.doesNotMatch(result.stderr, /DEP0190/);
   } finally { rmSync(bin, { recursive: true, force: true }); }
+});
+
+test("dos instalaciones a la vez en el mismo host: la segunda espera y las dos terminan bien", async (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-turno-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const cli = join(import.meta.dirname, "lore-plugin.mjs"), env = { ...process.env, HOME: home, USERPROFILE: home, CODEX_HOME: join(home, ".codex") };
+  const corre = () => new Promise((listo) => { let salida = ""; const hijo = spawn(process.execPath, [cli, "install", "--target", "opencode"], { env }); for (const flujo of [hijo.stdout, hijo.stderr]) flujo.on("data", (parte) => { salida += parte; }); hijo.on("close", (codigo) => listo({ codigo, salida })); });
+  const juntas = await Promise.all([corre(), corre(), corre()]);
+  assert.deepEqual(juntas.map(({ codigo }) => codigo), [0, 0, 0], juntas.map(({ salida }) => salida).join("\n---\n"));
+  assert.ok(juntas.some(({ salida }) => /waiting for it to finish/.test(salida))); assert.equal(existsSync(join(home, ".lore-plugin", "install.lock")), false, "el turno se suelta");
+});
+
+test("el turno de un proceso que ya no existe no retiene; el de uno vivo se respeta y se nombra", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-turno-")), ruta = join(home, ".lore-plugin", "install.lock"); t.after(() => rmSync(home, { recursive: true, force: true })); mkdirSync(join(home, ".lore-plugin"));
+  const muerto = spawnSync(process.execPath, ["-e", ""]).pid, hace = (ms) => { const cuando = new Date(Date.now() - ms); utimesSync(ruta, cuando, cuando); };
+  writeFileSync(ruta, String(muerto)); hace(5_000); const soltar = tomarTurno({ home, espera: 0 }); assert.equal(readFileSync(ruta, "utf8"), String(process.pid));
+  assert.throws(() => tomarTurno({ home, espera: 0 }), new RegExp(`process ${process.pid}\\) is still running`)); assert.equal(readFileSync(ruta, "utf8"), String(process.pid));
+  soltar(); assert.equal(existsSync(ruta), false);
+  writeFileSync(ruta, String(process.ppid)); soltar(); assert.equal(existsSync(ruta), true, "no suelta el de otro"); hace(16 * 60_000); tomarTurno({ home, espera: 0 })();
+});
+
+test("un turno con fecha en el futuro no retiene", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-turno-")), carpeta = join(home, ".lore-plugin"), ruta = join(carpeta, "install.lock"); t.after(() => rmSync(home, { recursive: true, force: true })); mkdirSync(carpeta);
+  const muerto = spawnSync(process.execPath, ["-e", ""]).pid; for (const minutos of [5, 180]) { const luego = new Date(Date.now() + minutos * 60_000); writeFileSync(ruta, String(muerto)); utimesSync(ruta, luego, luego); tomarTurno({ home, espera: 0 })(); }
+  assert.deepEqual(readdirSync(carpeta), [], "no quedan restos del turno apartado");
+});
+
+test("un turno recién creado y vacío, o de un proceso que no se deja consultar, es de otro y se respeta", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-turno-")), ruta = join(home, ".lore-plugin", "install.lock"); t.after(() => rmSync(home, { recursive: true, force: true })); mkdirSync(join(home, ".lore-plugin"));
+  writeFileSync(ruta, ""); assert.throws(() => tomarTurno({ home, espera: 0 }), /process unknown\) is still running/); assert.equal(existsSync(ruta), true);
+  writeFileSync(ruta, "4242"); const antes = new Date(Date.now() - 60_000); utimesSync(ruta, antes, antes);
+  t.mock.method(process, "kill", () => { throw Object.assign(new Error("no se deja"), { code: "EPERM" }); }); assert.throws(() => tomarTurno({ home, espera: 0 }), /process 4242\) is still running/); assert.equal(readFileSync(ruta, "utf8"), "4242");
+});
+
+test("un turno que no trae un número se aparta y no deja la instalación dando vueltas", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-turno-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, ".lore-plugin", "install.lock"); mkdirSync(dirname(ruta), { recursive: true });
+  for (const texto of ["hola", "12 abc", "\0\0\0\0"]) for (const hace of [5_000, 3_600_000]) {
+    writeFileSync(ruta, texto); const antes = new Date(Date.now() - hace); utimesSync(ruta, antes, antes);
+    const inicio = performance.now(), soltar = tomarTurno({ home, espera: 0 }); assert.ok(performance.now() - inicio < 2_000, JSON.stringify(texto)); assert.equal(readFileSync(ruta, "utf8"), String(process.pid)); soltar();
+  }
+});
+test("lo que dejó una instalación cortada se limpia en la siguiente; una transacción y lo reciente, no", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-restos-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const staging = join(home, ".lore-plugin", "staging"), viejo = new Date(Date.now() - 3_600_000);
+  for (const nombre of ["claude-0123456789ab", "opencode-kit-0123456789ab", "opencode-skills-0123456789ab", "codex-pick-0123456789ab", "codex-managed-0123456789ab", "claude-ffffffffffff"]) { mkdirSync(join(staging, nombre), { recursive: true }); if (!nombre.includes("fff")) utimesSync(join(staging, nombre), viejo, viejo); }
+  installLocalEntry({ home, packageRoot: join(import.meta.dirname, ".."), host: "claude" });
+  assert.deepEqual(readdirSync(staging).filter((n) => /^(?:claude|codex)-/.test(n) && !n.endsWith("transaction")).sort(), ["claude-ffffffffffff", "codex-managed-0123456789ab"]);
+});
+test("la marca de quien murió retirando un turno se quita al rato, también con la fecha adelantada", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "lore-marca-")); t.after(() => rmSync(home, { recursive: true, force: true })); const ruta = join(home, ".lore-plugin", "install.lock"); mkdirSync(dirname(ruta), { recursive: true });
+  for (const minutos of [-2, 60]) { const cuando = new Date(Date.now() + minutos * 60_000), viejo = new Date(Date.now() - 60_000); writeFileSync(ruta, "999999"); utimesSync(ruta, viejo, viejo); writeFileSync(`${ruta}.limpia`, "999999"); utimesSync(`${ruta}.limpia`, cuando, cuando); tomarTurno({ home, espera: 0 })(); assert.equal(existsSync(`${ruta}.limpia`), false); }
+});
+test("tres procesos ante un turno abandonado entran de a uno, y ninguno falla por el que se está soltando", async (t) => {
+  // En Windows, la ruta real de un archivo que se está borrando es una interna del disco: así se vio fallar el 2026-12-24.
+  const home = mkdtempSync(join(tmpdir(), "lore-carrera-")); t.after(() => rmSync(home, { recursive: true, force: true }));
+  const ruta = join(home, ".lore-plugin", "install.lock"); mkdirSync(dirname(ruta), { recursive: true });
+  const codigo = `import { appendFileSync, existsSync, rmSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { tomarTurno } from ${JSON.stringify(new URL("./installer.mjs", import.meta.url).href)};
+    const home = process.argv[1], dentro = join(home, "dentro"); console.log("listo");
+    process.stdin.on("data", () => { try { const soltar = tomarTurno({ home, espera: 20_000 }); if (existsSync(dentro)) appendFileSync(join(home, "choque"), "x"); writeFileSync(dentro, "1"); rmSync(dentro, { force: true }); soltar(); console.log("hecho"); } catch (error) { console.log("falló " + error.message); } });`;
+  const hijos = [1, 2, 3].map(() => spawn(process.execPath, ["--input-type=module", "-e", codigo, home], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true })); t.after(() => { for (const h of hijos) h.kill(); });
+  const oye = (h) => new Promise((listo) => h.stdout.once("data", (d) => listo(String(d).trim()))); await Promise.all(hijos.map(oye));
+  for (let i = 0; i < 30; i += 1) {
+    writeFileSync(ruta, "999999"); const antes = new Date(Date.now() - 60_000); utimesSync(ruta, antes, antes);
+    const dicen = hijos.map(oye); for (const h of hijos) h.stdin.write("x"); assert.deepEqual(await Promise.all(dicen), ["hecho", "hecho", "hecho"], `vuelta ${i}`);
+  }
+  assert.equal(existsSync(join(home, "choque")), false); assert.equal(existsSync(ruta), false);
+});
+
+test("copyTree copia a una ruta con tildes, reemplaza lo que hay y respeta el filtro; el instalador no usa cpSync", async (t) => {
+  const { copyTree } = await import("./installer.mjs");
+  const casa = join(mkdtempSync(join(tmpdir(), "copia-")), "José Ñandú é"); t.after(() => rmSync(dirname(casa), { recursive: true, force: true }));
+  const de = join(casa, "de"), a = join(casa, "a", "copia"); mkdirSync(join(de, "sub"), { recursive: true });
+  writeFileSync(join(de, "uno.txt"), "nuevo"); writeFileSync(join(de, "sub", "dos.txt"), "2"); writeFileSync(join(de, "x.test.mjs"), "no");
+  mkdirSync(a, { recursive: true }); writeFileSync(join(a, "uno.txt"), "viejo"); writeFileSync(join(a, "queda.txt"), "q");
+  copyTree(de, a, { recursive: true, filter: (path) => !path.endsWith(".test.mjs") });
+  assert.deepEqual(readdirSync(a).sort(), ["queda.txt", "sub", "uno.txt"]); assert.equal(readFileSync(join(a, "uno.txt"), "utf8"), "nuevo"); assert.equal(readFileSync(join(a, "sub", "dos.txt"), "utf8"), "2");
+  assert.deepEqual(readdirSync(dirname(casa)), ["José Ñandú é"], "no deja otra carpeta con el nombre corrupto");
+  copyTree(join(de, "uno.txt"), join(casa, "b", "uno.txt")); assert.equal(readFileSync(join(casa, "b", "uno.txt"), "utf8"), "nuevo"); assert.throws(() => copyTree(de, join(casa, "c")), /recursive/);
+  // En Node 22 con Windows, `cpSync` estropea estas rutas; con otra versión nadie lo vería, así que se mira también el código.
+  assert.doesNotMatch(readFileSync(new URL("./installer.mjs", import.meta.url), "utf8").replace(/^\s*\/\/.*$/gm, ""), /\bcpSync\b/);
 });

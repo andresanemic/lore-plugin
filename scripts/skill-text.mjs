@@ -60,11 +60,8 @@ export function skillFiles(root, name) {
 // instala cada host. La prosa puede nombrar cualquiera de las dos, y lo que se afirma es que
 // el comando ordenado exista en lo INSTALADO, no cuál de los dos nombres usa la frase.
 //
-// Vuelve como mapa `comando -> [subcomandos]`, y no como una lista plana de palabras, porque
-// la exención se declara por comando y arrastra a sus subcomandos: `crystallize` no viaja y
-// entonces `pack` y `extract` tampoco, que es lo que pasa. Aplanar la lista obligaría a
-// exentar cada subcomando por su cuenta, y una lista de exenciones larga es una lista que
-// nadie lee.
+// Vuelve como mapa `comando -> [subcomandos]`, y no como una lista plana de palabras: lo que la
+// entrada local delega lo anuncia por su comando, y sus subcomandos los explica la copia completa.
 //
 // Vive acá y no en una prueba porque hay dos guardas que lo necesitan —la que mira las
 // entradas instaladas y la que mira las del repo— y dos extractores serían dos verdades
@@ -81,37 +78,28 @@ export function comandosOrdenados(root) {
     const name = String(entry);
     if (!name.endsWith(".md")) continue;
     const prosa = read(join(skills, name));
-    for (const [, comando, sub] of prosa.matchAll(/(?:lore-plugin|lore-cli)\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/g)) {
+    for (const [, comando, sub] of prosa.matchAll(/(?:lore-plugin|lore-cli|"\$(?:env:)?LORE_CLI")\s+([a-z][a-z-]*)(?:\s+([a-z][a-z-]*))?/g)) {
       agregar(comando, sub);
     }
   }
   return pares;
 }
 
+/** Las órdenes que no corren como están escritas: el nombre desnudo del programa, que un plugin no pone en el PATH, y las rutas
+ *  relativas al kit. No cuentan los comentarios, los textos de uso ni `node "…/lore-plugin.mjs" …`. */
+export function ordenesDesnudas(texto, { codigo = false } = {}) {
+  const lineas = texto.split(/\r?\n/).filter((linea) => !(codigo && /^\s*(?:\/\/|\/?\*)/.test(linea)) && !/Usage: |^\s*(?:console\.log\()?["`] {7}lore-(?:plugin|cli) /.test(linea));
+  return lineas.flatMap((linea) => [
+    ...(linea.match(/(?<![\w./-])lore-plugin (?:install|doctor|statusline|nivel|crystallize|hygiene|vigilante|fases|operation|opencode-permissions|opencode-sandbox|mycelium|evidencia|nota|destino|acuerdo)\b/g) ?? []),
+    ...(linea.match(/node (?:scripts|skills)\/[\w/.-]+\.mjs/g) ?? []), ...(linea.match(/<ruta-del-kit>/g) ?? []),
+  ]);
+}
+
 // Lo que una entrada ANUNCIA: su `--help`. No se lee el archivo buscando el token, porque en
-// el archivo la palabra aparece también en los comentarios —`crystallize` está en el encabezado
-// de `lore-cli.mjs` justamente para explicar por qué NO viaja— y una guarda que busca
+// el archivo la palabra aparece también en los comentarios, y una guarda que busca
 // substrings no distingue código de explicación. La fricción se encontró leyendo la ayuda, así
 // que la guarda mira la ayuda: es la superficie que la persona ve antes de correr nada.
 export function ayudaDe(entrada) {
   const r = spawnSync(process.execPath, [entrada, "--help"], { encoding: "utf8" });
   return String(r.stdout ?? "") + String(r.stderr ?? "");
 }
-
-
-// Los que la entrada local NO ofrece, cada uno con su razón. Una lista sin razón es una
-// exención silenciosa, y una exención silenciosa es el defecto con otra forma: por eso la
-// prueba exige que cada razón esté escrita y que la exención no se quede vieja.
-//
-// Y son tres, por tres razones distintas, que es lo que hace que la lista sea corta:
-// `crystallize` lanza `skills/transmute-lore/scripts/crystallize.mjs`, que no viaja en una
-// cadena corta; `opencode-permissions` y `opencode-sandbox` escriben la configuración del
-// host, y la entrada local es de solo lectura por lo que hace MYCELIUM. Lo que no hace
-// ninguna de las dos es offering una capacidad que no trae.
-export const NO_VIAJA_EN_LA_ENTRADA_LOCAL = new Map([
-  ["doctor", "reads the full Codex plugin install; it is not part of the minimal local CLI"],
-  ["crystallize", "shells out to skills/transmute-lore/scripts/crystallize.mjs, which does not travel in a short chain"],
-  ["opencode-permissions", "writes the host's OpenCode config; the local entry stays read-only"],
-  ["opencode-sandbox", "writes the host's OpenCode config; the local entry stays read-only"],
-  ["operation", "writes the operation state in FASES.md and loads the coordinator and kernel, which do not travel in the read-only short chain"],
-]);

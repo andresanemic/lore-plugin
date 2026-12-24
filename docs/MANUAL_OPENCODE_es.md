@@ -1,11 +1,11 @@
 # LORE PLUGIN · SETUP MULTIPROVEEDOR
 
-**Borrador de publicación 2.5.3.** Los comandos públicos que nombran `v2.5.3` requieren su tag publicado. Este recorrido no se repitió en todos los hosts para 2.5.3. La evidencia de entrega del método cubre al trabajador del kit en Claude Code con hooks recibidos; no acredita entrega en OpenCode, Codex, advisor o daimon ni un efecto conductual causal. El kit fija once módulos del kernel 0.1.8 en el commit `77bceb0582aa021320c4632bee590a76ef7a6646`. Publicar requiere aprobación explícita de Andrés. [Alcance y límites del corte](./RELEASE_2.5.3.md).
+**Manual de Lore Plugin 2.6.2.** Los comandos y las rutas se revisaron contra el instalador de esta versión. El recorrido completo, desde una máquina nueva, no se ha repetido con ella. [Qué cambió en esta versión](./RELEASE_2.6.2.md).
 
 # De una máquina nueva al primer proyecto con criterio portable
 
 **Versión de campo 0.2 · Windows x64 · Redacción: 2026-10-06**  
-**Lore Plugin 2.5.3 (corte local, aún sin publicar) con el kernel de Vespi fijado en 0.1.8.** Las interfaces, los modelos gratuitos y los mecanismos de instalación cambian. Verifica las fuentes antes de seguir el recorrido.
+**Lore Plugin 2.6.2, con el kernel de Vespi fijado en 0.1.8.** Las interfaces, los modelos gratuitos y los mecanismos de instalación cambian. Verifica las fuentes antes de seguir el recorrido.
 
 ## La idea
 
@@ -16,7 +16,7 @@ Lore Plugin conserva criterio ganado entre agentes y modelos. El modelo cambia; 
 ## Mapa del sistema
 
 ```text
-              MODELO GRATUITO DE OPENCODE ZEN
+               MODELO GRATUITO EN OPENCODE
                             │
                             ▼
                          OpenCode ─────── Claude Code
@@ -43,12 +43,12 @@ Codex puede sumarse como otro host. Vespi coordina operaciones acotadas bajo aut
 | Pieza | En este recorrido | Función |
 |---|---|---|
 | OpenCode | Necesario | Primer host y casa visual del recorrido |
-| Un modelo gratis o Contributor de OpenCode Zen | Necesario para el bootstrap | Ayudar a preparar el entorno |
+| Un modelo gratis o Contributor en OpenCode | Necesario para el bootstrap | Ayudar a preparar el entorno |
 | Git | Necesario | Control de versiones y descarga del kit |
 | VS Code | Recomendado | Editor convencional complementario |
 | Obsidian | Recomendado | Editor de notas opcional; no es requisito de Lore |
 | Superpowers | Recomendado | Complemento comunitario para trabajo de software |
-| Lore Plugin 2.5.3 | Necesario | Criterio portable, Áreas, Proyectos y Bots |
+| Lore Plugin 2.6.2 | Necesario | Criterio portable, Áreas, Proyectos y Bots |
 | Claude Code | Segunda jornada | Segundo host para el mismo proyecto |
 | Codex | Opcional | Otro host, si ya forma parte de tu flujo |
 | Node.js | Necesario para instalar desde el clon | Ejecutar el instalador del kit y su CLI local |
@@ -77,7 +77,7 @@ OpenCode abre, puedes crear una conversación y ves dónde seleccionar proveedor
 
 ### 2. Elegir un modelo de arranque
 
-En OpenCode, usa `/connect`, elige OpenCode Zen y completa la autenticación; luego consulta `/models`. Escoge un modelo marcado gratuito o Contributor. El catálogo rota, así que anota en `SETUP-LOG.md` el nombre exacto que muestra el selector y la fecha.
+En OpenCode, usa `/connect`, elige OpenCode e inicia sesión; luego consulta `/models`. Escoge un modelo marcado gratuito o Contributor. El catálogo rota, así que anota en `SETUP-LOG.md` el nombre exacto que muestra el selector y la fecha.
 
 Ejemplos vistos el 2026-09-15: Big Pickle, MiMo-V2.5 Free y Muse Spark 1.3 Contributor Free. Son referencias fechadas, no una lista vigente.
 
@@ -87,7 +87,7 @@ Ejemplos vistos el 2026-09-15: Big Pickle, MiMo-V2.5 Free y Muse Spark 1.3 Contr
 **Le decimos al agente:**
 
 ```text
-Ayúdame a conectar OpenCode Zen. Muéstrame los modelos que hoy aparezcan gratuitos o Contributor y espera mi elección. Anota el nombre exacto y la fecha en SETUP-LOG.md. No guardes credenciales.
+Ayúdame a conectar OpenCode. Muéstrame los modelos que hoy aparezcan gratuitos o Contributor y espera mi elección. Anota el nombre exacto y la fecha en SETUP-LOG.md. No guardes credenciales.
 ```
 
 **Puerta 2 — GREEN**
@@ -134,15 +134,16 @@ Después del reinicio, pide al agente que describa qué skills de Superpowers de
 
 ### 5. Instalar Lore Plugin en OpenCode
 
-En OpenCode, usa el instalador del kit desde un clon del repositorio. Necesitas Git y Node.js. El clon público usa la versión `v2.5.3`. Desde un clon local de esta rama:
+En OpenCode, usa el instalador del kit desde un clon del repositorio. Necesitas Git y Node.js. Después de clonar, usa el tag de la versión que quieres instalar:
 
 ```powershell
 git clone https://github.com/andresanemic/lore-plugin.git "$env:USERPROFILE\Tools\lore-plugin"
 Set-Location "$env:USERPROFILE\Tools\lore-plugin"
+git checkout v2.6.2
 node scripts/lore-plugin.mjs install --target opencode
 ```
 
-El instalador copia y verifica las skills, el hook, la marca TUI, `tui.json` y la CLI local. Reinicia OpenCode y revisa el resultado. No edites `opencode.jsonc` para descubrir el plugin local.
+El instalador copia y verifica las skills, el hook, la marca de estado, `tui.json`, el comando local en `~/.lore-plugin/entry/opencode/` y una copia completa del kit en `~/.lore-plugin/kit/opencode/`. Si usas `tui.jsonc`, no lo toca y deja fuera la marca de estado. La marca de estado funciona solo en OpenCode 1; OpenCode 2 no toma en cuenta esa entrada, y lo demás funciona. Reinicia el servicio de fondo de OpenCode con `opencode service restart`: sigue corriendo aunque cierres la ventana, y es el que carga el kit. Después vuelve a abrir OpenCode. Revisa el resultado. No edites `opencode.jsonc` para descubrir el plugin local.
 
 **Le decimos al agente:**
 
@@ -152,7 +153,7 @@ Instala Lore Plugin desde mi clon local con node scripts/lore-plugin.mjs install
 
 **Puerta 5 — GREEN: Lore instalado**
 
-Reinicia OpenCode. Pide al host que enumere sus skills de Lore sin ejecutar ninguna. Las ocho skills de Lore que debe traer el kit son `use-lore`, `brainstorming-lore`, `create-area`, `create-project`, `save-to-lore`, `transmute-lore`, `create-bot` y `stale-lore`. Además, 2.5.3 incluye la skill `vespi`, descrita en su sección. `obsidian-lore` no forma parte del kit. Comprueba las rutas, que no haya copias duplicadas y que la salida del instalador informe verificación correcta. Si aparece `obsidian-lore`, anota su ruta y confirma si es un residuo de otra instalación antes de quitarlo. Todavía no crees Lore: ése es el punto correcto para cerrar la primera jornada.
+Reinicia el servicio de fondo de OpenCode, como arriba. Pide al host que enumere sus skills de Lore sin ejecutar ninguna. El kit trae nueve skills: `use-lore`, `brainstorming-lore`, `create-area`, `create-project`, `create-bot`, `save-to-lore`, `transmute-lore`, `stale-lore` y `vespi`, descrita en su sección. `obsidian-lore` no forma parte del kit. Comprueba las rutas, que no haya copias duplicadas y que la salida del instalador informe verificación correcta. Si aparece `obsidian-lore`, anota su ruta y confirma si es un residuo de otra instalación antes de quitarlo. Todavía no crees Lore: ése es el punto correcto para cerrar la primera jornada.
 
 **Le decimos al agente:**
 
@@ -172,7 +173,7 @@ Claude Code es otro host y no hereda las skills de OpenCode. En Windows, usa el 
 Instala Claude Code en Windows con `irm https://claude.ai/install.ps1 | iex`. Explícame el comando y espera mi aprobación. No uses mis credenciales ni inicies sesión. Comprueba claude --version y claude doctor, registra el resultado y detente antes del login.
 ```
 
-Desde el mismo clon `v2.5.3` que usaste para OpenCode, ejecuta el instalador de Claude. Este comando llama al marketplace oficial de Claude Code, instala la CLI local del kit y conecta el indicador de estado. Depende de que la versión `v2.5.3` esté disponible en el repositorio público:
+Desde el mismo clon que usaste para OpenCode, ejecuta el instalador de Claude. Este comando agrega el marketplace de Lore Plugin en Claude Code, instala el plugin desde ahí y deja el comando local del kit y el indicador de estado. El plugin que instala es el del repositorio público, no el de tu clon:
 
 ```powershell
 node scripts/lore-plugin.mjs install --target claude
@@ -181,32 +182,32 @@ node scripts/lore-plugin.mjs install --target claude
 **Le decimos al agente:**
 
 ```text
-Ejecuta node scripts/lore-plugin.mjs install --target claude desde el clon `v2.5.3`. Antes de modificar nada, explica los comandos del marketplace y las rutas locales que tocarás. No uses mis credenciales. Abre una sesión nueva y confirma las ocho skills de Lore y vespi. No borres instalaciones existentes sin mostrarme sus rutas.
+Ejecuta node scripts/lore-plugin.mjs install --target claude desde mi clon. Antes de modificar nada, explica los comandos del marketplace y las rutas locales que tocarás. No uses mis credenciales. Abre una sesión nueva y confirma las nueve skills del kit. No borres instalaciones existentes sin mostrarme sus rutas.
 ```
 
 Abre una sesión nueva según indique Claude Code.
 
 **Puerta 6 — GREEN**
 
-Confirma que Claude Code inicia sesión y que el selector muestra las ocho skills de Lore y `vespi`. El marketplace carga el plugin; la CLI local y el indicador de estado son piezas aparte.
+Confirma que Claude Code inicia sesión y que el selector muestra las nueve skills del kit. El marketplace carga el plugin; la CLI local y el indicador de estado son piezas aparte.
 
 ### 7. Codex, si lo necesitas
 
-Codex es opcional. Desde un clon local, `node scripts/lore-plugin.mjs install --target codex` copia el paquete y prepara el marketplace personal. Después ejecuta `codex plugin add lore@personal` y habilítalo desde Codex. Los comandos públicos usan la versión `v2.5.3`.
+Codex es opcional. Desde un clon local, `node scripts/lore-plugin.mjs install --target codex` copia el paquete, prepara el marketplace personal y le pide a Codex que cargue la copia. Si avisa que esa carga falló, ejecuta `codex plugin add lore@personal`. Después abre `/hooks` en Codex y aprueba las guardias de Lore: Codex no corre ninguna que no hayas aprobado.
 
 **Le decimos al agente:**
 
 ```text
-Prepara Codex como host opcional según el README de esta versión. Antes de cambiar configuración, muéstrame las rutas y el diff. Ejecuta node scripts/lore-plugin.mjs install --target codex y verifica los componentes. Después ejecuta codex plugin add lore@personal. No uses credenciales.
+Prepara Codex como host opcional según el README de esta versión. Antes de cambiar configuración, muéstrame las rutas y el diff. Ejecuta node scripts/lore-plugin.mjs install --target codex y verifica los componentes. Si avisa que Codex no cargó la copia, ejecuta codex plugin add lore@personal. No apruebes los hooks por mí. No uses credenciales.
 ```
 
 **Puerta 7 — GREEN, si instalaste Codex**
 
-Abre Codex en un proyecto de prueba y confirma que detecta el plugin y sus skills. Si no usas Codex, marca esta etapa como omitida y continúa con Claude Code y OpenCode.
+Abre Codex en un proyecto de prueba y confirma que detecta el plugin y sus skills, y que las guardias figuran aprobadas en `/hooks`. Si no usas Codex, marca esta etapa como omitida y continúa con Claude Code y OpenCode.
 
 ### 8. Un contrato para este piloto
 
-Para este piloto proponemos un cuerpo de instrucciones en `AGENTS.md` y un adaptador `CLAUDE.md` que lo importe con `@AGENTS.md`. Es una **convención del piloto**, no canon de Lore Plugin. Comprueba que cada host lee el archivo esperado.
+Para este piloto proponemos un cuerpo de instrucciones en `AGENTS.md` y un adaptador `CLAUDE.md` que lo importe con `@AGENTS.md`. Desde la versión 2.1.277, Claude Code lee `AGENTS.md` por su cuenta cuando no hay `CLAUDE.md`; el adaptador cubre además el caso de un `CLAUDE.md` más arriba. Es una **convención del piloto**, no canon de Lore Plugin. Comprueba que cada host lee el archivo esperado.
 
 ```text
 AGENTS.md ───────────────► Codex y OpenCode
@@ -259,7 +260,7 @@ El Bot tiene un propósito, un límite y una tabla de enrutamiento revisables. C
 
 ### Qué es y cuándo se usa
 
-Vespi es un kernel JavaScript integrado en la skill `vespi`. Úsalo cuando una operación acotada continúe entre sesiones, requiera autoridad o deba comprobarse antes de reanudar. Declara objetivo, responsable, efecto y autoridad humana acotada antes de actuar; verifica el efecto aparte y deja un recibo con lo observado, lo no comprobado y la siguiente acción acordada. El estado vive bajo `## Operaciones` en el `FASES.md` del proyecto. El recibo no concede permiso.
+Vespi es un kernel JavaScript integrado en la skill `vespi`. Úsalo cuando una operación acotada continúe entre sesiones, requiera autoridad o deba comprobarse antes de reanudar. Declara objetivo, responsable, efecto y autoridad humana acotada antes de actuar; verifica el efecto aparte y deja un recibo con lo observado, lo no comprobado y la siguiente acción acordada. El estado vive en `OPERACIONES.md`, junto al `FASES.md` del proyecto. Un proyecto que venía de antes puede tenerlo todavía dentro de `FASES.md`; al abrir una operación nueva, el kit lo muda si es seguro. El recibo no concede permiso.
 
 El trabajo ordinario no necesita Vespi. Una frase de tensión no la invoca: `use-lore` la enruta al coordinador. Solo `save-to-lore` arbitra escritura de criterio; Vespi no escribe Lore.
 
@@ -278,12 +279,12 @@ Practica con una nota local y reversible. Define quién autoriza, el archivo exa
 **Le decimos al agente:**
 
 ```text
-Quiero crear <ruta-del-proyecto>/vespi-demo.md y continuar después de esta sesión. Revisa contrato y FASES.md. Si corresponde, usa vespi para declarar objetivo, responsable, efecto, autoridad y verificación. Espera mi aprobación antes de escribir. Comprueba el archivo por separado, deja estado y recibo donde indica el kit, y di qué quedó verificado. No contactes servicios externos.
+Quiero crear <ruta-del-proyecto>/vespi-demo.md y continuar después de esta sesión. Revisa el contrato, FASES.md y OPERACIONES.md. Si corresponde, usa vespi para declarar objetivo, responsable, efecto, autoridad y verificación. Espera mi aprobación antes de escribir. Comprueba el archivo por separado, deja estado y recibo donde indica el kit, y di qué quedó verificado. No contactes servicios externos.
 ```
 
 **Puerta Vespi — GREEN**
 
-El bloque bajo `## Operaciones` aparece en `FASES.md`; el permiso corresponde al efecto declarado; la comprobación observó el archivo; y el recibo separa cobertura de límites. Cierra la sesión, vuelve al proyecto y pide continuar. Antes de seguir, el coordinador vuelve a leer contrato, `FASES.md`, recibo y autoridad. Si una premisa material cambió o la evidencia no alcanza, se detiene y pide la decisión que falta.
+La operación aparece en `OPERACIONES.md`; el permiso corresponde al efecto declarado; la comprobación observó el archivo; y el recibo separa cobertura de límites. Cierra la sesión, vuelve al proyecto y pide continuar. Antes de seguir, el coordinador vuelve a leer el contrato, el estado de la operación, el recibo y la autoridad. Si una premisa material cambió o la evidencia no alcanza, se detiene y pide la decisión que falta.
 
 ### Qué trae 0.1.8 y qué no
 
@@ -293,25 +294,15 @@ La documentación del kernel incluye evidencia histórica de testnet; este recor
 
 ### Verificación de cobertura
 
-Antes de 2.5, la verificación de una operación bastaba con que el runner ejecutara sin errores. Desde 2.5, el kit aplica un criterio de adecuación: verifica que el runner **cubra la obligación encargada**, no solo que corra. Si un runner Node no accede a las fuentes declaradas en el encargo (`p.sources`, `packet.sources` o por referencia explícita), la verificación rechaza el resultado aunque el runner haya terminado con código 0. Esta comprobación es mecánica — analiza el cuerpo del runner, no ejecuta las fuentes — y solo aplica a las fuentes declaradas explícitamente en `task.sources`, no a las resueltas automáticamente del criterio propietario.
+Antes de 2.5, la verificación de una operación bastaba con que el runner ejecutara sin errores. Desde 2.5, el kit busca además señales de que el runner **cubre la obligación encargada**. Si un runner Node no accede a las fuentes declaradas en el encargo (`p.sources`, `packet.sources` o por referencia explícita), la verificación rechaza el resultado aunque el runner haya terminado con código 0. Esta comprobación es mecánica y limitada — busca esos nombres en el cuerpo del runner, así que una mención en un comentario pasa; no ejecuta las fuentes — y solo aplica a las fuentes declaradas explícitamente en `task.sources`, no a las resueltas automáticamente del criterio propietario.
 
 La integración y el cierre recogen esta cobertura: la evidencia aún debe corresponder al resultado y sus entradas; el trabajo descubierto se registra como parcial.
 
-### El campo `ejercido`
-
-El recibo del kernel incluye ahora un campo `ejercido` con tres valores posibles:
-
-| Valor | Significado |
-|---|---|
-| `ejercido` | El recibo existe y la capacidad se ejerció dentro del umbral |
-| `no-ejercido` | El recibo existe pero un humano decidió que la capacidad no se ejercía |
-| `stale` | No hay recibo dentro del umbral, o no hay recibo jamás |
-
-La skill `stale-lore` retira con rastro declarativo aquellas capacidades que cruzan el umbral de inactividad — siete días por defecto — y escribe la entrada en `CHANGELOG.md`. El retiro no borra la skill del kit: declara que la capacidad sin ejercicio carece de mantenimiento y deja la decisión al usuario.
+La skill `stale-lore` es una revisión asistida: compara las capacidades que el kit publica con el rastro que dejaron en tu árbol y te entrega un informe. No retira nada ni escribe archivos; tú decides.
 
 ## Continuidad ante la compactación
 
-Tras compactar o reanudar, `use-lore` exige releer el contrato, Lore conectado y `FASES.md`, comprobar enlaces y reconstruir el trabajo desde archivos. Claude Code y Codex dejan una marca antes de compactar, y los tres hosts reabren el contexto con las rutas que hay que leer, sin un aviso visible adicional. En OpenCode el plugin detecta la compactación por sus eventos `session.compacted` y `session.compaction.ended` y añade esas rutas al sistema en el turno siguiente. En Claude Code, además, un hook `Stop` pide una vez las lecturas que falten y después avisa sin repetir. En cualquier host, guarda el estado antes de llegar al límite. Ningún host recupera datos nunca escritos. Vespi revalida autoridad, premisas y recibo antes de seguir; reanudar no autoriza efectos.
+Si hay una operación abierta con su hoja escrita, tras compactar el kit entrega esa hoja y el criterio que declara: lo que cabe llega con el aviso y el resto se nombra para leerlo. Sin hoja, nombra la parte viva de `FASES.md` y el índice del árbol. En Claude Code y Codex, el cierre del turno comprueba una vez que esas lecturas ocurrieron. En OpenCode el kit entrega lo mismo en el turno siguiente y nada comprueba que se haya leído. Lo de Codex todavía no se ha visto en una sesión real. En cualquier host, guarda el estado antes de llegar al límite. Ningún host recupera datos nunca escritos. Vespi revalida autoridad, premisas y recibo antes de seguir; reanudar no autoriza efectos.
 
 ## Prueba final: cambiar de modelo sin cambiar de trabajo
 
@@ -332,16 +323,16 @@ Lore Plugin no garantiza respuestas correctas, no añade criterio sin aprobació
 
 ## Fuentes técnicas y estado
 
-Versión de campo redactada el 2026-10-06. Las interfaces, los modelos gratuitos y los mecanismos de instalación pueden cambiar; vuelve a verificar antes de publicar este manual.
+Versión de campo redactada el 2026-10-06. Las interfaces, los modelos gratuitos y los mecanismos de instalación pueden cambiar; vuelve a verificarlos si algo no coincide.
 
 - OpenCode: https://opencode.ai/docs/, https://opencode.ai/download/, https://opencode.ai/docs/windows-wsl, https://opencode.ai/docs/providers, https://opencode.ai/docs/skills y https://opencode.ai/docs/zen (consultado 2026-10-05; la oferta gratuita rota).
 - Claude Code, instalación, verificación y plugins: https://code.claude.com/docs/en/setup y https://code.claude.com/docs/en/plugins (consultado 2026-10-05).
 - Codex, plugins y marketplaces: https://developers.openai.com/plugins/build/plugins (consultado 2026-10-05).
 - Superpowers, instalación por host y guía OpenCode: https://github.com/obra/superpowers y https://github.com/obra/superpowers/blob/main/docs/README.opencode.md (consultado 2026-10-05).
 - Git for Windows, WinGet, Visual Studio Code y Obsidian: https://git-scm.com/install/windows, https://learn.microsoft.com/windows/package-manager/winget/install, https://code.visualstudio.com/Download y https://obsidian.md/help/Getting%2Bstarted/Download%2Band%2Binstall%2BObsidian (consultado 2026-10-05).
-- Lore Plugin, fuente de instalación, comandos y ocho skills: `README.md`, `scripts/installer.mjs`, `scripts/lore-plugin.mjs` y `skills/` de este kit. Usa la versión `v2.5.3` para los comandos públicos de instalación. La octava skill, `stale-lore`, se describe en `skills/stale-lore/SKILL.md`.
-- Vespi 0.1.8 y evidencia: `skills/vespi/SKILL.md`, `skills/vespi/capabilities.md`, `docs/RELEASE_2.5.3.md` de este kit y el `README.md`, `docs/CAPABILITIES.md`, `docs/RELEASE_0.1.8_KERNEL.md`, `docs/WALKTHROUGH.md` y `docs/TESTNET_EVIDENCE.md` del repositorio del kernel. No implica una conexión en vivo desde el kit.
+- Lore Plugin, fuente de instalación, comandos y las nueve skills: `README.md`, `scripts/installer.mjs`, `scripts/lore-plugin.mjs` y `skills/` de este kit.
+- Vespi 0.1.8 y evidencia: `skills/vespi/SKILL.md`, `skills/vespi/capabilities.md`, `docs/RELEASE_2.6.2.md` de este kit y el `README.md`, `docs/CAPABILITIES.md`, `docs/RELEASE_0.1.8_KERNEL.md`, `docs/WALKTHROUGH.md` y `docs/TESTNET_EVIDENCE.md` del repositorio del kernel. No implica una conexión en vivo desde el kit.
 
 ## Nota de procedencia
 
-Adapta estructura y tono del tutorial maestro v0.1 de Andrés: mapa, puertas, recuadros, dos jornadas y prueba final. Quita Ollama, Qwen, Ponytail y modelos locales; Superpowers queda recomendado. Actualiza skills (ahora ocho, con `stale-lore`) e instalación por host; añade Vespi 0.1.6, verificación de cobertura y el campo `ejercido` en el recibo. Continuidad tras compactar. Aplica correcciones del 2026-10-06.
+Adapta estructura y tono del tutorial maestro v0.1 de Andrés: mapa, puertas, recuadros, dos jornadas y prueba final. Quita Ollama, Qwen, Ponytail y modelos locales; Superpowers queda recomendado. Actualiza las skills y la instalación por host, y añade Vespi, la verificación de cobertura y la continuidad tras compactar. Los ejemplos de modelos son del 2026-09-15.

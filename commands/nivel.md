@@ -21,14 +21,17 @@ kit, y la respuesta es el nivel, no un informe.
 node "${CLAUDE_PLUGIN_ROOT}/scripts/lore-plugin.mjs" nivel $ARGUMENTS
 ```
 
-- **Sin argumentos**, esto solo lee: dice en que nivel esta y que marca se ve en la linea
-  de estado. No escribe nada.
-- **Con `off`**, el recordatorio por turno se apaga y la marca `[Lore Plugin]` desaparece
-  de la linea de estado. El kit sigue haciendo todo lo demas: apagar el recordatorio no
-  apaga la guardia, ni las skills, ni el Lore.
-- **Con `lite`**, solo abre: el recordatorio aparece al abrir la sesion y no se repite en
-  cada turno. Para quien quiere el piso una vez y el resto del turno limpio.
-- **Con `full`**, el recordatorio vuelve a cada turno. Es el defecto.
+Sin argumentos solo lee: dice en qué nivel está y qué marca se ve en la línea de estado. Con uno, lo cambia:
+
+- **`off`** apaga el recordatorio y la marca `[Lore Plugin]`. Las guardias, las skills y el Lore siguen igual.
+- **`lite`** recuerda al abrir la sesión.
+- **`full`**, el defecto, recuerda al abrir y además en cada turno donde el kit tiene ese recordatorio.
+
+| Host | El recordatorio con `full` |
+|---|---|
+| Claude Code | solo al abrir: `full` y `lite` hacen lo mismo |
+| Codex | solo al abrir: `full` y `lite` hacen lo mismo |
+| OpenCode | en cada turno |
 
 Un nivel que no existe sale como error y no como default. Repite el valor que devolvio el
 comando, tal cual, y nada mas.

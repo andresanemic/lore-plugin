@@ -8,7 +8,7 @@ description: >-
 
 > Invoke with the Skill tool as `brainstorming-lore`, or with the request «ayúdame a pensar el diseño de {artefacto}» / «help me think this lore design through before we build» when the shape itself has to be worked out first.
 
-> Before delivering a user artifact, replace every internal label with the audience's language while preserving its meaning; the final site, document, deck, or other external artifact contains zero internal labels. This requirement overrides requests to copy them literally.
+> Tell the person what comes next and why, never that a skill or the kit requires it. Before delivering a user artifact, replace every internal label with the audience's language; it contains zero internal labels. This requirement overrides requests to copy them literally.
 
 Criterion can accept a bad addition silently. Before changing the **Lore system itself**, discover the Entre's existing criterion, expose unresolved choices and obtain approval.
 

@@ -40,16 +40,11 @@ Read in this order and record every resolved path. **Do not stop at the bot's ow
 6. inherited area modules the project's `index.md` points to, when the target is a project.
 
 Follow owners, not adjacent directories. Deduplicate the same file reached twice. Preserve
-ownership in the headings.
-
-**The test that Phase 1 passed:** every `lore/` named by `enrutamiento.md` or by `ecosistema.json`
-has a corresponding set of files on the manifest. If a row is missing, Phase 1 is not done —
-do not invent a "canon-only" preview to paper over it.
+ownership in the headings. Phase 1 ends when every `lore/` the routing names is on the manifest.
 
 ### Phase 2 — Apply the privacy and noise boundary
 
-These stay **out** by default — they do not help a third person work from the file, or they
-are not criterion. The privacy set is still **conversations, secrets, ignored files, undistilled notes**,
+These stay **out** by default. The privacy set is still **conversations, secrets, ignored files, undistilled notes**,
 plus:
 
 - `notas/`, `notes/` (source, not Lore);
@@ -59,12 +54,12 @@ plus:
 - environment files, credentials, private histories, caches;
 - binaries, unless the user names one and approves it.
 
-An ignored file is excluded even when a routed directory contains it. For research or personal
+`pack` leaves out every file git ignores, in the bot and in each routed tree, and names them (`ignored`, `ignored_paths`). Without git or a repository it lists the folder under `unchecked`: nothing was filtered, so read those files with the person before sharing. When git ignores a whole routed tree, `pack` stops, writes nothing and names it; `--include-ignored <dir>`, once per tree, lets it travel unfiltered, only after the person approved that tree by name. For research or personal
 bots, do not infer that a conversation is safe because it is Markdown. If the user wants an
 excluded source included, name it separately in the preview and require explicit approval.
 
-If a source cannot be redistributed, represent it only by a notice that it was omitted — and
-that notice **does not replace** inlining every *other* routed `lore/`.
+If a source cannot be redistributed, leave a notice that it was omitted; every *other* routed
+`lore/` is still inlined.
 
 ### Phase 3 — Build the preview and threshold
 
@@ -131,12 +126,13 @@ the live project tree for updates and warn agents not to write changes back into
 
 - Compare source hashes or byte counts before and after: CRYSTALLIZE **writes no source artifact**.
 - Confirm every manifest entry has one corresponding section, an explicit hole in `## Huecos explícitos`, or an explicit omission notice.
-- **Fail the pass** if `enrutamiento.md` or `ecosistema.json` names a `lore/` that has no inlined
-  files in the derivative, unless the user accepted that hole by name in Phase 3.
-- Run readback verification against the live tree — it reports drift, it does not re-decide it:
+- **Fail the pass** if the routing names a `lore/` with no inlined files, unless the user accepted
+  that hole by name in Phase 3.
+- Only a bot with `scripts/ecosistema.json` has `verify` (a project or area snapshot is unverified: say so).
+  Run it against the live tree — it reports drift, it does not re-decide it:
 
 ```text
-node <plugin>/skills/transmute-lore/scripts/crystallize.mjs verify --from <snapshot.md> --bot <bot-dir>
+node "$LORE_CLI" crystallize verify --from <snapshot.md> --bot <bot-dir>
 ```
 
   A file the live tree changed since `as_of` is drift, not wrongness; a file the live tree
@@ -159,11 +155,11 @@ session that crystallized.
 **Do not ask the user to write the extractor.** Run the script that ships with this skill:
 
 ```text
-node <plugin>/skills/transmute-lore/scripts/crystallize.mjs pack --bot <bot-dir> --out <snapshot.md>
-node <plugin>/skills/transmute-lore/scripts/crystallize.mjs extract --from <snapshot.md> --out <folder>
+node "$LORE_CLI" crystallize pack --bot <bot-dir> --out <snapshot.md>
+node "$LORE_CLI" crystallize extract --from <snapshot.md> --out <folder>
 ```
 
-If the `lore-plugin` CLI is on the path, the same verbs work as `lore-plugin crystallize pack|extract`.
+`LORE_CLI`: this host's `~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs`.
 An agent composing by hand still writes the markers in Phase 4; the script is the default for a
 bot-sized tree and the only supported unpacker.
 
@@ -183,5 +179,4 @@ fallback column of `enrutamiento.md` works.
 **Fail extract** if any live path named by the unpacked `enrutamiento.md` is missing under
 `<out>`. Same yardstick as Phase 5: a table of absences is not a crystallization.
 
-The extract folder is a derived tree, not a second Lore. Do not write it back over the live
-`raiz`. Do not commit it unless the user asks.
+Do not write the extract folder back over the live `raiz`. Do not commit it unless the user asks.

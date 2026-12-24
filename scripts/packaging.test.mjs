@@ -1,8 +1,10 @@
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { cierreDeImports } from "./cierre-de-imports.mjs";
 import test from "node:test";
 import { codexComponents, installCodex } from "./installer.mjs";
 
@@ -72,7 +74,7 @@ function codexPackage(manifest) {
   write("scripts/secreto.test.mjs", "no publicado\n");
   write("internal/notas.md", "no publicado\n");
   write("docs/REFERENCE_en.md", "referencia\n");
-  for (const piece of ["scripts/hygiene.mjs", "scripts/installer.mjs", "hooks/lore-guard.mjs", "hooks/lore-state.mjs", "hooks/lore-turno.mjs", "skills/use-lore/scripts/acuerdo.mjs", "skills/vespi/core/operation-state.mjs"]) write(piece, "export const piece = true;\n");
+  for (const piece of ["scripts/skill-commands.mjs", "scripts/copia-completa.mjs", "skills/save-to-lore/scripts/save-to-lore.mjs", "scripts/hygiene.mjs", "scripts/installer.mjs", "hooks/lore-guard.mjs", "hooks/lore-state.mjs", "hooks/lore-turno.mjs", "skills/use-lore/scripts/acuerdo.mjs", "skills/vespi/core/operation-state.mjs"]) write(piece, "export const piece = true;\n");
   write("_ref-superreview-rc8.md", "notas internas de la maquina\n");
   return root;
 }
@@ -168,3 +170,48 @@ test("H16: ningún archivo publicado contiene rutas absolutas de una máquina", 
   assert.deepEqual(infractores, [], `rutas absolutas de una máquina en archivos publicados: ${infractores.join("; ")}`);
 });
 
+
+// H4-23: el paquete llevaba planes, superrevisiones y tutoriales de versiones viejas dentro de docs/.
+test("el paquete no lleva documentos de trabajo interno ni tutoriales de versiones viejas", () => {
+  const names = packedPaths(join(import.meta.dirname, ".."));
+  for (const name of names) assert.ok(!/PLAN-MAESTRO|AFTERMATH|SUPERREVIEW|TUTORIAL_MAESTRO|conflicto-sdo|RC2-la-unidad|enunciado-del-salto|implementacion-puntos/i.test(name), name);
+});
+
+const raiz = join(import.meta.dirname, "..");
+const ONCE = ["2.5-el-enunciado-del-salto.md", "AFTERMATH-2.5.md", "PLAN-MAESTRO-2.5.md", "RC2-la-unidad-con-reloj.md", "SUPERREVIEW_RC8.md", "TUTORIAL_MAESTRO_SETUP_SO_LORE_v1.0.docx", "TUTORIAL_MAESTRO_SETUP_SO_LORE_v1.0.md", "TUTORIAL_MAESTRO_SO_LORE_v2.docx", "TUTORIAL_MAESTRO_SO_LORE_v2.md", "conflicto-sdo-vs-reparto.md", "implementacion-puntos-alcanzables.md"];
+// `SUITE_RESULT.txt.anterior` existe solo mientras corre la suite de registro, que aparta ahí el resultado previo: sin admitirlo, esa corrida no puede salir limpia.
+const DOCS_VIGENTES = /^(RELEASE_\d+\.\d+\.\d+(-rc\.\d+)?\.md|[A-Z0-9_]+_(en|es)\.md|CODE_OF_CONDUCT\.md|SUITE_RESULT\.txt(\.anterior)?|VERIFICATION-EXECUTION\.md|arbitraje-baraja\.md|mcp-lus-diseño\.md|meridian-contrast-provenance\.md|party\.md)$/;
+
+test("los documentos retirados en 2.6.2 no vuelven al repositorio, y docs/ lleva solo nombres declarados", () => {
+  // Claude Code instala el repositorio entero: sacarlos solo de "files" no bastaba. Siguen en el tag v2.6.1.
+  const seguidos = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: raiz, encoding: "utf8" }).split("\0").filter(Boolean);
+  const retirados = new Set(ONCE.map((name) => name.toLowerCase()));
+  assert.deepEqual(seguidos.filter((path) => existsSync(join(raiz, path)) && retirados.has(path.split("/").at(-1).toLowerCase())), []);
+  for (const name of readdirSync(join(raiz, "docs"))) assert.match(name, DOCS_VIGENTES, `docs/${name} no está en la lista de documentación vigente`);
+});
+
+test("la fuente que cita bench/techo-de-peso.json existe en su tag y dice lo citado", (t) => {
+  const why = JSON.parse(readFileSync(join(raiz, "bench/techo-de-peso.json"), "utf8")).ancla_por_que;
+  const [, tag, rel, line] = why.match(/^(v[\d.]+):(\S+?):(\d+), textual: «/);
+  try { execFileSync("git", ["rev-parse", "--verify", "--quiet", `refs/tags/${tag}`], { cwd: raiz, stdio: "ignore" }); }
+  catch { return t.skip(`el tag ${tag} no está en este clon`); }
+  const fuente = execFileSync("git", ["show", `${tag}:${rel}`], { cwd: raiz, encoding: "utf8" });
+  assert.ok(fuente.split(/\r?\n/)[Number(line) - 1].replaceAll("`", "").includes("el tag v2.4.9 ya es una coordenada que no se mueve"), `${tag}:${rel}:${line} no trae la cita`);
+});
+
+test("el paquete no lleva ninguna carta ajena a la baraja del Entre", () => {
+  const raiz = join(import.meta.dirname, "..");
+  const ajena = /["'](?:eno|schmidt|simondon|debord|berman|chejov|camus|seneca|althusser|picantes|deporte|dialectica|gamificacion)-\d+["']|fuente: ["'](?!baraja-entre)[^"']+["'], texto:/;
+  assert.match('{ id: "eno-1", x }', ajena);
+  assert.deepEqual(packedPaths(raiz).filter((name) => /\.(?:mjs|js|md|json)$/.test(name) && ajena.test(readFileSync(join(raiz, name), "utf8"))), []);
+});
+
+// La 2.6.2 agregó un módulo que la CLI importa y olvidó declararlo aquí: el paquete habría instalado un comando que no arranca.
+test("todo lo que importan los programas del paquete viaja en el paquete", () => {
+  const root = join(import.meta.dirname, "..");
+  const paths = new Set(packedPaths(root));
+  const entradas = [...paths].filter((ruta) => /^(?:scripts|hooks)\/[^/]+\.m?js$/.test(ruta));
+  assert.ok(entradas.includes("scripts/lore-plugin.mjs") && entradas.length > 15);
+  const faltan = entradas.flatMap((entrada) => cierreDeImports(entrada, { raiz: root }).filter((ruta) => !paths.has(ruta)).map((ruta) => `${entrada} → ${ruta}`));
+  assert.deepEqual(faltan, []);
+});

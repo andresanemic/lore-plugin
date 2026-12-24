@@ -6,7 +6,7 @@ Regla de producto aprobada por el dueño el 2026-10-08. No constituye un resulta
 
 `operation card offer` requiere una operación activa y decisión previa. Es elegible un muro de tres fallos normalizados con búsqueda registrada (también si no está disponible), o un punto material con dos opciones viables y consecuencias diferentes en alcance, secuencia, autoridad, artefacto, reversibilidad o compromiso. Una palabra de estancamiento no basta. No ofrecer por rutina en tareas mecánicas/repetitivas. Máximo una oferta no solicitada por operación; otra requiere una petición humana registrada por el coordinador.
 
-`hooks/baraja-entry.mjs` solo prepara el prompt de una oferta ya persistida. Requiere root y operación, relee el recibo actual y guarda prompt_prepared_at antes de retornar el prompt y su cardId. Sin recibo o tras preparación/respuesta, devuelve null. No registra entrega real al host, respuesta ni efecto. El coordinador serializa estas escrituras; no se promete exclusión entre procesos concurrentes. La baraja tiene una sola fuente en `skills/vespi/core/card-deck.mjs`; `scripts/baraja.mjs` conserva la entrada compatible.
+La carta de una tarea de trabajador se saca al planificarla y viaja dentro del encargo; `operation prompt` la muestra y no escribe. Una tarea planificada sin carta no recibe una después. No registra entrega real al host, respuesta ni efecto: lo que movió se dice al cerrar, en `perturbation_effects`. La baraja tiene una sola fuente en `skills/vespi/core/card-deck.mjs`; `scripts/baraja.mjs` conserva la entrada compatible.
 
 ## Respuesta y evidencia
 

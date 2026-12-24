@@ -92,7 +92,8 @@ test("una entrega pendiente de Advisor no se sustituye con un nuevo dispatch", a
   art = f.dispatchTask(art, "t1", { host: HOST_CON_EJECUTOR, hostName: "host", model: "worker" });
   await writeFile(join(root, "daimon.md"), "entrega original");
   art = await f.receiveTask(art, "t1", { root });
-  art = f.blockReviewTask(art, "t1");
+  // El bloqueo que dejaba una versión anterior cuando nadie declaraba la herramienta del Advisor.
+  art = { ...art, tasks: art.tasks.map((task) => ({ ...task, state: "blocked", by: "coordinador", blocked: { cause: "advisor-unavailable: host does not expose decide", next_action: "esperar", owner: "coordinador", executed: false } })) };
   const before = structuredClone(art);
   for (const host of [{}, HOST_CON_EJECUTOR]) {
     assert.throws(() => f.dispatchTask(art, "t1", { host, hostName: "host", model: "nuevo" }), /pending.*review|review.*pending/i);

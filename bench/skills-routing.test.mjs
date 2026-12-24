@@ -33,7 +33,7 @@ test("la función de notas define raíz inválida, frontmatter recuperable y cie
   assert.match(text, /\(`git mv` in\s+a repository/);
   assert.match(text, /\.docx\.destilado\.md/);
   assert.match(text, /archive the original and sidecar together/);
-  assert.match(text, /overrides the main skill's batch-commit default/);
+  assert.match(text, /No automatic commit or push\. Commit only when the user explicitly asks for one/);
   assert.doesNotMatch(text, /Would delegate|obsidian-sweep\.mjs/);
 });
 

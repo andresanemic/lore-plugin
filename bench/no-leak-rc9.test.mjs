@@ -38,3 +38,12 @@ test("every skill carries the one-line zero-label delivery check", () => {
     }
   }
 });
+
+// Andrés, 2026-12-23: que los agentes no digan que el kit o una skill les exige algo. Con agentes nuevos, en Codex
+// lo dijeron 14 de 34: la regla vivía solo en use-lore y las demás skills se leen sin ella.
+test("cada skill dice cómo hablarle a la persona: lo que sigue y para qué, no lo que el kit exige", () => {
+  for (const f of ["brainstorming-lore", "create-area", "create-project", "create-bot", "save-to-lore", "transmute-lore", "stale-lore", "vespi"]) {
+    assert.match(read(`skills/${f}/SKILL.md`), /Tell the person what comes next and why, never that a skill or the kit requires it\./, f);
+  }
+  assert.match(read("skills/use-lore/SKILL.md"), /do not narrate the machinery; make the action that follows legible/);
+});

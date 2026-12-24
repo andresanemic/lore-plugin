@@ -164,8 +164,6 @@ test('R4 invalid saved mode still reports material revalidation', () => {
   assert.match(o.mensaje, /modalidad anterior era la modalidad guardada/i);
 });
 
-import { generarPreguntasIniciales, crearPreguntaDeModalidad } from '../skills/vespi/preguntas-coordinador.mjs';
-
 test('R7 composición breve de dos fuentes exige revisión', () => {
   for (const instruction of ['Unifica el informe con la carta', 'Coteja el informe contra la fuente', 'Resume cada capítulo del libro']) {
     const o = offer(payload(instruction, { capacidades: caps }));
@@ -178,12 +176,6 @@ test('R7 trivial con plural gramatical no selecciona Party', () => {
     const o = offer(payload(instruction, { capacidades: caps }));
     assert.equal(o.modalidad, 'acompanada', JSON.stringify(o));
   }
-});
-
-test('R8 oferta automática llega al consumidor de preguntas', () => {
-  const o = offer(payload('Renombra el título', { capacidades: caps }));
-  assert.equal(o.requiere_eleccion, false);
-  assert.doesNotThrow(() => generarPreguntasIniciales({ tarea: 'Renombra el título', ofertaModalidad: o }));
 });
 
 test('R9 cambio de efectos exige revalidación en la operación guardada', () => {
@@ -235,8 +227,7 @@ test('R12 preferencia no disponible no vuelve a ofrecerse como elección viable'
   const o = offer(payload('Prepara la entrega completa y exige una revisión final', { capacidades: { verifier: true }, alternativas: ['acompanada'],
     preferencia: { mismaOperacion: true, modalidad: 'party-por-roles', contextoCambioMaterial: false } }));
   assert.equal(o.disponible, false);
-  const question = crearPreguntaDeModalidad(o);
-  assert.ok(!question.valores.includes('party-por-roles'), JSON.stringify(question));
+  assert.ok(!o.alternativas.includes('party-por-roles'), JSON.stringify(o));
 });
 
 test('R7 plurales descriptivos en español e inglés siguen siendo una sola entrega', () => {

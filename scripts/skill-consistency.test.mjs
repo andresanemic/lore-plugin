@@ -1,9 +1,11 @@
+import "../bench/temporal-propio.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
-import { skillFiles, skillText, comandosOrdenados, ayudaDe, NO_VIAJA_EN_LA_ENTRADA_LOCAL } from "./skill-text.mjs";
+import { skillFiles, skillText, comandosOrdenados, ayudaDe } from "./skill-text.mjs";
+import { DELEGADOS } from "./copia-completa.mjs";
 import { parseFrontmatter } from "./yaml-frontmatter.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -45,7 +47,7 @@ test("each skill puts its trigger in the first 40 characters and stays under 500
 
 test("save-to-lore corre higiene de salida y propone limpieza sin podar por tamaño", () => {
   const save = skillText(join(skillsRoot, "save-to-lore"));
-  assert.match(save, /lore-plugin hygiene/i);
+  assert.match(save, /node "\$LORE_CLI" hygiene/i);
   assert.match(save, /propose.*cleanup.*never execute|proponer.*limpieza.*nunca ejecutar/i);
   assert.match(save, /does not prune by size|no poda por tamaño/i);
 });
@@ -73,17 +75,8 @@ test("todo comando que la prosa ordena correr existe en las dos entradas del kit
       assert.match(ayuda["scripts/lore-plugin.mjs"], new RegExp(`\\b${sub}\\b`),
         `la prosa ordena "${sub}" y la entrada completa no lo anuncia en su ayuda`);
     }
-    // Una exención sin razón escrita es el defecto con otra forma, y una exención que ya no
-    // hace falta es ruido que esconde el siguiente comando. Las dos se comprueban.
-    if (NO_VIAJA_EN_LA_ENTRADA_LOCAL.has(comando)) {
-      const razon = NO_VIAJA_EN_LA_ENTRADA_LOCAL.get(comando);
-      assert.ok(razon.length >= 40 && razon.split(/\s+/).length >= 6,
-        `${comando}: la exención dice por qué, con una razón y no con una palabra`);
-      assert.doesNotMatch(ayuda["scripts/lore-cli.mjs"], new RegExp(`\\b${comando}\\b`),
-        `${comando}: la exención está vieja, la entrada local ya lo anuncia`);
-      continue;
-    }
-    for (const sub of [comando, ...subs]) {
+    // Lo que la entrada local delega lo anuncia por su nombre; sus subcomandos los explica la copia completa.
+    for (const sub of DELEGADOS.includes(comando) ? [comando] : [comando, ...subs]) {
       assert.match(ayuda["scripts/lore-cli.mjs"], new RegExp(`\\b${sub}\\b`),
         `la prosa ordena "${sub}" y la entrada local no lo anuncia en su ayuda`);
     }
@@ -161,7 +154,8 @@ test("save-to-lore pregunta por fuente autoritativa antes de destilar un hecho",
 
 test("use-lore gobierna la apertura de sesión y la reanudación por continuidad", () => {
   const use = skillText(join(skillsRoot, "use-lore"));
-  assert.match(use, /resumed from a continuity summary/i);
+  // Una sesión que viene de compactar sigue desde la hoja: mandarla a cargar todo era lo que la hacía releer (2026-12-24).
+  assert.doesNotMatch(use, /resumed from a continuity summary/i); assert.match(use, /After a compaction, the operation sheet is the opening\.\*\*[\s\S]{0,120}its plan; with several operations open, check it is yours/);
   assert.match(use, /continuing is deciding/i);
 });
 
@@ -192,7 +186,11 @@ test("la prosa de rc9 limita las garantías del registro y preserva las decision
   assert.doesNotMatch(agreement, /Blocking another owner's criterion is one of|guard doing that is the guard working/i);
   assert.match(vespi, /The record requires different executor and verifier labels; actual independence is declared, not verified — check the evidence yourself\./);
   assert.doesNotMatch(vespi, /The verifier is never whoever executed it/);
-  assert.match(vespi, /so there is one place to look; resuming still requires reconciliation of changed authority, evidence and effects\./);
+  // Antes (hasta la 2.6.1): «so there is one place to look; resuming still requires reconciliation…». Desde la 2.6.2 (tarea 10 del
+  // tramo A, fila H2-20) la skill ya no dice que el estado de la operación vive en FASES.md como único lugar: con OPERACIONES.md dejó
+  // de ser cierto. La obligación de reconciliar al reanudar sigue.
+  assert.match(vespi, /Project state and operation state stay apart: `FASES\.md` owns the project\x27s phase, roadmap, and open work; resuming still requires reconciliation of changed authority, evidence and effects\./);
+  assert.doesNotMatch(vespi, /one place to look/);
   assert.match(vespi, /The receipt carries the path written at that checkpoint; the host and coordinator must reread and compare it before relying on it later\./);
   assert.doesNotMatch(vespi, /nothing to reconcile|cannot drift apart/);
 
@@ -350,7 +348,19 @@ test("el README funciona como portada y no duplica las guías", () => {
   // 2026-08-26: LUS, bibliografia y genealogia tienen casa propia en docs/. El piso anterior
   // codificaba su duplicacion dentro del README; queda solo un techo para que la portada no vuelva
   // a absorber esos documentos.
-  assert.ok(words <= 10850, `README demasiado largo: ${words} palabras`);
+  // 2026-12-23: sube de 10.850 a 11.500 con el visto bueno de Andrés; entró lo que cada guardia mira y lo que no, en los dos idiomas.
+  // El mismo día, a 11.700: qué pregunta antes de guardar en el Lore propio y qué no (revisión D1).
+  // Y a 13.100: actualizar y volver atrás por host, con órdenes probadas, y el comando local (tarea 20 del tramo E).
+  // Y a 13.200: qué se ve en la terminal y qué deja el instalador anterior en OpenCode, en los dos idiomas.
+  // Y a 13.300: qué guardia limita las carpetas de una tarea, y qué no se ha visto en `codex exec` (revisión E1).
+  // Y a 13.600: reiniciar el servicio de OpenCode y lo que esa versión permite de fábrica (contraste con la documentación, 2026-12-24).
+  // Y a 13.800: qué queda al volver atrás y cómo se quita, y que borrar se pregunta aparte (revisiones G1 y H1).
+  // Y a 14.000: cómo se quita del todo y qué hacer justo después de instalar (segundo lector ciego, 2026-12-24).
+  // Y a 14.100: el orden en que se quita en cada host (revisión J1).
+  // Y a 14.250: lo que una operación deja en el proyecto y fuera de él (revisión del corte, 2026-12-24).
+  // Y a 14.350: la caja de OpenCode y el aviso de un proyecto del enrutamiento (revisión de la rc.2, 2026-12-24).
+  // Y a 14.400: detener OpenCode antes de actualizar, visto al instalar de verdad, y que las guardias no son una frontera de seguridad.
+  assert.ok(words <= 14400, `README demasiado largo: ${words} palabras`);
   for (const document of [
     "LUS_en.md", "LUS_es.md",
     "BIBLIOGRAPHY_en.md", "BIBLIOGRAPHY_es.md",
@@ -454,7 +464,7 @@ test("las cuatro fuentes de versión publicable coinciden", () => {
     JSON.parse(readFileSync(join(root, ".claude-plugin", "marketplace.json"), "utf8")).metadata.version,
     JSON.parse(readFileSync(join(root, ".codex-plugin", "plugin.json"), "utf8")).version,
   ];
-  assert.deepEqual(new Set(versions), new Set(["2.6.1"]));
+  assert.deepEqual(new Set(versions), new Set(["2.6.2"]));
 });
 
 // andamiaje/lore-plugin/lore/principios.md #12: la nota sirve al usuario que actualiza el producto.
@@ -596,8 +606,9 @@ test("Claude no recibe contexto del guard y Codex conserva su guardia", () => {
   const hooksPath = join(root, "hooks", "hooks.json");
   assert.ok(existsSync(hooksPath), "falta hooks/hooks.json");
   const hooks = JSON.parse(readFileSync(hooksPath, "utf8"));
-  assert.ok(!hooks.hooks?.UserPromptSubmit, "Claude sigue recibiendo additionalContext en cada prompt");
-  assert.ok(hooks.hooks?.Stop?.every((entry) => entry.hooks.every((hook) => /postcompact-read-guard\.mjs/.test(hook.command))), "Stop solo verifica lecturas posteriores a compactar");
+  // El comienzo del turno se marca, y esa marca no escribe nada (bench/codex-guard.test.mjs lo corre).
+  assert.ok(hooks.hooks?.UserPromptSubmit?.every((entry) => entry.hooks.every((hook) => hook.command === 'node "${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs" turn_start')), "Claude sigue recibiendo additionalContext en cada prompt");
+  assert.ok(hooks.hooks?.Stop?.every((entry) => entry.hooks.every((hook) => hook.command === 'node "${CLAUDE_PLUGIN_ROOT}/hooks/codex-guard.mjs" stop' || /postcompact-read-guard\.mjs/.test(hook.command))), "Stop solo comprueba lecturas tras compactar y Lore sin registrar");
   assert.ok(Array.isArray(hooks.hooks?.SessionStart), "falta la base silenciosa de Codex");
   assert.ok(Array.isArray(hooks.hooks?.PostToolUse), "falta la guardia de Codex");
   // 2.4.9: la marca de compactación se registra en `PreCompact`, no en un evento inventado ni
@@ -706,6 +717,12 @@ test("la documentación viva conserva la frontera de secretos de CRYSTALLIZE", (
   }
 });
 
+test("create-bot da el orden de construcción como guía y el conteo como diagnóstico, sin palabras de puerta", () => {
+  const pasaje = readFileSync(join(skillsRoot, "create-bot", "SKILL.md"), "utf8").split(/\r?\n\r?\n/).find((parrafo) => /construction order/i.test(parrafo)); assert.ok(pasaje, "el pasaje no existe");
+  for (const paso of [/area/i, /project/i, /reciprocal borders/i, /\bbot\b/i, /look for Invariant Clues inside `canon\/`[\s\S]{0,80}say which module holds it and where\s+it may belong/i, /With several, give the count/]) assert.match(pasaje, paso);
+  assert.doesNotMatch(pasaje, /must not|\bblocks?\b|do not create|refuse/i);
+});
+
 test("los enlaces Markdown locales de la documentación resuelven", () => {
   for (const file of docs) {
     const text = readFileSync(join(root, file), "utf8");
@@ -713,6 +730,7 @@ test("los enlaces Markdown locales de la documentación resuelven", () => {
       const href = match[1];
       if (/^(?:https?:|mailto:|#)/.test(href)) continue;
       const path = decodeURI(href.split("#", 1)[0]);
+      if (path === "./SUITE_RESULT.txt") continue; // lo escribe `scripts/record-suite.mjs` al cortar, y mientras la suite corre está apartado
       assert.ok(existsSync(resolve(dirname(join(root, file)), path)), `${file}: enlace local inexistente ${href}`);
     }
   }
@@ -788,9 +806,9 @@ test("transmute-lore es un dispatcher liviano — los 8 modos viven en modes/, n
 });
 test("la documentación viva separa silencio de Claude y enforcement de Codex", () => {
   const read = (rel) => readFileSync(join(root, rel), "utf8");
-  const live = read("README.md") + read("docs/REFERENCE_en.md") + read("docs/REFERENCE_es.md");
-  assert.match(live, /Claude Code[\s\S]{0,500}(?:does not receive|no recibe).*(?:hook context|contexto del hook)/i);
-  assert.match(live, /Codex[\s\S]{0,500}(?:automatic|automátic).*(?:guard|guardia)/i);
+  // 2.6.2: Claude Code sí recibe el aviso de apertura. Y desde la tarea 6 del tramo C, también el de Lore escrito sin registrar, al cerrar el turno.
+  assert.doesNotMatch(read("README.md"), /Claude Code (?:does not receive|no recibe)/i);
+  assert.match(read("README.md"), /\| Warns when Lore was written and not yet checked \| Yes \| Yes \| Yes \|/);
   assert.doesNotMatch(read("docs/REFERENCE_en.md"), /Claude Code at `UserPromptSubmit`/);
   assert.doesNotMatch(read("docs/REFERENCE_es.md"), /Claude Code en `UserPromptSubmit`/);
   const release = read("docs/RELEASE_2.4.6.md");
@@ -810,9 +828,11 @@ test("Vespi documenta delegación segura en Windows y checkpoint en FASES.md", (
     assert.match(text, /FASES\.md/);
     assert.doesNotMatch(text, /operations\/<id>\/estado\.md/);
   }
-  assert.match(skill, /one block in the `## Operaciones` section of `FASES\.md`/);
-  assert.match(en, /one block in the `## Operaciones` section of that same `FASES\.md`/);
-  assert.match(es, /un bloque en la sección `## Operaciones` de ese mismo `FASES\.md`/);
+  // Antes (hasta la 2.6.1): «one block in the `## Operaciones` section of `FASES.md`». Desde la 2.6.2 (tarea 10 del tramo A, fila
+  // H2-20) la skill nombra el archivo real: OPERACIONES.md junto a FASES.md, y FASES.md mientras no se haya migrado.
+  assert.match(skill, /one block per operation in `OPERACIONES\.md` beside `FASES\.md` \(in `FASES\.md` until `operation migrate`\)/);
+  assert.match(en, /one block in `OPERACIONES\.md`, next to `FASES\.md`/);
+  assert.match(es, /un bloque en `OPERACIONES\.md`, junto a `FASES\.md`/);
 });
 
 test("gitattributes declara normalización LF y exclusiones binarias", () => {

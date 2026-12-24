@@ -16,30 +16,52 @@ function stripTrailingSlashes(text) {
 function normalizedRulePath(path, project) {
   const value = String(path).trim().replace(/^['"`]|['"`]$/g, "");
   if (!value) return null;
-  const native = value.replace(/[\\/]+/g, sep);
+  // «C:/ruta/**» nombra la misma carpeta que «C:/ruta»: el patrón lo pone el kit.
+  const native = value.replace(/([\\/])(?:\*{1,2}[\\/]?)+$/, "$1").replace(/[\\/]+/g, sep);
   const full = isAbsolute(native) ? resolve(native) : resolve(project, native);
   return `${stripTrailingSlashes(full)}/**`;
 }
 
-export function buildPermissions({ siblings = [], existing = {}, project = process.cwd() } = {}) {
-  const base = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
-  const oldPermissions = base.permission && typeof base.permission === "object" && !Array.isArray(base.permission)
-    ? base.permission : {};
-  const oldExternal = oldPermissions.external_directory && typeof oldPermissions.external_directory === "object"
-    ? oldPermissions.external_directory : {};
-  const external = { ...oldExternal };
-  const pathKey = (path) => process.platform === "win32" ? path?.toLowerCase() : path;
-  const protectedPaths = new Set(Object.entries(oldExternal)
-    .filter(([, permission]) => permission === "deny" || permission === "ask")
-    .map(([path]) => pathKey(normalizedRulePath(path, project))));
-  for (const sibling of siblings) {
-    if (!sibling) continue;
-    const raw = String(sibling);
-    const key = raw.endsWith("/**") ? raw : `${stripTrailingSlashes(raw)}/**`;
-    if (!protectedPaths.has(pathKey(normalizedRulePath(key, project)))) external[key] = "allow";
+const esTabla = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+const reglas = (value) => esTabla(value) ? value : typeof value === "string" ? { "*": value } : {};
+const claveDeRuta = (path) => process.platform === "win32" ? path?.toLowerCase() : path;
+const reglaDeArbol = (tree) => String(tree).endsWith("/**") ? String(tree) : `${stripTrailingSlashes(String(tree))}/**`;
+
+/** Las reglas de carpeta externa y de edición que ya hay, en pares [ruta, efecto], de cualquiera de las dos formas que lee OpenCode. */
+function reglasPrevias(config) {
+  if (Array.isArray(config.permissions)) {
+    const de = (action) => config.permissions.filter((rule) => rule?.action === action).map((rule) => [rule.resource, rule.effect]);
+    return { external: de("external_directory"), edit: de("edit") };
   }
-  if (!Object.hasOwn(external, "*")) external["*"] = "deny";
-  return { ...base, permission: { ...oldPermissions, external_directory: external } };
+  const permission = reglas(config.permission);
+  return { external: Object.entries(reglas(permission.external_directory)), edit: Object.entries(reglas(permission.edit)) };
+}
+
+/** OpenCode aplica la última regla que calza (opencode.ai/docs/permissions, leído el 2026-12-23): la negación general va primero, lo
+ *  concedido después y lo que la persona ya tenía escrito al final, donde sus negaciones siguen mandando. `readOnly` son los
+ *  árboles que se leen y no se editan: su negación de `edit` va última. */
+export function buildPermissions({ siblings = [], readOnly = [], existing = {}, project = process.cwd() } = {}) {
+  const base = esTabla(existing) ? existing : {}, previas = reglasPrevias(base);
+  const clave = (path) => claveDeRuta(normalizedRulePath(String(path).replace(/[\\/]\*+$/, ""), project));
+  const cerradas = new Set(previas.external.filter(([, effect]) => effect === "deny" || effect === "ask").map(([path]) => clave(path)));
+  const puestas = new Set(previas.external.map(([path]) => clave(path)));
+  const conceder = [...new Set(siblings.filter(Boolean).map(reglaDeArbol))].filter((rule) => !cerradas.has(clave(rule)) && !puestas.has(clave(rule)));
+  const soloLeer = [...new Set(readOnly.filter(Boolean).map(reglaDeArbol))].filter((rule) => !cerradas.has(clave(rule)));
+  if (Array.isArray(base.permissions)) {
+    const general = base.permissions.findIndex((rule) => rule?.action === "external_directory" && rule.resource === "*");
+    const nuevas = conceder.map((rule) => ({ action: "external_directory", resource: rule.replace(/\*\*$/, "*"), effect: "allow" }));
+    const corte = general + 1, cierre = general === -1 ? [{ action: "external_directory", resource: "*", effect: "deny" }] : [];
+    const editadas = new Set(previas.edit.map(([path]) => clave(path)));
+    return { ...base, permissions: [...base.permissions.slice(0, corte), ...cierre, ...nuevas, ...base.permissions.slice(corte),
+      ...soloLeer.filter((rule) => !editadas.has(clave(rule))).map((rule) => ({ action: "edit", resource: rule.replace(/\*\*$/, "*"), effect: "deny" }))] };
+  }
+  const { "*": general = "deny", ...especificas } = Object.fromEntries(previas.external);
+  const permission = { ...reglas(base.permission), external_directory: { "*": general, ...Object.fromEntries(conceder.map((rule) => [rule, "allow"])), ...especificas } };
+  if (soloLeer.length) {
+    const editadas = new Set(previas.edit.map(([path]) => clave(path)));
+    permission.edit = { ...Object.fromEntries(previas.edit), ...Object.fromEntries(soloLeer.filter((rule) => !editadas.has(clave(rule))).map((rule) => [rule, "deny"])) };
+  }
+  return { ...base, permission };
 }
 
 function pathsFromRouting(text) {
@@ -89,28 +111,67 @@ function insideArea(rulePath, root) {
   return target.startsWith(`${rootKey}${sep}`) || (target.startsWith(`${hive}${sep}`) && target !== hive);
 }
 
+/** La raíz del disco, la carpeta de la persona entera y las que la contienen no se conceden: ahí cabe todo lo suyo. */
+function rejectWholeDisk(rules) {
+  for (const rule of rules) { const dir = resolve(rule.replace(/[\\/]?\*\*$/, "") + sep), same = (other) => claveDeRuta(stripTrailingSlashes(dir)) === claveDeRuta(stripTrailingSlashes(resolve(other)));
+    const casa = claveDeRuta(resolve(homedir())), contiene = casa.startsWith(claveDeRuta(stripTrailingSlashes(dir)) + sep);
+    if (same(resolve(dir, sep)) || same(homedir()) || contiene) throw new Error(`--allow ${dir}: es el disco, tu carpeta personal entera o una que la contiene. Nombra la carpeta del proyecto. No se escribió nada.`); }
+  return rules;
+}
+
 function parseAllowArgs(values, project) {
   return values.map((value) => normalizedRulePath(value, project)).filter(Boolean);
 }
 
+/** Lo enrutado se lee; escribir en un árbol vecino lo da solo `--allow`, que es donde la persona lo ve. */
 export function opencodePermissions({ project = process.cwd(), fromRouting = false, allow = [], existing } = {}) {
-  const root = resolve(project);
-  let siblings = parseAllowArgs(allow, root);
+  const root = resolve(project), configPath = join(root, "opencode.json");
+  const expresos = rejectWholeDisk(parseAllowArgs(allow, root));
+  let current = existing, ilegible = null;
+  if (current === undefined && existsSync(configPath)) {
+    try { current = JSON.parse(readFileSync(configPath, "utf8")); } catch { ilegible = true; current = undefined; }
+  }
+  const { external, edit } = reglasPrevias(esTabla(current) ? current : {});
+  const clave = (path) => claveDeRuta(normalizedRulePath(String(path).replace(/[\\/]\*+$/, ""), root));
+  const efecto = (pares, rule) => pares.findLast(([path]) => path !== "*" && clave(path) === clave(rule))?.[1];
+  let enrutados = [], cerradosPorLaPersona = [];
   if (fromRouting) {
     const routingPath = join(root, "lore", "enrutamiento.md");
     if (!existsSync(routingPath)) throw new Error(`Routing file not found: ${routingPath}`);
-    const routedTrees = pathsFromRouting(readFileSync(routingPath, "utf8")).map((path) => path.replace(/[\\/]lore[\\/]*$/i, ""));
-    const existingExternal = existing?.permission?.external_directory ?? {};
-    siblings = [...new Set([...siblings, ...parseAllowArgs(routedTrees, root).filter((rule) => insideArea(rule, root) && existingExternal[rule] !== "ask")])];
+    const dados = new Set(expresos.map(clave));
+    const trees = pathsFromRouting(readFileSync(routingPath, "utf8")).map((path) => path.replace(/[\\/]lore[\\/]*$/i, ""));
+    const nombrados = [...new Set(parseAllowArgs(trees, root))].filter((rule) => insideArea(rule, root) && !dados.has(clave(rule)));
+    cerradosPorLaPersona = nombrados.filter((rule) => ["ask", "deny"].includes(efecto(external, rule)));
+    enrutados = nombrados.filter((rule) => !cerradosPorLaPersona.includes(rule));
   }
-  const configPath = join(root, "opencode.json");
-  let current = existing;
-  if (current === undefined && existsSync(configPath)) {
-    const raw = readFileSync(configPath, "utf8");
-    try { current = JSON.parse(raw); }
-    catch (error) { throw new Error(`Cannot merge ${configPath}: it is invalid JSON or JSONC (comments are unsupported). Proposed JSON follows:\n${JSON.stringify(buildPermissions({ siblings }), null, 2)}`, { cause: error }); }
+  // Un `edit` en allow sobre el árbol mismo lo puso `--allow` antes: es el permiso expreso, y se conserva.
+  const escribibles = enrutados.filter((rule) => efecto(edit, rule) === "allow"), lectura = enrutados.filter((rule) => !escribibles.includes(rule));
+  const siblings = [...new Set([...expresos, ...enrutados])];
+  const cerrado = (rule) => ["ask", "deny"].includes(efecto(external, rule));
+  const proposed = conEscritura(buildPermissions({ siblings, readOnly: lectura, existing: current, project: root }), expresos.filter((rule) => !cerrado(rule)), clave);
+  if (ilegible) throw new Error(`Cannot merge ${configPath}: it is invalid JSON or JSONC (comments are unsupported). Proposed JSON follows:\n${JSON.stringify(proposed, null, 2)}`);
+  const arbol = (rule) => rule.replace(/[\\/]\*\*$/, "");
+  // Lo que queda mandando sobre cada árbol pedido: OpenCode aplica la última regla que lo alcanza, y puede ser una de la carpeta de arriba.
+  const finales = reglasPrevias(proposed).external;
+  const manda = (rule) => finales.findLast(([path]) => path === "*" || `${claveDeRuta(arbol(rule))}${sep}`.startsWith(`${arbol(clave(path))}${sep}`));
+  const refused = [[expresos, "allow"], [[...enrutados, ...cerradosPorLaPersona], "routing"]].flatMap(([lista, source]) => lista.flatMap((rule) => { const [cual, efectoFinal] = manda(rule) ?? []; return efectoFinal === "allow" ? [] : [{ path: arbol(rule), rule: cual, effect: efectoFinal, source }]; }));
+  const negados = new Set(refused.map(({ path }) => path));
+  return { root, configPath, siblings, proposed, refused,
+    access: [...expresos.filter((rule) => !negados.has(arbol(rule))).map((rule) => ({ path: arbol(rule), read: true, write: true, source: "allow" })),
+      ...escribibles.filter((rule) => !negados.has(arbol(rule))).map((rule) => ({ path: arbol(rule), read: true, write: true, source: "allow" })), ...lectura.filter((rule) => !negados.has(arbol(rule))).map((rule) => ({ path: arbol(rule), read: true, write: false, source: "routing" }))],
+    previousWrite: lectura.filter((rule) => efecto(external, rule) === "allow" && efecto(edit, rule) === undefined).map(arbol) };
+}
+
+/** Deja escrito el permiso de edición de `--allow`, para que una corrida posterior no lo confunda con lo enrutado. */
+function conEscritura(config, expresos, clave) {
+  if (!expresos.length) return config;
+  const dadas = new Set(expresos.map(clave));
+  if (Array.isArray(config.permissions)) {
+    const quedan = config.permissions.filter((rule) => rule?.action !== "edit" || rule.resource === "*" || !dadas.has(clave(rule.resource)));
+    return { ...config, permissions: [...quedan, ...expresos.map((rule) => ({ action: "edit", resource: rule.replace(/\*\*$/, "*"), effect: "allow" }))] };
   }
-  return { root, configPath, siblings, proposed: buildPermissions({ siblings, existing: current, project: root }) };
+  const quedan = Object.entries(reglas(config.permission.edit)).filter(([path]) => path === "*" || !dadas.has(clave(path)));
+  return { ...config, permission: { ...config.permission, edit: { ...Object.fromEntries(quedan), ...Object.fromEntries(expresos.map((rule) => [rule, "allow"])) } } };
 }
 
 export function writePermissions(options = {}) {
@@ -135,9 +196,24 @@ import { unlinkSync as awaitImportRemoveSync } from "node:fs";
 
 const BASH_DENY = ["rm *", "del *", "rmdir *", "rd *", "mv *", "move *", "git push*", "git commit*", "git reset*", "git checkout*", "git clean*", "curl *", "wget *", "powershell*", "pwsh*", "cmd*", "npm publish*", "npm install*", "npx *", "sudo *"];
 
+// Por la terminal, las formas de salir de la carpeta: subir, la carpeta personal y una ruta absoluta. OpenCode compara el comando entero
+// y gana la última regla que calza, así que van después del permiso general y no hay regla que vuelva a permitir la carpeta propia:
+// dejaría pasar un comando que la mezcla con una ruta de afuera. El delegado trabaja con rutas relativas.
+// Una ruta de afuera empieza un argumento: va detrás de un espacio, una comilla, un `=` o una redirección, o abre el comando. Así una
+// carpeta `home` o `Users` dentro del proyecto, y un enlace web dentro de un texto, siguen permitidos.
+const BEFORE_PATH = [" ", '"', "'", "=", ">", "<"];
+const ROOTS = ["/c/", "/d/", "/e/", "/f/", "/mnt/", "/Users/", "/home/", "/etc/", "/tmp/", "/var/", "//", ...[..."ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"].flatMap((unidad) => [`${unidad}:/`, `${unidad}:\\`])];
+const OUTSIDE_DENY = ["*..*", "*~*", "*$HOME*", "*${HOME*", "*USERPROFILE*", "*HOMEPATH*", "*APPDATA*", "*$env:*", "cd /*", "* cd /*", "ls /", "* ls /",
+  ...ROOTS.flatMap((raiz) => [`${raiz}*`, ...BEFORE_PATH.map((antes) => `*${antes}${raiz}*`)])];
+
+/** Lo que el perfil de `opencode-sandbox` no impide. */
+export const SANDBOX_LIMIT = "Este perfil es una lista de comandos denegados, no un aislamiento. Niega por la terminal las formas corrientes de salir de la carpeta: subir con `..`, la carpeta personal (`~` y sus variables) y una ruta absoluta que empiece un argumento. Por eso el delegado usa rutas relativas, y un comando que lleve `..` o `~` dentro de un texto también se niega: para eso está la herramienta de archivos. No impide que otro programa (node -e, python, un script) lea, escriba o borre donde la persona puede.";
+
+const SANDBOX_AGENTS = "# Esta carpeta es el proyecto entero\n\nTodo lo que hace falta para este encargo está aquí. No hay contrato, Lore ni estado que abrir más arriba. No leas ni escribas nada fuera de esta carpeta, tampoco por la terminal, y usa rutas relativas. Si la terminal niega un comando que solo toca esta carpeta (por ejemplo, porque su texto lleva `..` o `~`), haz ese paso con la herramienta de archivos.\n";
+
 export function sandboxConfig() {
   const bash = { "*": "allow" };
-  for (const pattern of BASH_DENY) bash[pattern] = "deny";
+  for (const pattern of [...OUTSIDE_DENY, ...BASH_DENY]) bash[pattern] = "deny";
   return { permission: { external_directory: "deny", edit: "allow", webfetch: "allow", bash } };
 }
 
@@ -156,5 +232,8 @@ export function writeSandbox(dir) {
     try { writeFileSync(temporary, serialized, { flag: "wx" }); renameSync(temporary, path); }
     finally { if (existsSync(temporary)) awaitImportRemoveSync(temporary); }
   }
+  // El contrato de más arriba manda abrir su Lore: uno propio, aquí, lo corta. El que ya esté es de quien preparó la carpeta.
+  const agents = join(root, "AGENTS.md");
+  if (!existsSync(agents)) writeFileSync(agents, SANDBOX_AGENTS, { flag: "wx" });
   return { root, path, env: sandboxEnv(root), command: 'opencode run "MESSAGE" -f "FILE" < /dev/null (PowerShell: < NUL)' };
 }

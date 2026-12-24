@@ -109,7 +109,9 @@ line per exemption: what departs, and what the project paid to learn it.
 always-on block has the pointer section but no markers, so nothing can find it and nothing can
 re-stamp it. That is a `Missing` finding like any other: wrap the existing pointer section in
 `<!-- lore:always-on -->` / `<!-- /lore:always-on -->` and add the invocation signal if it is absent,
-choosing the variant by shape (area, project, bot). Rules and ceiling are in `use-lore`.
+choosing the variant by shape (area, project, bot). Rules and ceiling are in `use-lore`. A bot's block
+from before 2.6.2 lacks two entries, literal in `create-bot`: its own `lore/index.md`, and the
+sibling-tree rule with its `<!-- lore:triplet -->` mark.
 
 Two cases that are **not** `Missing`: a contract whose pointer section the project rewrote for its
 own reasons is `Earned` — wrap it, do not normalize its wording; and a contract with markers already
@@ -122,9 +124,7 @@ separated — a numbered procedure that starts by naming the paths and then keep
 with them. Do **not** wrap that section: wrapping it drags a procedure inside a block whose contents
 are fixed at four, and the ceiling goes with it. Insert the block, then **reduce the section to what
 the block does not carry** and report both moves together in the gate. The pointers end up in one
-place, and the place they end up in is the one the skills re-stamp. This is the path by which an already-installed ecosystem receives the block:
-without it the feature only ever reaches projects created after it existed, which is the smaller
-half of any installed base.
+place, the one the skills re-stamp. This is how an already-installed ecosystem receives the block.
 
 **Check the index against its own row format, not just its links.** `index.md` is `topic · when to
 consult · file`, and the failure to look for is a middle field that has quietly split in two — some
@@ -140,7 +140,7 @@ complete one**, and every row reads fine on its own.
 
 **A missing `identidad.md` or `principios.md` is ADD, not UPGRADE.** Report it. Do not invent the file to complete the six-piece standard.
 
-**Contract paths are checked against the live `FASES.md` registry**, not against the contract's own prose. A pointer that still names the adoption path after the project was internalized is `Stale`.
+**Contract paths are checked against the live `FASES.md` registry**, not against the contract's own prose. A pointer that still names the adoption path after the project was internalized is `Stale`. So is a load declaration that relies on a hook's silence: it declares what was opened.
 
 **In a campaign of several trees, the threshold is per finding class, not per tree.** The first tree presents classes with content in view. Later trees apply accepted classes and only show a class that is new. A boundary the user already refused to invent is not reopened.
 
@@ -166,8 +166,6 @@ belongs. When no second kit is present this check costs nothing and produces no 
 Show the finding list with content in view: file, kind, what changes, and what rule of the
 current version demands it. Nothing is written before approval. The user can accept per finding.
 
-On a **campaign** (several trees against the same kit), present new classes. Classes already accepted on an earlier tree of this campaign are applied, not re-litigated.
-
 ### Phase 4 — Upgrade (only after approval)
 
 Re-check `git status` now. Require a clean tree before the first write so the upgrade lands as a
@@ -187,8 +185,8 @@ Apply the accepted findings. Three limits that do not move:
 ### Phase 5 — Final report
 
 Report per kind: what was added, what was corrected, what was left as `Earned` and why, and what was
-left pending because only the user could answer it. Record the version upgraded to, in the project's
-`FASES.md` — not in the Lore. **Do not commit.**
+left pending for the user. Write the version in the project's `FASES.md`, not in the Lore, as
+`## UPGRADE a X.Y.Z`: `use-lore` reads it. **Do not commit.**
 
 ### Phase 6 — MYCELIUM exit scan (read-only, mandatory)
 

@@ -93,18 +93,18 @@ test("E2 operar mecánica sin criterio propietario: recibo y verificador distint
   assert.equal(it.body?.ok, true, `integrate: ${it.out} ${it.err}`);
   const c = command(["close", ...aids, "--json", json({ verification: { verified: true, observed: true, by: "coordinadora", verified_tasks: [tid], unverified_effects: [] } })], envExtra);
   assert.equal(c.body?.state, "closed", `close: ${c.out} ${c.err}`);
-  const disk = readFileSync(join(root, "FASES.md"), "utf8");
-  assert.match(disk, new RegExp(`<!-- vespi:operacion ${id} -->`), "FASES no conserva la operacion");
+  const disk = readFileSync(join(root, "OPERACIONES.md"), "utf8");
+  assert.match(disk, new RegExp(`<!-- vespi:operacion ${id} -->`), "el archivo no conserva la operacion");
   rmSync(root, { recursive: true, force: true });
 });
 
 // Escenario 3 (tiempo LUS: el pasado sigue colaborando): tras reset, el sucesor reconstruye sin preguntar.
-test("E3 sobrevivir: estado en FASES basta para continuar sin reconstruccion", () => {
+test("E3 sobrevivir: el estado escrito basta para continuar sin reconstruccion", () => {
   const root = mkdtempSync(join(tmpdir(), "e3-"));
   const { held } = holdAuth(root, "B");
   assert.equal(held.body?.ok, true, `hold: ${held.err} ${held.out}`);
   const id = held.body.id;
-  const fresh = readFileSync(join(root, "FASES.md"), "utf8");
+  const fresh = readFileSync(join(root, "OPERACIONES.md"), "utf8");
   assert.match(fresh, new RegExp(`<!-- vespi:operacion ${id} -->`), "sucesor no encuentra la operacion");
   assert.match(fresh, /## Operaciones/, "sucesor no encuentra el bloque");
   rmSync(root, { recursive: true, force: true });
