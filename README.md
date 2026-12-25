@@ -50,9 +50,9 @@ Works with Claude Code, Codex and OpenCode · at least 7,384 recorded clones thr
 
 ## The problem
 
-In *Groundhog Day* (Harold Ramis, 1993), Phil Connors wakes up again and again on the same February 2nd. He remembers everything; the rest of the town starts the day from zero. With an agent you are in Phil's place: you remember what was already solved, and the agent starts every session as if it were the first.
+In *Groundhog Day* (Harold Ramis, 1993), Phil Connors wakes up again and again on the same February 2nd. He remembers everything; the rest of the town starts the day from zero. With an agent you are in Phil's place: you remember what was already solved, and for the agent every session is the first.
 
-So you explain the project again. You reject, again, the solution you rejected last week. The facts may survive in a chat history, but the lesson never became something the next session can use.
+So you go back to explaining the project and turning down the same solution you rejected last week. The facts may survive in a chat history, but the lesson never became something the next session can use.
 
 Most tools answer this with memory. Lore answers it with criteria:
 
@@ -102,7 +102,7 @@ This compares current scope, not head-to-head results.
 
 ## What is Lore?
 
-In video games, *lore* is the accumulated story and rules that keep a universe coherent: what can and cannot happen next. We borrow the image with one change: the specific events are forgotten, and **what remains is the criteria** that keeps the next piece of work coherent. Even the look comes from universes with their own lore: the anime style behind Lore and Vespi comes from ***Tales of Berseria*** (Bandai Namco, 2016), and part of the palette from ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+In video games, *lore* is the accumulated story and rules that keep a universe coherent: what can and cannot happen next. We borrow the image with one change: the specific events are forgotten, and **what remains is the criteria** that keeps the next piece of work coherent. Even the look comes from universes with their own lore: the anime style behind Lore and Vespi is inspired by ***Tales of Berseria*** (Bandai Namco, 2016), and part of the palette by ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
 
 In practice, Lore is a provider-neutral kit of nine skills and a simple structure for project criteria. You decide what gets written, and the kit makes approved criteria available before later work. It does not train a model, and it does not learn on its own.
 
@@ -134,11 +134,11 @@ A real one, from a web project:
   <img src="./assets/readme/deck-9-en.jpg" alt="From experience to criteria: friction, distillation, future constraint" width="100%">
 </p>
 
-Each lesson is proposed, read and approved before it is written, and approved criteria is loaded before work begins. Nothing reaches your Lore that you did not read first.
+Each lesson is proposed, read and approved before it is written, and what you approved is already loaded when work begins. Nothing reaches your Lore that you did not read first.
 
 ### What stays out
 
-Lore does not try to describe everything. That is what documentation is for. Gregory Bateson, in *Steps to an Ecology of Mind* (1972), defined information as **“a difference that makes a difference”**, and Lore applies that test to experience: what happened yesterday becomes criteria only if it would change what you do tomorrow. Everything else is a log.
+Lore does not try to describe everything. That is what documentation is for. Gregory Bateson, in *Steps to an Ecology of Mind* (1972), defined information as **“a difference that makes a difference”**, and Lore applies that test to experience: what happened yesterday becomes criteria only if it would change what you do tomorrow. The rest is a log.
 
 <p align="center">
   <img src="./assets/readme/deck-5-en.jpg" alt="If it does not constrain a future decision, it is not Lore" width="100%">
@@ -318,7 +318,7 @@ git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
 ```
 
-To stay on the latest [published version](https://github.com/andresanemic/lore-plugin/releases), open that page, copy the tag of the latest release (it looks like `v2.6.3`) and run `git checkout <tag>` inside the clone.
+To stay on the latest [published version](https://github.com/andresanemic/lore-plugin/releases), open that page, copy the tag marked “Latest” (it looks like `v2.6.3`) and run `git checkout <tag>` inside the clone.
 
 | Your host | Run from the clone |
 |---|---|
@@ -397,7 +397,7 @@ LORE_CLI=~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs
 
 In PowerShell: `$env:LORE_CLI = "$HOME/.lore-plugin/entry/<host>/scripts/lore-cli.mjs"`, and then `node "$env:LORE_CLI"`.
 
-`node "$LORE_CLI" doctor <host>` says whether everything is in place. It ends with code 0 only if it is; otherwise it ends with 1, and its last line says what is missing or out of date.
+`node "$LORE_CLI" doctor <host>` says whether everything is in place. It ends with code 0 only if it is; otherwise with 1, and its last line says what is missing or out of date.
 
 </details>
 
@@ -740,7 +740,7 @@ Create a `notes/`, `notas/`, or `apuntes/` folder in the project, Area or bot wh
 
 `save-to-lore` loads its notes procedure, reviews the whole folder, separates criteria from tasks and noise, proposes the owning Lore and waits for your approval. It marks each mined note with its date and destination and never deletes it. **A note is a source, never criteria**: nothing crosses without explicit distillation and an approved diff.
 
-The kit also leaves notes: what it offers to save is first written outside your Lore; if it later proves useful, the kit suggests moving it into your Lore with `save-to-lore`, which remains the only gate. Vespi leaves notes in the same way. If its suggestion is technical (a hook, a cron or a handoff), it first asks whether you know what that is and explains it plainly if you do not.
+The kit also leaves notes: what it offers to save is first written outside your Lore; if it later proves useful, the kit proposes bringing it in with `save-to-lore`, which remains the only gate. Vespi does the same. If its suggestion is technical (a hook, a cron or a handoff), it first asks whether you know what that is and explains it plainly if you do not.
 
 ---
 
@@ -893,9 +893,9 @@ Funciona con Claude Code, Codex y OpenCode · al menos 7.384 clonaciones registr
 
 ## El problema
 
-En *El día de la marmota* (Harold Ramis, 1993), Phil Connors despierta una y otra vez en el mismo 2 de febrero. Él recuerda todo; el resto del pueblo empieza el día de cero. Con un agente te pasa lo mismo que a Phil: tú recuerdas lo que ya se resolvió, y el agente empieza cada sesión como si fuera la primera.
+En *El día de la marmota* (Harold Ramis, 1993), Phil Connors despierta una y otra vez en el mismo 2 de febrero. Él recuerda todo; el resto del pueblo empieza el día de cero. Con un agente te pasa lo mismo que a Phil: tú recuerdas lo que ya se resolvió, y para el agente cada sesión es la primera.
 
-Así que explicas el proyecto otra vez. Descartas, otra vez, la solución que descartaste la semana pasada. Los datos pueden sobrevivir en el historial de un chat, pero la lección nunca se convirtió en algo que la próxima sesión pueda usar.
+Así que vuelves a explicar el proyecto y a rechazar la misma solución que ya habías descartado la semana pasada. Los datos pueden sobrevivir en el historial de un chat, pero la lección nunca se convirtió en algo que la próxima sesión pueda usar.
 
 La mayoría de las herramientas responde a esto con memoria. Lore responde con criterio:
 
@@ -945,7 +945,7 @@ La tabla compara alcances actuales, no resultados de una prueba cara a cara.
 
 ## ¿Qué es Lore?
 
-En los videojuegos, el *lore* es la historia y las reglas acumuladas que mantienen coherente un universo: qué puede y qué no puede pasar después. Tomamos esa imagen con un cambio: los hechos puntuales se olvidan, y **lo que queda es el criterio** que mantiene coherente el próximo trabajo. Hasta el aspecto viene de universos con su propio lore: el estilo anime de Lore y de Vespi viene de ***Tales of Berseria*** (Bandai Namco, 2016), y parte de la paleta, de ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+En los videojuegos, el *lore* es la historia y las reglas acumuladas que mantienen coherente un universo: qué puede y qué no puede pasar después. Tomamos esa imagen con un cambio: los hechos puntuales se olvidan, y **lo que queda es el criterio** que mantiene coherente el próximo trabajo. Hasta el aspecto viene de universos con su propio lore: el estilo anime de Lore y de Vespi se inspira en ***Tales of Berseria*** (Bandai Namco, 2016), y parte de la paleta, en ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
 
 En la práctica, Lore es un kit de nueve skills, neutral al proveedor, y una estructura sencilla para el criterio de un proyecto. Tú decides qué se escribe, y el kit deja el criterio aprobado disponible antes del trabajo siguiente. No entrena un modelo ni aprende solo.
 
@@ -977,11 +977,11 @@ Una real, de un proyecto web:
   <img src="./assets/readme/deck-9-es.jpg" alt="De la experiencia al criterio: fricción, destilación, restricción futura" width="100%">
 </p>
 
-Cada lección se propone, se lee y se aprueba antes de escribirse, y el criterio aprobado se carga antes de empezar el trabajo. Nada llega a tu Lore sin que lo hayas leído antes.
+Cada lección se propone, se lee y se aprueba antes de escribirse, y el criterio aprobado ya está cargado cuando empieza el trabajo. Nada llega a tu Lore sin que lo hayas leído.
 
 ### Qué queda fuera
 
-Lore no intenta describirlo todo. Para eso está la documentación. Gregory Bateson, en *Pasos hacia una ecología de la mente* (1972), definió la información como **«una diferencia que hace una diferencia»**, y Lore le aplica esa prueba a la experiencia: lo que pasó ayer se vuelve criterio solo si cambiaría lo que haces mañana. Todo lo demás es un registro.
+Lore no intenta describirlo todo. Para eso está la documentación. Gregory Bateson, en *Pasos hacia una ecología de la mente* (1972), definió la información como **«una diferencia que hace una diferencia»**, y Lore le aplica esa prueba a la experiencia: lo que pasó ayer se vuelve criterio solo si cambiaría lo que haces mañana. El resto es un registro.
 
 <p align="center">
   <img src="./assets/readme/deck-5-es.jpg" alt="Si no restringe una decisión futura, no es Lore" width="100%">
@@ -1161,7 +1161,7 @@ git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
 ```
 
-Para quedarte en la última [versión publicada](https://github.com/andresanemic/lore-plugin/releases), abre esa página, copia el tag de la última versión (se ve como `v2.6.3`) y ejecuta `git checkout <tag>` dentro del clon.
+Para quedarte en la última [versión publicada](https://github.com/andresanemic/lore-plugin/releases), abre esa página, copia el tag marcado como «Latest» (se ve como `v2.6.3`) y ejecuta `git checkout <tag>` dentro del clon.
 
 | Tu host | Ejecuta desde el clon |
 |---|---|
@@ -1240,7 +1240,7 @@ LORE_CLI=~/.lore-plugin/entry/<host>/scripts/lore-cli.mjs
 
 En PowerShell: `$env:LORE_CLI = "$HOME/.lore-plugin/entry/<host>/scripts/lore-cli.mjs"`, y después `node "$env:LORE_CLI"`.
 
-`node "$LORE_CLI" doctor <host>` dice si todo está en su lugar. Termina con código 0 solo si lo está; si no, termina con 1 y su última línea dice qué falta o qué quedó atrasado.
+`node "$LORE_CLI" doctor <host>` dice si todo está en su lugar. Termina con código 0 solo si lo está; si no, con 1, y su última línea nombra qué falta o qué quedó atrasado.
 
 </details>
 
@@ -1386,7 +1386,7 @@ Los permisos de tu host deciden qué puede escribir un agente fuera de tu proyec
 
 </details>
 
-Después abre una sesión nueva en la CLI. **Si es tu primera vez no necesitas comandos.** Escribe *«quiero comenzar a usar Lore Plugin, ayúdame»* y el kit abre un **brainstorming, no un menú**: primero te recibe y ve qué vienes a hacer, después mira tu árbol, pregunta de a una cosa por vez y termina con **tu primer artefacto creado**, nunca con una recomendación. También te ofrece el acuerdo, y ahí eliges cómo quieres que te hablen —más sobrio o más cercano; despacio, normal o rápido; si no eliges, cercano y a ritmo normal— y tus límites de uso: qué modelos o qué niveles no quieres que se usen nunca. Se nombran por familia, no por número de versión, para que una actualización del proveedor no te deje atado a un modelo viejo. Si ya sabes qué quieres, `use-lore` te enruta.
+Después abre una sesión nueva en la CLI. **Si es tu primera vez no necesitas comandos.** Escribe *«quiero comenzar a usar Lore Plugin, ayúdame»* y el kit abre un **brainstorming, no un menú**: primero te recibe y ve qué vienes a hacer, después mira tu árbol, pregunta de a una cosa por vez y termina con **tu primer artefacto creado**, nunca con una recomendación. También te ofrece el acuerdo, y ahí eliges cómo quieres que te hablen —más sobrio o más cercano; despacio, normal o rápido; si no dices nada, cercano y a ritmo normal— y tus límites de uso: qué modelos o niveles no se usan nunca. Se nombran por familia, no por número de versión, para que una actualización del proveedor no te deje atado a un modelo viejo. Si ya sabes qué quieres, `use-lore` te enruta.
 
 Si ya usabas una versión anterior, al actualizar recibes una sola vez un mensaje corto: llegó Vespi, qué puede hacer por ti y la invitación a fijar tus límites.
 
@@ -1579,7 +1579,7 @@ Agrega una carpeta `notas/`, `notes/` o `apuntes/` dentro del proyecto, Área o 
 
 `save-to-lore` carga su procedimiento de notas, hace el barrido completo, separa criterio de tareas y ruido, propone el Lore dueño y espera tu aprobación, marca cada nota minada con fecha y destino y nunca la borra. **Una nota es fuente, nunca criterio**: nada cruza sin destilación explícita y un diff aprobado.
 
-El kit también deja notas: lo que se ofrece guardar primero se anota fuera de tu Lore, y si después resulta útil, te propone pasarlo a tu Lore con `save-to-lore`, que sigue siendo la única puerta. Vespi deja notas del mismo modo y, si lo que sugiere es técnico —un hook, un cron, un traspaso—, primero te pregunta si sabes qué es y, si no, te lo explica en llano.
+El kit también deja notas: lo que se ofrece guardar primero se anota fuera de tu Lore, y si después resulta útil, te propone incorporarlo con `save-to-lore`, que sigue siendo la única puerta. Vespi hace lo mismo y, si lo que sugiere es técnico —un hook, un cron, un traspaso—, antes te pregunta si sabes qué es y, si no, te lo explica en llano.
 
 ---
 
