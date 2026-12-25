@@ -769,7 +769,6 @@ This README covers motivation and architecture. Everything else lives in its own
 
 | Document | What it's for |
 |---|---|
-| [`WHY_LORE_IS_AN_OS_en.md`](./docs/WHY_LORE_IS_AN_OS_en.md) | Why this is called an operating system, and the limits it declares: not a computer OS, no mainnet, no production claim. |
 | [`REFERENCE_en.md`](./docs/REFERENCE_en.md) | **The technical document.** Getting started, day-to-day use, core concepts, the exact spec for each skill, mode and artifact, and how to migrate an existing project. |
 | [`MANUAL_OPENCODE_en.md`](./docs/MANUAL_OPENCODE_en.md) | A guided path for a new Windows machine: OpenCode first, then the other hosts and your first project. |
 | [`CASES_en.md`](./docs/CASES_en.md) | The nineteen case studies, each with its declared boundary. |
@@ -830,13 +829,13 @@ There is also an ethical wager behind this work. Edgar Morin, in UNESCO's [*Seve
 
 ## Author
 
-**Andrés Peña Mellado** — principal researcher of LUS.
+**Andrés Peña Mellado** — principal researcher of LUS, the program Lore Plugin came out of.
 
-Building in Web3 — General Editor of the community journalism pilot at **Tellus Cooperative**;
-formerly on the editorial teams of **Polkadot Español** and **BeInCrypto**.
+- **CEO of [Vespi](https://vespi.xyz)** on Stellar: apps built on the same kernel this kit uses.
+- **Community Lead at Tellus Cooperative / Stellar Chile**, in charge of its hub in Santiago.
+- **CMO of [HealthProof](https://www.healthproof.cl)**, a verification layer for clinical documents.
 
-He was part of the team that set the bibliography and method of UTEM's **Design Thinking** course (2023) and taught it from 2023 to 2025. **Speaker at
-[KCD El Salvador 2023](https://www.credly.com/badges/ad17002a-16be-474b-ada4-d7ba0df3a0fd)**.
+Before that: the editorial teams of **Polkadot Español** and **BeInCrypto**, and UTEM's **Design Thinking** course, first on the team that set its bibliography and method (2023) and then teaching it until 2025. **Speaker at [KCD El Salvador 2023](https://www.credly.com/badges/ad17002a-16be-474b-ada4-d7ba0df3a0fd)**.
 
 <p>
   <a href="https://github.com/andresanemic"><img src="https://img.shields.io/badge/GitHub-andresanemic-0B1320?style=for-the-badge&logo=github&logoColor=F4F0E8&labelColor=0B0B12" alt="GitHub"></a>
@@ -1608,7 +1607,6 @@ El criterio queda en tus archivos. Las skills lo escriben solo después de que a
 
 | Documento | Para qué sirve |
 |---|---|
-| [`POR_QUE_LORE_ES_UN_SO_es.md`](./docs/POR_QUE_LORE_ES_UN_SO_es.md) | Por qué esto se llama sistema operativo, y los límites que declara: no es un SO de computador, sin mainnet, sin afirmación de producción. |
 | [`REFERENCE_es.md`](./docs/REFERENCE_es.md) | **El documento técnico.** Cómo empezar, uso cotidiano, conceptos, la especificación exacta de cada *skill*, modo y artefacto, y cómo migrar un proyecto existente. |
 | [`MANUAL_OPENCODE_es.md`](./docs/MANUAL_OPENCODE_es.md) | Un recorrido guiado para un equipo nuevo con Windows: primero OpenCode, después los otros hosts y tu primer proyecto. |
 | [`CASES_es.md`](./docs/CASES_es.md) | Los diecinueve casos de estudio, cada uno con su frontera declarada. |
@@ -1669,15 +1667,13 @@ Detrás hay también una apuesta ética. Edgar Morin, en la edición de UNESCO d
 
 ## Autor
 
-**Andrés Peña Mellado** — investigador principal de LUS.
+**Andrés Peña Mellado** — investigador principal de LUS, el programa del que salió Lore Plugin.
 
-Construyendo en Web3: editor general del piloto de periodismo comunitario en **Tellus Cooperative**.
-Antes, parte del equipo editorial de **Polkadot Español** y editor en **BeInCrypto**.
+- **CEO de [Vespi](https://vespi.xyz)** en Stellar: apps construidas sobre el mismo kernel que usa este kit.
+- **Lead Comunitario de Tellus Cooperative / Stellar Chile**, a cargo de su hub en Santiago.
+- **CMO de [HealthProof](https://www.healthproof.cl)**, una capa de verificación para documentos clínicos.
 
-Docencia e investigación: integró el equipo que estableció las bases bibliográficas y metodológicas
-de la asignatura **Design Thinking** de la Escuela de Ingeniería en Informática de la UTEM (2023), y
-la dictó desde 2023 hasta 2025. **Speaker en [KCD El Salvador
-2023](https://www.credly.com/badges/ad17002a-16be-474b-ada4-d7ba0df3a0fd)**.
+Antes: los equipos editoriales de **Polkadot Español** y **BeInCrypto**, y la asignatura **Design Thinking** de la Escuela de Ingeniería en Informática de la UTEM, primero en el equipo que estableció sus bases bibliográficas y metodológicas (2023) y después dictándola hasta 2025. **Speaker en [KCD El Salvador 2023](https://www.credly.com/badges/ad17002a-16be-474b-ada4-d7ba0df3a0fd)**.
 
 <p>
   <a href="https://github.com/andresanemic"><img src="https://img.shields.io/badge/GitHub-andresanemic-0B1320?style=for-the-badge&logo=github&logoColor=F4F0E8&labelColor=0B0B12" alt="GitHub"></a>
