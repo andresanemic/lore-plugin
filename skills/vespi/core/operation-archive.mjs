@@ -20,7 +20,13 @@ export const ARCHIVE_DIRECTORY = "FASES-archivo";
 const TERMINAL = ["integrated", "cancelled"];
 
 const numberOf = (id) => Number(/^t(\d+)$/.exec(String(id))?.[1] ?? 0);
-const mentions = (text, id) => new RegExp(`(?<![A-Za-z0-9_])${id}(?![A-Za-z0-9_])`).test(text);
+// Si `text` nombra la tarea `id` como palabra entera. El identificador se busca como texto; no se arma una expresión con él.
+export const mentions = (text, id) => {
+  const nombre = String(id), letra = (c) => c !== undefined && /[A-Za-z0-9_]/.test(c);
+  if (nombre === "") return false;
+  for (let i = text.indexOf(nombre); i >= 0; i = text.indexOf(nombre, i + 1)) if (!letra(text[i - 1]) && !letra(text[i + nombre.length])) return true;
+  return false;
+};
 
 export function nextTaskNumber(artifact) {
   const live = (artifact?.tasks ?? []).map((task) => numberOf(task.id));

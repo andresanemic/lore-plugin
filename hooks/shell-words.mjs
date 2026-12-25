@@ -167,9 +167,7 @@ function expandGlob(path) {
   const parts = path.slice(root.length).split(/[\\/]+/).filter(Boolean);
   parts.forEach((part, i) => {
     if (!/[*?[]/.test(part)) { found = found.map((dir) => join(dir, part)).filter((next) => i === parts.length - 1 || existsSync(next)); return; }
-    const stars = (part.match(/\*+/g) ?? []).length;
-    const source = stars > 5 ? ".*" : part.replace(/\[([!^]?)([^\]]+)\]|\*+|\?|[.+^${}()|\\[\]]/g, (all, not, set) => (set ? `[${not ? "^" : ""}${set.replace(/[\\\]]/g, "\\$&")}]` : all[0] === "*" ? ".*" : all === "?" ? "." : `\\${all}`));
-    let matches; try { matches = new RegExp(`^${source}$`, process.platform === "win32" ? "i" : ""); } catch { matches = /^/; }
+    const matches = { test: comparadorGlob(part, process.platform === "win32") };
     found = found.flatMap((dir) => {
       let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return []; }
       const named = entries.filter(({ name }) => matches.test(name) && (part.startsWith(".") || !name.startsWith(".")));
@@ -183,10 +181,89 @@ function expandGlob(path) {
   return found;
 }
 
+const SALTO = (c) => c === "\n" || c === "\r" || c === "\u2028" || c === "\u2029";
+// Como compara una expresión regular sin `u` cuando ignora mayúsculas: pasa a mayúscula si queda en un solo carácter y no baja de fuera de ASCII a ASCII.
+const SIN_CAJA = (c) => { const m = c.toUpperCase(); return m.length === 1 && !(c.charCodeAt(0) >= 128 && m.charCodeAt(0) < 128) ? m : c; };
+
+/**
+ * Los trozos de un comodín: `*` (cualquier tramo), `?` (un carácter), una clase `[...]` si `clases`, y lo demás, literal. Parte el patrón
+ * igual que la expresión de antes: una clase necesita al menos un carácter entre los corchetes, y `[!]` es la clase del signo `!`.
+ */
+function trozosDeComodin(patron, clases, ignoraMayusculas) {
+  const trozos = [];
+  let sinCierre = false;
+  for (let i = 0; i < patron.length; i += 1) {
+    const c = patron[i];
+    if (c === "*") { while (patron[i + 1] === "*") i += 1; trozos.push({ tramo: true }); continue; }
+    if (c === "?") { trozos.push({ uno: true }); continue; }
+    if (c === "[" && clases && !sinCierre) {
+      const cierra = patron.indexOf("]", i + 1);
+      if (cierra < 0) sinCierre = true;
+      else if (cierra > i + 1) {
+        const dentro = patron.slice(i + 1, cierra), niega = dentro.length > 1 && (dentro[0] === "!" || dentro[0] === "^");
+        trozos.push({ clase: new RegExp(`^[${niega ? "^" : ""}${(niega ? dentro.slice(1) : dentro).replace(/[\\\]]/g, "\\$&")}]$`, ignoraMayusculas ? "i" : "") });
+        i = cierra;
+        continue;
+      }
+    }
+    trozos.push({ lit: ignoraMayusculas ? SIN_CAJA(c) : c });
+  }
+  trozos.minimo = trozos.reduce((suma, trozo) => suma + (trozo.tramo ? 0 : 1), 0);
+  return trozos;
+}
+
+// Si `texto` entero calza con los trozos. Lleva, carácter a carácter, el conjunto de trozos en que se puede estar: da lo mismo que una
+// expresión regular anclada, sin probar una por una las formas de repartir varios `*`. El costo del recorrido es trozos por texto, y un
+// patrón que pide más caracteres de los que el texto tiene se descarta sin recorrerlo.
+function calzaTrozos(trozos, texto, ignoraMayusculas) {
+  if (trozos.minimo > texto.length) return false;
+  const n = trozos.length;
+  const cierre = (en) => { for (let i = 0; i < n; i += 1) if (en[i] && trozos[i].tramo) en[i + 1] = 1; };
+  let en = new Uint8Array(n + 1), luego = new Uint8Array(n + 1);
+  en[0] = 1; cierre(en);
+  for (let t = 0; t < texto.length; t += 1) {
+    const c = texto[t], salto = SALTO(c), sinCaja = ignoraMayusculas ? SIN_CAJA(c) : c;
+    luego.fill(0);
+    let alguno = false;
+    for (let i = 0; i < n; i += 1) {
+      if (!en[i]) continue;
+      const trozo = trozos[i];
+      if (trozo.tramo) { if (!salto) { luego[i] = 1; alguno = true; } }
+      else if (trozo.uno ? !salto : trozo.clase ? trozo.clase.test(c) : trozo.lit === sinCaja) { luego[i + 1] = 1; alguno = true; }
+    }
+    if (!alguno) return false;
+    cierre(luego);
+    [en, luego] = [luego, en];
+  }
+  return en[n] === 1;
+}
+
+/**
+ * Si `texto` entero calza con `patron`, donde `*` es cualquier tramo y `?` un carácter, sin cruzar un salto de línea; lo demás es literal.
+ * Es lo que hacía `new RegExp("^" + patron con .* y . + "$")` en `gitGlob`, sin expresión regular: con varios comodines seguidos de algo
+ * que no calza, aquella probaba todas las formas de repartirlos (8 comodines contra 49 caracteres: 6.783 ms).
+ */
+export function coincideComodin(patron, texto) {
+  return calzaTrozos(trozosDeComodin(patron, false, false), texto, false);
+}
+
+/**
+ * El comparador de un trozo de ruta para `expandGlob`, armado una vez por trozo: admite además clases `[...]` e ignora mayúsculas donde
+ * se le pida. Con más de cinco rachas de `*` calza cualquier nombre sin salto de línea, y con una clase mal escrita, cualquier nombre:
+ * es lo que hacía la expresión (5 comodines contra un nombre de 255 caracteres: 57.823 ms).
+ */
+export function comparadorGlob(patron, ignoraMayusculas = false) {
+  if ((patron.match(/\*+/g) ?? []).length > 5) return (nombre) => !/[\n\r\u2028\u2029]/.test(nombre);
+  let trozos;
+  try { trozos = trozosDeComodin(patron, true, ignoraMayusculas); } catch { return () => true; }
+  return (nombre) => calzaTrozos(trozos, nombre, ignoraMayusculas);
+}
+export const coincideGlob = (patron, nombre, ignoraMayusculas = false) => comparadorGlob(patron, ignoraMayusculas)(nombre);
+
 /** Para git, `*` también cruza carpetas: `git rm '*.md'` se lleva los de `lore/`. Lo que ese comodín alcanza debajo de `cwd`. */
 function gitGlob(word, cwd) {
   if (!cwd) return [];
-  const source = word.replace(/\*+|\?|[.+^${}()|\\[\]]/g, (all) => (all[0] === "*" ? ".*" : all === "?" ? "." : `\\${all}`)), matches = new RegExp(`^${source}$`), found = [];
+  const trozos = trozosDeComodin(word, false, false), matches = { test: (ruta) => calzaTrozos(trozos, ruta, false) }, found = [];
   const walk = (dir, rel, depth) => { let entries; try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; } for (const e of entries) { if ([".git", "node_modules"].includes(e.name) || found.length >= GLOB_LIMIT) continue; const at = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) { if (depth < 6) walk(join(dir, e.name), at, depth + 1); } else if (rel && matches.test(at)) found.push(join(dir, e.name)); } };
   walk(cwd, "", 0);
   return found;
@@ -328,9 +405,11 @@ function withVars(word, vars) {
   if (!vars.size || !out[0].includes("$")) return out;
   for (const [name, values] of vars) {
     const uso = `\\$\\{${name}\\}|\\$${name}(?![A-Za-z0-9_])`;
-    out = out.flatMap((item) => (new RegExp(uso).test(item) ? values.map((value) => item.replace(new RegExp(uso, "g"), () => value)) : [item]));
+    // Se recorta en cada vuelta y no solo al final: lo que se devuelve son las primeras 16, y ellas salen de las primeras 16 de la vuelta
+    // anterior. Sin esto, k variables de cuatro valores en una misma palabra armaban 4^k textos antes de recortar (289 caracteres: 39 s).
+    out = out.flatMap((item) => (new RegExp(uso).test(item) ? values.map((value) => item.replace(new RegExp(uso, "g"), () => value)) : [item])).slice(0, 16);
   }
-  return out.slice(0, 16);
+  return out;
 }
 
 export const shellWriteTargets = (command, options) => shellWrites(command, options).targets;

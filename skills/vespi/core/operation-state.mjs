@@ -953,7 +953,7 @@ async function writeOperationState(root, artifact, { create = false, accepted = 
     const head = text.slice(0, heading.end) + (heading.ending ? "" : eol);
     next = head + eol + block + eol + text.slice(heading.end);
   } else {
-    next = text.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${block}${eol}`;
+    next = text.trimEnd() + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${block}${eol}`;
   }
   await mkdir(dirname(file), { recursive: true });
   await replaceFile(file, next);
@@ -993,8 +993,10 @@ export async function replaceBlockWithArchiveLine(root, { id, state }, { file, s
 export function archivedOperation(root, id) {
   assertOperationId(id);
   for (const file of new Set([operationsFileOf(root), fasesFileOf(root)])) {
-    const found = new RegExp(`^- ${id} — (cerrada|cancelada) — archivo (\\S+) — sha256 ([0-9a-f]{64})`, "m").exec(readFasesNow(file));
-    if (found) return { state: found[1], file: found[2], sha256: found[3] };
+    // El identificador se compara como texto; no se arma una expresión con él.
+    for (const [, cual, state, archivo, sha256] of readFasesNow(file).matchAll(/^- (\S+) — (cerrada|cancelada) — archivo (\S+) — sha256 ([0-9a-f]{64})/gm)) {
+      if (cual === id) return { state, file: archivo, sha256 };
+    }
   }
   return null;
 }
@@ -1343,7 +1345,7 @@ export function migrationBlockers(text) {
 /** El texto con esos bloques después de la última operación que ya guarda, o al final si no tiene ninguna. */
 function conBloques(text, blocks, eol) {
   const fin = Math.max(-1, ...[...text.matchAll(OPERATION_MARKER)].map((match) => locateBlock(text, match[1]).end));
-  if (fin < 0) return `${text.replace(/\s*$/, "")}${eol}${eol}${blocks.join(eol + eol)}${eol}`;
+  if (fin < 0) return `${text.trimEnd()}${eol}${eol}${blocks.join(eol + eol)}${eol}`;
   return `${text.slice(0, fin)}${eol}${eol}${blocks.join(eol + eol)}${text.slice(fin)}`;
 }
 
@@ -1391,7 +1393,7 @@ export async function migrateOperationsFile(root, { apply = false, from = null }
     const heading = operationsHeading(rest);
     const sourceNext = rest.includes(pointer) ? rest
       : heading ? rest.slice(0, heading.end) + (heading.ending ? "" : eol) + eol + pointer + eol + rest.slice(heading.end)
-        : rest.replace(/\s*$/, "") + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${pointer}${eol}`;
+        : rest.trimEnd() + `${eol}${eol}${OPERATIONS_HEADING}${eol}${eol}${pointer}${eol}`;
     const seLeenIgual = (donde, cuando) => {
       for (const id of ids) if (JSON.stringify(parseBlock(donde, id, basename(target))) !== originals.get(id)) return `operation ${id} did not read back identical ${cuando} ${basename(target)}`;
       return null;

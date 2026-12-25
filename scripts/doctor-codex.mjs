@@ -42,8 +42,21 @@ function trustedHash(event, group, handler) {
   return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 }
 
+// Lo mismo que `value.replace(/\s+#.*$/, "")`, sin expresión regular: corta desde los blancos que preceden al primer `#` con un blanco delante y sin salto de línea detrás.
+export function sinComentarioToml(value) {
+  const blanco = (c) => /\s/.test(c);
+  const ultimoSalto = Math.max(value.lastIndexOf("\n"), value.lastIndexOf("\r"), value.lastIndexOf("\u2028"), value.lastIndexOf("\u2029"));
+  for (let i = value.indexOf("#", ultimoSalto + 1); i >= 0; i = value.indexOf("#", i + 1)) {
+    if (i === 0 || !blanco(value[i - 1])) continue;
+    let inicio = i - 1;
+    while (inicio > 0 && blanco(value[inicio - 1])) inicio -= 1;
+    return value.slice(0, inicio);
+  }
+  return value;
+}
+
 function decodeTomlString(value) {
-  const trimmed = value.trim().replace(/\s+#.*$/, "");
+  const trimmed = sinComentarioToml(value.trim());
   if (!trimmed.startsWith('"')) return null;
   try { return JSON.parse(trimmed.slice(0, trimmed.lastIndexOf('"') + 1)); }
   catch { return null; }

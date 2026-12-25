@@ -39,6 +39,7 @@ export function guardiasPorHost({
 } = {}) {
   // Codex solo corre los hooks que su manifiesto declara.
   const codexDeclara = [manifiestoCodex.hooks ?? []].flat().some((ruta) => String(ruta).endsWith("hooks/hooks.json"));
+  // Una sola pasada es lo correcto: un comentario de bloque termina en el primer `*/` y no se anida.
   const codigo = adaptador.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}),])\/\/.*$/gm, "$1");
   const comandos = (evento) => (hooks.hooks?.[evento] ?? []).flatMap((grupo) => grupo.hooks ?? []).map((hook) => hook.command ?? "");
   // Donde no llega `turn_id`, la misma guardia corre al cerrar el turno si `Stop` la nombra.

@@ -189,9 +189,10 @@ function marcaCercas(lineas) {
 // Un título suele terminar en su marca de confianza («— `conjecture`»), y una terminal toma lo que va entre comillas invertidas por otro
 // comando: llega vacío, con la barra que las escapa o no llega (visto con agentes reales en Claude Code y OpenCode, 2026-12-24). La marca
 // va tras un guion o un punto medio con espacio delante, o entre paréntesis, y puede llevar algo detrás («(n=1)»).
-const MARCA = /(?:\s+[—–·|-]\s*|\s+\(\s*)(conjecture|confirmed|refuted|conjetura|confirmad[oa]|refutad[oa])(?![\p{L}\p{N}-]).*$/iu;
+// MARCA se aplica siempre sobre `limpio(...)`, que ya dejó un solo espacio entre palabras: por eso pide un espacio y no una racha de ellos.
+const MARCA = /(?:\s[—–·|-]\s?|\s\(\s?)(conjecture|confirmed|refuted|conjetura|confirmad[oa]|refutad[oa])(?![\p{L}\p{N}-]).*$/iu;
 const limpio = (titulo) => titulo.replace(/[\\`]/g, "").replace(/\s+/g, " ").trim();
-const sinMarca = (titulo) => limpio(titulo).replace(MARCA, "").replace(/\s+[—–·|-]$/, "").trim().toLowerCase();
+const sinMarca = (titulo) => limpio(titulo).replace(MARCA, "").replace(/\s[—–·|-]$/, "").trim().toLowerCase();
 // Lo que el título lleva detrás de su marca. Si quien pide lo escribe, también tiene que coincidir: «(confirmado por carta)» no es «(confirmado por radio)».
 const detras = (titulo) => { const texto = limpio(titulo), marca = MARCA.exec(texto); return marca ? texto.slice(marca.index + marca[0].toLowerCase().indexOf(marca[1].toLowerCase()) + marca[1].length).trim().toLowerCase() : ""; };
 const marcaDe = (titulo) => MARCA.exec(limpio(titulo))?.[1].toLowerCase() ?? null;

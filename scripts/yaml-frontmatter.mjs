@@ -90,9 +90,24 @@ function continuacion(lineas, i, desde) {
   return { partes, siguiente: partes.length ? j : i };
 }
 
+/**
+ * Quita el comentario del final de una línea: desde los blancos que preceden al primer `#` que tiene un blanco delante y ningún salto de
+ * línea detrás. Da lo mismo que `texto.replace(/<blancos>+#.*$/, "")` sin expresión regular, que con una racha larga de blancos se volvía lenta.
+ */
+export function sinComentarioAlFinal(texto, esBlanco = (c) => c === " " || c === "\t") {
+  const ultimoSalto = Math.max(texto.lastIndexOf("\n"), texto.lastIndexOf("\r"), texto.lastIndexOf("\u2028"), texto.lastIndexOf("\u2029"));
+  for (let i = texto.indexOf("#", ultimoSalto + 1); i >= 0; i = texto.indexOf("#", i + 1)) {
+    if (i === 0 || !esBlanco(texto[i - 1])) continue;
+    let inicio = i - 1;
+    while (inicio > 0 && esBlanco(texto[inicio - 1])) inicio -= 1;
+    return texto.slice(0, inicio);
+  }
+  return texto;
+}
+
 function escalarPlano(partes) {
   const valor = partes
-    .map((p) => p.t.replace(/[ \t]+#.*$/, "").trim()) // ` #` abre comentario; `#` pegado al texto no
+    .map((p) => sinComentarioAlFinal(p.t).trim()) // ` #` abre comentario; `#` pegado al texto no
     .join(" ")
     .trim();
   if (valor === "") return null;

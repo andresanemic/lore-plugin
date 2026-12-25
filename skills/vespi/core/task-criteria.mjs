@@ -41,12 +41,27 @@ const respuestaEn = (contenido, { id }, textos, ids) => {
   return null;
 };
 
+// Quita los comentarios HTML como los lee un navegador: cada uno va de «<!--» al primer «-->» que le sigue, y lo que queda fuera se ve.
+// Da exactamente lo mismo que `texto.replace(/<!--[\s\S]*?-->/g, "")`, en un recorrido y sin expresión regular. Lo que los restos de dos
+// comentarios armen entre sí no se vuelve a quitar: en la página eso es texto a la vista, y el resultado no se usa como HTML.
+export function sinComentarios(texto) {
+  const entero = String(texto);
+  let salida = "", desde = 0;
+  for (;;) {
+    const abre = entero.indexOf("<!--", desde);
+    const cierra = abre < 0 ? -1 : entero.indexOf("-->", abre + 4);
+    if (cierra < 0) return salida + entero.slice(desde);
+    salida += entero.slice(desde, abre);
+    desde = cierra + 3;
+  }
+}
+
 /** Qué respondió la entrega a cada criterio. Lo que trae `answers` lo declara quien coordina, para una entrega que no es prosa. */
 export function criteriaAnswers(criteria, { content = "", answers = null } = {}) {
   if (answers !== null && (typeof answers !== "object" || Array.isArray(answers))) throw new Error("answers must be an object: criterion id to its answer");
   const ajenos = Object.keys(answers ?? {}).filter((id) => !criteria.some((item) => item.id === id));
   if (ajenos.length > 0) throw new Error(`answers names ${ajenos.join(", ")}, which this task does not have; it has: ${criteria.map(({ id }) => id).join(", ") || "none"}`);
-  const visible = content.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, ""), textos = new Set(criteria.map(({ text }) => plano(text)));
+  const visible = sinComentarios(content.replace(/^\uFEFF/, "")), textos = new Set(criteria.map(({ text }) => plano(text)));
   const dadas = criteria.map(({ id, text }) => {
     const propia = respuestaEn(visible, { id }, textos, criteria.map((item) => item.id));
     if (propia !== null) return { id, answer: propia, source: "delivery" };
