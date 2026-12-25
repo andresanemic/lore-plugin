@@ -1,15 +1,15 @@
 
 <p align="center">
-  <img src="https://i.imgur.com/DWYL7vz.png" alt="Lore" width="100%">
+  <img src="https://i.imgur.com/DWYL7vz.png" alt="Lore Plugin" width="100%">
 </p>
 
-<h1 align="center">Lore</h1>
+<h1 align="center">Lore Plugin</h1>
 
 <p align="center">
   <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.3-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
-  <a href="#the-research-behind-it"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
+  <a href="#the-research-behind-it"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore Plugin started"></a>
 </p>
 
 **Correct your AI once. Keep it for every session, project and model.**
@@ -54,9 +54,9 @@ In *Groundhog Day* (Harold Ramis, 1993), Phil Connors wakes up again and again o
 
 So you go back to explaining the project and turning down the same solution you rejected last week. The facts may survive in a chat history, but the lesson never became something the next session can use.
 
-Most tools answer this with memory. Lore answers it with criteria:
+Most tools answer this with memory. Lore Plugin answers it with criteria:
 
-| | Chat memory, as most tools ship it | Lore |
+| | Chat memory, as most tools ship it | Lore Plugin |
 |---|---|---|
 | What it keeps | What was said | Rules you approved |
 | Who decides what stays | The tool | You, one rule at a time |
@@ -64,7 +64,7 @@ Most tools answer this with memory. Lore answers it with criteria:
 | When you change model or tool | It usually stays behind | The files go with you |
 | When a rule stops being true | Hard to find, hard to remove | You open the file and delete the line |
 
-You could write these rules yourself in a `CLAUDE.md`, and for one project that works. Lore is for when they outgrow one file: a rule approved in one project can be inherited by the next, each one is proposed and read before it is written, and the ones that stop applying get pruned.
+You could write these rules yourself in a `CLAUDE.md`, and for one project that works. Lore Plugin is for when they outgrow one file: a rule approved in one project can be inherited by the next, each one is proposed and read before it is written, and the ones that stop applying get pruned.
 
 ## Where to read next
 
@@ -73,7 +73,7 @@ You could write these rules yourself in a `CLAUDE.md`, and for one project that 
 | Work with an agent every day and keep correcting the same things | [See it work](#what-it-looks-like-in-practice), then [Install](#installation) |
 | Are new to AI and have a project of your own | [See it work](#what-it-looks-like-in-practice): the first example starts from “I don't know how” |
 | Want to know what is proven before you try anything | [What exists today, and what it leaves out](#what-exists-today-and-what-it-leaves-out), then the [case studies](./docs/CASES_en.md) |
-| Already use spec-kit or another workflow | [`SPEC_KIT_en.md`](./docs/SPEC_KIT_en.md): Lore runs next to it and does not replace it |
+| Already use spec-kit or another workflow | [`SPEC_KIT_en.md`](./docs/SPEC_KIT_en.md): Lore Plugin runs next to it and does not replace it |
 | Hand work to subagents and want to know what was checked | [Vespi](#vespi) and [which guards run in each host](#which-guards-run-in-each-host) |
 | Came for the research | [The research behind it](#the-research-behind-it). [LUS explains the research questions and their evidence boundaries](./docs/LUS_en.md) |
 
@@ -85,7 +85,7 @@ You could write these rules yourself in a `CLAUDE.md`, and for one project that 
 | **Works, with limits you should read** | The guards. They differ by host, and [the table says which run where](#which-guards-run-in-each-host). In Codex they run only after you approve them. |
 | **Not promised** | That the work comes out right. That an agent cannot get around a guard: the guards are not a security boundary. An external security audit of the kernel: there has been none. Independent validation: 18 of the 19 case studies come from the same researcher. A system that learns on its own: nothing enters your Lore unless you approve it. |
 
-Keeping criteria does not guarantee getting it right: it leaves fewer ways to be wrong. Albert Camus, in *The Myth of Sisyphus* (1942), wrote that the absurd is not solved, that one learns to live with it. Lore takes that idea for something modest. It does not promise the work comes out right. It does leave decided in advance, calmly, what to do on the morning something fails.
+Keeping criteria does not guarantee getting it right: it leaves fewer ways to be wrong. Albert Camus, in *The Myth of Sisyphus* (1942), wrote that the absurd is not solved, that one learns to live with it. Lore Plugin takes that idea for something modest. It does not promise the work comes out right. It does leave decided in advance, calmly, what to do on the morning something fails.
 
 Accumulating rules also has a cost, and it is better to say so. Karl Weick, in “Drop Your Tools” (1996), studied why a crew of firefighters died in the 1949 Mann Gulch fire without dropping their tools. Something similar happens with rules: the more you have, the harder it is to let them go when the situation has changed. Pruning exists for that: it retires the ones that no longer help. But pruning takes time, and nothing in the kit knows how to drop everything at once.
 
@@ -100,11 +100,13 @@ Accumulating rules also has a cost, and it is better to say so. Karl Weick, in �
 
 This compares current scope, not head-to-head results.
 
-## What is Lore?
+## What is Lore Plugin?
 
-In video games, *lore* is the accumulated story and rules that keep a universe coherent: what can and cannot happen next. We borrow the image with one change: the specific events are forgotten, and **what remains is the criteria** that keeps the next piece of work coherent. Even the look comes from universes with their own lore: the anime style behind Lore and Vespi is inspired by ***Tales of Berseria*** (Bandai Namco, 2016), and part of the palette by ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+In video games, *lore* is the accumulated story and rules that keep a universe coherent: what can and cannot happen next. That is where the name comes from, with one change: the specific events are forgotten, and **what remains is the criteria** that keeps the next piece of work coherent.
 
-In practice, Lore is a provider-neutral kit of nine skills and a simple structure for project criteria. You decide what gets written, and the kit makes approved criteria available before later work. It does not train a model, and it does not learn on its own.
+The design of Lore Plugin and Vespi is also inspired by universes with their own lore: the anime style by ***Tales of Berseria*** (Bandai Namco, 2016), and part of the colors by ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+
+In practice, Lore Plugin is a provider-neutral kit of nine skills and a simple structure for project criteria. You decide what gets written, and the kit makes approved criteria available before later work. It does not train a model, and it does not learn on its own.
 
 **What you get:**
 
@@ -150,7 +152,7 @@ Lore does not try to describe everything. That is what documentation is for. Gre
 
 When criteria need to travel, **CRYSTALLIZE** creates a traceable Markdown snapshot that can move between models and return to a working folder. It omits sensitive filenames and rejects secret markers. It never replaces live Lore.
 
-## What you can do fast with Lore and Vespi
+## What you can do fast with Lore Plugin and Vespi
 
 You can start with a small, concrete job and pick it up again in the next session.
 
@@ -161,7 +163,7 @@ You can start with a small, concrete job and pick it up again in the next sessio
 
 ## The research behind it
 
-Lore was born from **LUS (Lore User System)**, a research program that studies what happens when a person and an AI work together over a long time and what they learn is kept to decide better later. It does not study the person or the model separately, but what the two build between them. One idea links the research and the kit:
+Lore Plugin was born from **LUS (Lore User System)**, a research program that studies what happens when a person and an AI work together over a long time and what they learn is kept to decide better later. It does not study the person or the model separately, but what the two build between them. One idea links the research and the kit:
 
 > **Experience only creates value when it can participate in a future decision.**
 
@@ -282,7 +284,7 @@ Pick your host: the program where you work with your AI agent. The commands belo
 /plugin install lore@lore-plugin
 ```
 
-**Codex** (in your terminal; then open `/hooks` in Codex and approve the Lore guards):
+**Codex** (in your terminal; then open `/hooks` in Codex and approve the Lore Plugin guards):
 
 ```bash
 codex plugin marketplace add andresanemic/lore-plugin
@@ -373,11 +375,11 @@ Then, once, the [local command](#the-local-command). `codex plugin list` tells y
 node ~/.codex/plugins/cache/lore-plugin/lore/<version>/scripts/lore-plugin.mjs install --target codex --entry-only
 ```
 
-Open `/hooks` in Codex and approve the Lore guards: Codex runs none you have not approved.
+Open `/hooks` in Codex and approve the Lore Plugin guards: Codex runs none you have not approved.
 
 ### OpenCode
 
-Install Lore's skills, hooks and TUI mark globally:
+Install Lore Plugin's skills, hooks and TUI mark globally:
 
 ```bash
 node scripts/lore-plugin.mjs install --target opencode
@@ -408,11 +410,11 @@ In PowerShell: `$env:LORE_CLI = "$HOME/.lore-plugin/entry/<host>/scripts/lore-cl
 
 `install` writes to your user directory, never to your projects. To see it first, run it with a throwaway home: `HOME=$(mktemp -d) node scripts/lore-plugin.mjs install --target opencode` (on Windows, point `HOME` and `USERPROFILE` at an empty folder).
 
-- **OpenCode:** `~/.config/opencode/skills/` (the Lore skills), `plugin/` and `plugins/` (the hook and the status mark), `lore-plugin.json` and one entry in `tui.json`; plus `~/.lore-plugin/`.
+- **OpenCode:** `~/.config/opencode/skills/` (the Lore Plugin skills), `plugin/` and `plugins/` (the hook and the status mark), `lore-plugin.json` and one entry in `tui.json`; plus `~/.lore-plugin/`.
 - **Codex:** `~/.agents/plugins/plugins/lore/`, an entry in `~/.agents/plugins/marketplace.json` and `~/.lore-plugin/`. The installer refreshes Codex. If it reports the refresh failed, run `codex plugin add lore@personal`.
 - **Claude Code:** the plugin goes through Claude Code's own marketplace; remove it with Claude Code's plugin commands.
 
-`install --target claude` (also included in `all`) installs the local CLI under `~/.lore-plugin/` and sets `~/.claude/settings.json` keys `statusLine.type` and `statusLine.command`. It also runs Claude Code's marketplace add/install commands. There is no general uninstaller: Claude Code's plugin commands remove the marketplace plugin, while `node "$LORE_CLI" statusline uninstall` removes only Lore's matching `statusLine` entry (and deletes `settings.json` only if that leaves it empty).
+`install --target claude` (also included in `all`) installs the local CLI under `~/.lore-plugin/` and sets `~/.claude/settings.json` keys `statusLine.type` and `statusLine.command`. It also runs Claude Code's marketplace add/install commands. There is no general uninstaller: Claude Code's plugin commands remove the marketplace plugin, while `node "$LORE_CLI" statusline uninstall` removes only Lore Plugin's matching `statusLine` entry (and deletes `settings.json` only if that leaves it empty).
 
 **While you use it,** the kit does write inside your project. When you delegate to an agent, it adds a line to `.lore-deliveries.jsonl` in the project root, with fingerprints and the path of the session transcript, never the text of the commission. It also adds that filename to `.git/info/exclude` so it stays out of your commits. Opening a session in a folder that has Lore also creates `.lore-mycelium` in its root: a small receipt with the size and fingerprint of your Lore at that moment, how it was recorded and whether you were asked. The kit does not hide that file from git: commit it or ignore it, as you prefer. An operation leaves more, also visible to git: `OPERACIONES.md` with its state, a `HOJA-<operation>.md` sheet, and `.lore-verification/<operation>/` with what the verifier receives and answers; a finished operation with a sheet goes to `FASES-archivo/`. Outside the project it keeps the last state it wrote of each operation in the system temp folder (`lore-plugin-operaciones/`) and the verification key in `~/.lore-plugin/verification/`.
 
@@ -509,7 +511,7 @@ What going back leaves behind:
 
 <br>
 
-**To remove it.** In Claude Code, first `node "$LORE_CLI" statusline uninstall` and then `claude plugin uninstall lore@lore-plugin`: the other way round, the first one no longer runs. In OpenCode, `~/.config/opencode/lore-plugin.json` lists every skill folder and every file of `plugin/` that Lore installed: delete those, `plugins/opencode-statusline.tui.tsx` with its entry in `tui.json`, and then that list. In Codex, run `codex plugin remove lore@personal`, then delete `~/.agents/plugins/plugins/lore/` and its entry in `marketplace.json`; if you added it from the marketplace, `codex plugin remove lore@lore-plugin` is enough. Last, once no host uses Lore, delete `~/.lore-plugin/`: all three share it.
+**To remove it.** In Claude Code, first `node "$LORE_CLI" statusline uninstall` and then `claude plugin uninstall lore@lore-plugin`: the other way round, the first one no longer runs. In OpenCode, `~/.config/opencode/lore-plugin.json` lists every skill folder and every file of `plugin/` that Lore Plugin installed: delete those, `plugins/opencode-statusline.tui.tsx` with its entry in `tui.json`, and then that list. In Codex, run `codex plugin remove lore@personal`, then delete `~/.agents/plugins/plugins/lore/` and its entry in `marketplace.json`; if you added it from the marketplace, `codex plugin remove lore@lore-plugin` is enough. Last, once no host uses Lore Plugin, delete `~/.lore-plugin/`: all three share it.
 
 </details>
 
@@ -586,7 +588,7 @@ The canonical names are Spanish; in your language they are localized.
 
 #### The always-on block
 
-The contract is the only artifact **both** hosts load without being asked, which is why Lore stamps
+The contract is the only artifact **both** hosts load without being asked, which is why Lore Plugin stamps
 a delimited pointer section into it: the kit's always-on channel to the session.
 
 <details>
@@ -755,7 +757,7 @@ All nine skills follow the same rules:
 - Every change passes a **threshold** before it is written.
 - **Nothing commits automatically.** You review the final diff.
 
-Those last two rules are what sets Lore apart. More and more agent frameworks keep a memory of their own successes and failures and generate skills on their own. That is a real capability, and it is the opposite choice: there, the agent gets better; here, **the person does**. If you are looking for a system that learns without asking you, this is not it.
+Those last two rules are what sets Lore Plugin apart. More and more agent frameworks keep a memory of their own successes and failures and generate skills on their own. That is a real capability, and it is the opposite choice: there, the agent gets better; here, **the person does**. If you are looking for a system that learns without asking you, this is not it.
 
 Your criteria stays in files you own. The skills write it only after you approve the text, and commit it only if you ask. [The guards](#vespi) say what they can catch when an agent skips that.
 
@@ -771,8 +773,8 @@ This README covers motivation and architecture. Everything else lives in its own
 | [`REFERENCE_en.md`](./docs/REFERENCE_en.md) | **The technical document.** Getting started, day-to-day use, core concepts, the exact spec for each skill, mode and artifact, and how to migrate an existing project. |
 | [`MANUAL_OPENCODE_en.md`](./docs/MANUAL_OPENCODE_en.md) | A guided path for a new Windows machine: OpenCode first, then the other hosts and your first project. |
 | [`CASES_en.md`](./docs/CASES_en.md) | The nineteen case studies, each with its declared boundary. |
-| [`SPEC_KIT_en.md`](./docs/SPEC_KIT_en.md) | Lore alongside GitHub's spec-kit: who governs what. Optional: Lore never depends on it. |
-| [`LUS_en.md`](./docs/LUS_en.md) | The research program behind Lore, its current hypotheses and evidence boundaries. |
+| [`SPEC_KIT_en.md`](./docs/SPEC_KIT_en.md) | Lore Plugin alongside GitHub's spec-kit: who governs what. Optional: Lore Plugin never depends on it. |
+| [`LUS_en.md`](./docs/LUS_en.md) | The research program behind Lore Plugin, its current hypotheses and evidence boundaries. |
 | [`GENEALOGY_en.md`](./docs/GENEALOGY_en.md) | Affective genealogy: cultural provenance kept separate from theory and product rules. |
 | [`BIBLIOGRAPHY_en.md`](./docs/BIBLIOGRAPHY_en.md) | Conceptual sources: the entry rule, and where each one loses. |
 | [`OBSERVER_en.md`](./docs/OBSERVER_en.md) | Observer provenance: the third registry. Its method is published; its content stays private. |
@@ -785,7 +787,7 @@ This README covers motivation and architecture. Everything else lives in its own
 
 ## Case studies
 
-Lore was not designed ahead of time: every decision came from applying it to real projects and watching what broke. That is documented as **nineteen case studies**, each with its declared boundary. **Case 12 is the first install run by someone who is not the author.**
+Lore Plugin was not designed ahead of time: every decision came from applying it to real projects and watching what broke. That is documented as **nineteen case studies**, each with its declared boundary. **Case 12 is the first install run by someone who is not the author.**
 
 > **Status:** cases, not proofs: small n, and **eighteen of the nineteen come from the same researcher**. The measured claim belongs to Case 08; the rest are qualitative evidence.
 
@@ -855,10 +857,10 @@ He was part of the team that set the bibliography and method of UTEM's **Design 
 <a id="español"></a>
 
 <p align="center">
-  <img src="https://i.imgur.com/AKHwfNa.png" alt="Lore" width="100%">
+  <img src="https://i.imgur.com/AKHwfNa.png" alt="Lore Plugin" width="100%">
 </p>
 
-<h1 align="center">Lore</h1>
+<h1 align="center">Lore Plugin</h1>
 
 **Corrige a tu IA una vez. Consérvalo en cada sesión, proyecto y modelo.**
 Lore Plugin convierte una corrección en una regla corta que tú apruebas, guardada como Markdown en tu computador. Tus agentes la leen antes de empezar.
@@ -897,9 +899,9 @@ En *El día de la marmota* (Harold Ramis, 1993), Phil Connors despierta una y ot
 
 Así que vuelves a explicar el proyecto y a rechazar la misma solución que ya habías descartado la semana pasada. Los datos pueden sobrevivir en el historial de un chat, pero la lección nunca se convirtió en algo que la próxima sesión pueda usar.
 
-La mayoría de las herramientas responde a esto con memoria. Lore responde con criterio:
+La mayoría de las herramientas responde a esto con memoria. Lore Plugin responde con criterio:
 
-| | La memoria del chat, como viene en la mayoría de las herramientas | Lore |
+| | La memoria del chat, como viene en la mayoría de las herramientas | Lore Plugin |
 |---|---|---|
 | Qué guarda | Lo que se dijo | Reglas que tú aprobaste |
 | Quién decide qué queda | La herramienta | Tú, una regla a la vez |
@@ -907,7 +909,7 @@ La mayoría de las herramientas responde a esto con memoria. Lore responde con c
 | Si cambias de modelo o de herramienta | Suele quedarse atrás | Los archivos se van contigo |
 | Cuando una regla deja de ser cierta | Cuesta encontrarla y cuesta sacarla | Abres el archivo y borras la línea |
 
-Podrías escribir estas reglas tú mismo en un `CLAUDE.md`, y para un solo proyecto funciona. Lore sirve cuando ya no caben en un archivo: una regla aprobada en un proyecto la puede heredar el siguiente, cada una se propone y se lee antes de escribirse, y las que dejan de aplicar se podan.
+Podrías escribir estas reglas tú mismo en un `CLAUDE.md`, y para un solo proyecto funciona. Lore Plugin sirve cuando ya no caben en un archivo: una regla aprobada en un proyecto la puede heredar el siguiente, cada una se propone y se lee antes de escribirse, y las que dejan de aplicar se podan.
 
 ## Dónde seguir leyendo
 
@@ -916,7 +918,7 @@ Podrías escribir estas reglas tú mismo en un `CLAUDE.md`, y para un solo proye
 | Trabajas con un agente todos los días y le corriges siempre lo mismo | [Míralo funcionar](#así-se-ve-en-la-práctica) y después [Instalar](#instalación) |
 | Recién empiezas con IA y tienes un proyecto propio | [Míralo funcionar](#así-se-ve-en-la-práctica): el primer ejemplo parte de «no sé cómo» |
 | Quieres saber qué está probado antes de probar nada | [Qué existe hoy y qué deja fuera](#qué-existe-hoy-y-qué-deja-fuera), y después los [casos de estudio](./docs/CASES_es.md) |
-| Ya usas spec-kit u otra forma de ordenar el trabajo | [`SPEC_KIT_es.md`](./docs/SPEC_KIT_es.md): Lore corre al lado y no lo reemplaza |
+| Ya usas spec-kit u otra forma de ordenar el trabajo | [`SPEC_KIT_es.md`](./docs/SPEC_KIT_es.md): Lore Plugin corre al lado y no lo reemplaza |
 | Delegas trabajo en subagentes y quieres saber qué se comprobó | [Vespi](#vespi-1) y [qué guardia corre en cada host](#qué-guardia-corre-en-cada-host) |
 | Vienes por la investigación | [La investigación detrás](#la-investigación-detrás). [LUS explica sus preguntas y los límites de su evidencia](./docs/LUS_es.md) |
 
@@ -928,7 +930,7 @@ Podrías escribir estas reglas tú mismo en un `CLAUDE.md`, y para un solo proye
 | **Funciona, con límites que conviene leer** | Las guardias. Cambian según el host, y [la tabla dice cuál corre dónde](#qué-guardia-corre-en-cada-host). En Codex corren solo después de que las apruebas. |
 | **No se promete** | Que el trabajo salga bien. Que un agente no pueda rodear una guardia: las guardias no son una frontera de seguridad. Una auditoría externa de seguridad del kernel: no la ha tenido. Validación independiente: 18 de los 19 casos de estudio vienen del mismo investigador. Un sistema que aprende solo: nada entra a tu Lore si no lo apruebas. |
 
-Guardar criterio no asegura acertar: deja menos formas de equivocarse. Albert Camus, en *El mito de Sísifo* (1942), escribió que el absurdo no se resuelve, que se aprende a vivir con él. Lore toma esa idea para algo modesto. No promete que el trabajo salga bien. Sí deja decidido de antemano, con calma, qué hacer la mañana en que algo falle.
+Guardar criterio no asegura acertar: deja menos formas de equivocarse. Albert Camus, en *El mito de Sísifo* (1942), escribió que el absurdo no se resuelve, que se aprende a vivir con él. Lore Plugin toma esa idea para algo modesto. No promete que el trabajo salga bien. Sí deja decidido de antemano, con calma, qué hacer la mañana en que algo falle.
 
 Acumular reglas también tiene un costo, y es mejor decirlo. Karl Weick, en «Drop Your Tools» (1996), estudió por qué una brigada de bomberos murió en el incendio de Mann Gulch, en 1949, sin soltar sus herramientas. Con las reglas pasa algo parecido: mientras más tienes, más cuesta dejarlas cuando la situación cambió. Para eso existe la poda, que retira las que ya no sirven. Pero la poda necesita tiempo, y nada en el kit sabe soltarlo todo de golpe.
 
@@ -943,11 +945,13 @@ Acumular reglas también tiene un costo, y es mejor decirlo. Karl Weick, en «Dr
 
 La tabla compara alcances actuales, no resultados de una prueba cara a cara.
 
-## ¿Qué es Lore?
+## ¿Qué es Lore Plugin?
 
-En los videojuegos, el *lore* es la historia y las reglas acumuladas que mantienen coherente un universo: qué puede y qué no puede pasar después. Tomamos esa imagen con un cambio: los hechos puntuales se olvidan, y **lo que queda es el criterio** que mantiene coherente el próximo trabajo. Hasta el aspecto viene de universos con su propio lore: el estilo anime de Lore y de Vespi se inspira en ***Tales of Berseria*** (Bandai Namco, 2016), y parte de la paleta, en ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+En los videojuegos, el *lore* es la historia y las reglas acumuladas que mantienen coherente un universo: qué puede y qué no puede pasar después. De ahí tomamos el nombre, con un cambio: los hechos puntuales se olvidan, y **lo que queda es el criterio** que mantiene coherente el próximo trabajo.
 
-En la práctica, Lore es un kit de nueve skills, neutral al proveedor, y una estructura sencilla para el criterio de un proyecto. Tú decides qué se escribe, y el kit deja el criterio aprobado disponible antes del trabajo siguiente. No entrena un modelo ni aprende solo.
+El diseño de Lore Plugin y de Vespi también se inspira en universos con su propio lore: el estilo anime, en ***Tales of Berseria*** (Bandai Namco, 2016), y parte de los colores, en ***THE GHOST IN THE SHELL*** (Science SARU, 2026).
+
+En la práctica, Lore Plugin es un kit de nueve skills, neutral al proveedor, y una estructura sencilla para el criterio de un proyecto. Tú decides qué se escribe, y el kit deja el criterio aprobado disponible antes del trabajo siguiente. No entrena un modelo ni aprende solo.
 
 **Qué trae:**
 
@@ -993,7 +997,7 @@ Lore no intenta describirlo todo. Para eso está la documentación. Gregory Bate
 
 Cuando el criterio necesita viajar, **CRYSTALLIZE** crea una fotografía trazable en Markdown, portable entre modelos y recuperable en una carpeta de trabajo. Omite nombres de archivo sensibles, rechaza marcadores de secretos y nunca reemplaza el Lore vivo.
 
-## Lo que puedes hacer rápido con Lore y Vespi
+## Lo que puedes hacer rápido con Lore Plugin y Vespi
 
 Puedes empezar con un trabajo pequeño y concreto, y retomarlo en la sesión siguiente.
 
@@ -1004,7 +1008,7 @@ Puedes empezar con un trabajo pequeño y concreto, y retomarlo en la sesión sig
 
 ## La investigación detrás
 
-Lore nació de **LUS (Lore User System)**, un programa de investigación que estudia qué pasa cuando una persona y una IA trabajan juntas durante mucho tiempo y lo aprendido se guarda para decidir mejor después. No estudia a la persona ni al modelo por separado, sino lo que construyen entre los dos. Una idea conecta la investigación con el kit:
+Lore Plugin nació de **LUS (Lore User System)**, un programa de investigación que estudia qué pasa cuando una persona y una IA trabajan juntas durante mucho tiempo y lo aprendido se guarda para decidir mejor después. No estudia a la persona ni al modelo por separado, sino lo que construyen entre los dos. Una idea conecta la investigación con el kit:
 
 > **La experiencia solo crea valor cuando puede volver a participar en una decisión futura.**
 
@@ -1125,7 +1129,7 @@ Elige tu host: el programa donde trabajas con tu agente de IA. Los comandos de a
 /plugin install lore@lore-plugin
 ```
 
-**Codex** (en tu terminal; después abre `/hooks` en Codex y aprueba las guardias de Lore):
+**Codex** (en tu terminal; después abre `/hooks` en Codex y aprueba las guardias de Lore Plugin):
 
 ```bash
 codex plugin marketplace add andresanemic/lore-plugin
@@ -1216,11 +1220,11 @@ Después, una vez, el [comando local](#el-comando-local). `codex plugin list` te
 node ~/.codex/plugins/cache/lore-plugin/lore/<version>/scripts/lore-plugin.mjs install --target codex --entry-only
 ```
 
-Abre `/hooks` en Codex y aprueba las guardias de Lore: Codex no corre ninguna que no hayas aprobado.
+Abre `/hooks` en Codex y aprueba las guardias de Lore Plugin: Codex no corre ninguna que no hayas aprobado.
 
 ### OpenCode
 
-Instala las skills, hooks y marca TUI de Lore en OpenCode:
+Instala las skills, hooks y marca TUI de Lore Plugin en OpenCode:
 
 ```bash
 node scripts/lore-plugin.mjs install --target opencode
@@ -1251,11 +1255,11 @@ En PowerShell: `$env:LORE_CLI = "$HOME/.lore-plugin/entry/<host>/scripts/lore-cl
 
 `install` escribe en tu directorio de usuario, nunca en tus proyectos. Para verlo antes, corre con un home desechable: `HOME=$(mktemp -d) node scripts/lore-plugin.mjs install --target opencode` (en Windows, apunta `HOME` y `USERPROFILE` a una carpeta vacía).
 
-- **OpenCode:** `~/.config/opencode/skills/` (las skills de Lore), `plugin/` y `plugins/` (el hook y la marca de estado), `lore-plugin.json` y una entrada en `tui.json`; más `~/.lore-plugin/`.
+- **OpenCode:** `~/.config/opencode/skills/` (las skills de Lore Plugin), `plugin/` y `plugins/` (el hook y la marca de estado), `lore-plugin.json` y una entrada en `tui.json`; más `~/.lore-plugin/`.
 - **Codex:** `~/.agents/plugins/plugins/lore/`, una entrada en `~/.agents/plugins/marketplace.json` y `~/.lore-plugin/`. El instalador actualiza la copia de Codex. Si indica que falló, ejecuta `codex plugin add lore@personal`.
 - **Claude Code:** el plugin entra por el marketplace de Claude Code; se quita con los comandos de plugins de Claude Code.
 
-`install --target claude` (también dentro de `all`) instala el comando local en `~/.lore-plugin/` y cambia dos valores de `~/.claude/settings.json`: `statusLine.type` y `statusLine.command`. También ejecuta los comandos del marketplace de Claude Code que agregan e instalan el plugin. No hay un desinstalador general. Los comandos de plugins de Claude Code quitan el plugin, y `node "$LORE_CLI" statusline uninstall` quita solo la marca de Lore (y borra `settings.json` solo si queda vacío).
+`install --target claude` (también dentro de `all`) instala el comando local en `~/.lore-plugin/` y cambia dos valores de `~/.claude/settings.json`: `statusLine.type` y `statusLine.command`. También ejecuta los comandos del marketplace de Claude Code que agregan e instalan el plugin. No hay un desinstalador general. Los comandos de plugins de Claude Code quitan el plugin, y `node "$LORE_CLI" statusline uninstall` quita solo la marca de Lore Plugin (y borra `settings.json` solo si queda vacío).
 
 **Mientras lo usas,** el kit sí escribe dentro de tu proyecto. Cuando delegas a un agente, agrega una línea a `.lore-deliveries.jsonl` en la raíz, con huellas y la ruta de la transcripción de la sesión, nunca el texto del encargo. También agrega ese nombre a `.git/info/exclude` para que no entre en tus commits. Abrir una sesión en una carpeta con Lore crea además `.lore-mycelium` en su raíz: un recibo pequeño con el tamaño y la huella de tu Lore en ese momento, cómo se registró y si se te preguntó. El kit no oculta ese archivo de git: puedes commitearlo o ignorarlo. Una operación deja más cosas, también visibles para git: `OPERACIONES.md` con su estado, una hoja `HOJA-<operación>.md`, y `.lore-verification/<operación>/` con lo que recibe y responde quien verifica; una operación terminada con hoja pasa a `FASES-archivo/`. Fuera del proyecto guarda lo último que escribió de cada operación en la carpeta temporal del sistema (`lore-plugin-operaciones/`) y la clave de verificación en `~/.lore-plugin/verification/`.
 
@@ -1352,7 +1356,7 @@ Lo que queda después de volver:
 
 <br>
 
-**Para quitarlo.** En Claude Code, primero `node "$LORE_CLI" statusline uninstall` y después `claude plugin uninstall lore@lore-plugin`: al revés, la primera ya no corre. En OpenCode, `~/.config/opencode/lore-plugin.json` nombra cada carpeta de skill y cada archivo de `plugin/` que instaló Lore: borra esos, `plugins/opencode-statusline.tui.tsx` con su entrada en `tui.json`, y al final esa lista. En Codex, corre `codex plugin remove lore@personal` y después borra `~/.agents/plugins/plugins/lore/` y su entrada en `marketplace.json`; si lo agregaste desde el marketplace, basta con `codex plugin remove lore@lore-plugin`. Al final, cuando ningún host use Lore, borra `~/.lore-plugin/`: lo comparten los tres.
+**Para quitarlo.** En Claude Code, primero `node "$LORE_CLI" statusline uninstall` y después `claude plugin uninstall lore@lore-plugin`: al revés, la primera ya no corre. En OpenCode, `~/.config/opencode/lore-plugin.json` nombra cada carpeta de skill y cada archivo de `plugin/` que instaló Lore Plugin: borra esos, `plugins/opencode-statusline.tui.tsx` con su entrada en `tui.json`, y al final esa lista. En Codex, corre `codex plugin remove lore@personal` y después borra `~/.agents/plugins/plugins/lore/` y su entrada en `marketplace.json`; si lo agregaste desde el marketplace, basta con `codex plugin remove lore@lore-plugin`. Al final, cuando ningún host use Lore Plugin, borra `~/.lore-plugin/`: lo comparten los tres.
 
 </details>
 
@@ -1428,7 +1432,7 @@ Se guardan aparte porque cambian a ritmos distintos: quién eres y cómo trabaja
 #### El bloque siempre-activo
 
 El contrato es el único artefacto que **los dos** hosts cargan sin que nadie se lo pida, y por eso
-Lore le estampa una sección de punteros delimitada: el canal siempre activo del kit hacia la sesión.
+Lore Plugin le estampa una sección de punteros delimitada: el canal siempre activo del kit hacia la sesión.
 
 <details>
 <summary><b>La mecánica exacta</b> (techo, variantes, cómo se estampa)</summary>
@@ -1594,7 +1598,7 @@ Las nueve skills siguen las mismas reglas:
 - Todo cambio pasa por un **umbral** antes de escribirse.
 - **Nada hace commit automáticamente.** Tú revisas el diff final.
 
-Esas dos últimas reglas son lo que distingue a Lore. Cada vez más frameworks de agentes guardan memoria de sus propios aciertos y errores y generan skills solos. Es una capacidad real, y es la elección contraria: ahí mejora el agente; aquí **mejoras tú**. Si buscas un sistema que aprenda sin preguntarte, este no es.
+Esas dos últimas reglas son lo que distingue a Lore Plugin. Cada vez más frameworks de agentes guardan memoria de sus propios aciertos y errores y generan skills solos. Es una capacidad real, y es la elección contraria: ahí mejora el agente; aquí **mejoras tú**. Si buscas un sistema que aprenda sin preguntarte, este no es.
 
 El criterio queda en tus archivos. Las skills lo escriben solo después de que apruebas el texto, y hacen commit solo si lo pides. [Las guardias](#vespi-1) dicen qué alcanzan a ver cuando un agente se lo salta.
 
@@ -1608,8 +1612,8 @@ El criterio queda en tus archivos. Las skills lo escriben solo después de que a
 | [`REFERENCE_es.md`](./docs/REFERENCE_es.md) | **El documento técnico.** Cómo empezar, uso cotidiano, conceptos, la especificación exacta de cada *skill*, modo y artefacto, y cómo migrar un proyecto existente. |
 | [`MANUAL_OPENCODE_es.md`](./docs/MANUAL_OPENCODE_es.md) | Un recorrido guiado para un equipo nuevo con Windows: primero OpenCode, después los otros hosts y tu primer proyecto. |
 | [`CASES_es.md`](./docs/CASES_es.md) | Los diecinueve casos de estudio, cada uno con su frontera declarada. |
-| [`SPEC_KIT_es.md`](./docs/SPEC_KIT_es.md) | Lore junto a spec-kit de GitHub: quién gobierna qué. Opcional: Lore no depende de él. |
-| [`LUS_es.md`](./docs/LUS_es.md) | El programa de investigación detrás de Lore, sus hipótesis vigentes y fronteras de evidencia. |
+| [`SPEC_KIT_es.md`](./docs/SPEC_KIT_es.md) | Lore Plugin junto a spec-kit de GitHub: quién gobierna qué. Opcional: Lore Plugin no depende de él. |
+| [`LUS_es.md`](./docs/LUS_es.md) | El programa de investigación detrás de Lore Plugin, sus hipótesis vigentes y fronteras de evidencia. |
 | [`GENEALOGY_es.md`](./docs/GENEALOGY_es.md) | Genealogía afectiva: procedencia cultural separada de la teoría y las reglas de producto. |
 | [`BIBLIOGRAPHY_es.md`](./docs/BIBLIOGRAPHY_es.md) | Fuentes conceptuales: la regla de entrada, y dónde pierde cada una. |
 | [`OBSERVER_es.md`](./docs/OBSERVER_es.md) | Procedencia del observador, el tercer registro: se publica su método; su contenido queda privado. |
@@ -1622,7 +1626,7 @@ El criterio queda en tus archivos. Las skills lo escriben solo después de que a
 
 ## Casos de estudio
 
-Lore no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos reales y mirar qué se rompía. Son **diecinueve casos de estudio**, cada uno con su frontera declarada. El **Caso 12 es la primera instalación hecha por alguien que no es el autor**.
+Lore Plugin no se diseñó de antemano: cada decisión salió de aplicarlo a proyectos reales y mirar qué se rompía. Son **diecinueve casos de estudio**, cada uno con su frontera declarada. El **Caso 12 es la primera instalación hecha por alguien que no es el autor**.
 
 > **Estatus:** casos, no demostraciones: n pequeño, y **dieciocho de los diecinueve vienen del mismo investigador**. La afirmación medida pertenece al Caso 08; los demás aportan evidencia cualitativa.
 
