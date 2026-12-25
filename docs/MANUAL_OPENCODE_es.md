@@ -1,11 +1,11 @@
 # LORE PLUGIN · SETUP MULTIPROVEEDOR
 
-**Manual de Lore Plugin 2.6.2.** Los comandos y las rutas se revisaron contra el instalador de esta versión. El recorrido completo, desde una máquina nueva, no se ha repetido con ella. [Qué cambió en esta versión](./RELEASE_2.6.2.md).
+**Manual de Lore Plugin 2.6.3.** Los comandos y las rutas se revisaron contra el instalador de esta versión. El recorrido completo, desde una máquina nueva, no se ha repetido con ella. [Qué cambió en esta versión](./RELEASE_2.6.2.md).
 
 # De una máquina nueva al primer proyecto con criterio portable
 
 **Versión de campo 0.2 · Windows x64 · Redacción: 2026-10-06**  
-**Lore Plugin 2.6.2, con el kernel de Vespi fijado en 0.1.8.** Las interfaces, los modelos gratuitos y los mecanismos de instalación cambian. Verifica las fuentes antes de seguir el recorrido.
+**Lore Plugin 2.6.3, con el kernel de Vespi fijado en 0.1.8.** Las interfaces, los modelos gratuitos y los mecanismos de instalación cambian. Verifica las fuentes antes de seguir el recorrido.
 
 ## La idea
 
@@ -48,7 +48,7 @@ Codex puede sumarse como otro host. Vespi coordina operaciones acotadas bajo aut
 | VS Code | Recomendado | Editor convencional complementario |
 | Obsidian | Recomendado | Editor de notas opcional; no es requisito de Lore |
 | Superpowers | Recomendado | Complemento comunitario para trabajo de software |
-| Lore Plugin 2.6.2 | Necesario | Criterio portable, Áreas, Proyectos y Bots |
+| Lore Plugin 2.6.3 | Necesario | Criterio portable, Áreas, Proyectos y Bots |
 | Claude Code | Segunda jornada | Segundo host para el mismo proyecto |
 | Codex | Opcional | Otro host, si ya forma parte de tu flujo |
 | Node.js | Necesario para instalar desde el clon | Ejecutar el instalador del kit y su CLI local |
@@ -139,7 +139,7 @@ En OpenCode, usa el instalador del kit desde un clon del repositorio. Necesitas 
 ```powershell
 git clone https://github.com/andresanemic/lore-plugin.git "$env:USERPROFILE\Tools\lore-plugin"
 Set-Location "$env:USERPROFILE\Tools\lore-plugin"
-git checkout v2.6.2
+git checkout v2.6.3
 node scripts/lore-plugin.mjs install --target opencode
 ```
 

@@ -6,7 +6,7 @@
 <h1 align="center">Lore</h1>
 
 <p align="center">
-  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.2-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
+  <a href="#installation"><img src="https://img.shields.io/badge/version-2.6.3-FF557A?style=for-the-badge&labelColor=0B0B12" alt="Install Lore Plugin"></a>
   <a href="#installation"><img src="https://img.shields.io/badge/AI_provider-neutral-22D9EE?style=for-the-badge&labelColor=0B0B12" alt="AI provider: neutral"></a>
   <a href="./docs/SPEC_KIT_en.md"><img src="https://img.shields.io/badge/spec--kit-compatible-F94F79?style=for-the-badge&labelColor=0B0B12" alt="spec-kit compatible"></a>
   <a href="#the-research-behind-it"><img src="https://img.shields.io/badge/research-active-00DFF5?style=for-the-badge&labelColor=0B0B12" alt="Active research: how Lore started"></a>
@@ -318,7 +318,7 @@ git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
 ```
 
-To stay on the latest [published version](https://github.com/andresanemic/lore-plugin/releases), open that page, copy the tag of the latest release (it looks like `v2.6.2`) and run `git checkout <tag>` inside the clone.
+To stay on the latest [published version](https://github.com/andresanemic/lore-plugin/releases), open that page, copy the tag of the latest release (it looks like `v2.6.3`) and run `git checkout <tag>` inside the clone.
 
 | Your host | Run from the clone |
 |---|---|
@@ -493,13 +493,13 @@ In Codex, open a new session and approve the guards again in `/hooks`.
 
 What going back leaves behind:
 
-- **In Claude Code and in a Codex installed from the marketplace,** the local command in `~/.lore-plugin/entry/` stays at 2.6.2. It still answers what the earlier skills ask of it. To put back the one from 2.6.1, run this from the clone at that tag; for Codex, change `claude` to `codex`:
+- **In Claude Code and in a Codex installed from the marketplace,** the local command in `~/.lore-plugin/entry/` stays at the version you came from. It still answers what the earlier skills ask of it. To put back the one from 2.6.1, run this from the clone at that tag; for Codex, change `claude` to `codex`:
 
   ```bash
   node -e "import('./scripts/installer.mjs').then((m) => m.installLocalEntry({ home: require('os').homedir(), packageRoot: process.cwd(), host: 'claude' }))"
   ```
 
-- **In OpenCode,** run `opencode service restart` so it stops using the 2.6.2 guards. Also, the 2.6.1 installer does not know what 2.6.2 added. It leaves five unused files in `~/.config/opencode/plugin/` (`codex-agents.mjs`, `hook-log.mjs`, `protected-files.mjs`, `reopen-payload.mjs` and `shell-words.mjs`), the folder `~/.lore-plugin/kit/opencode/` and the 2.6.2 package in `~/.lore-plugin/p/`. None of it runs. You can delete the five files and the folder. From 2.6.2 on, the installer removes what another version left and keeps a copy in `~/.lore-plugin/retirados/`.
+- **In OpenCode,** run `opencode service restart` so it stops using the newer guards. Also, the 2.6.1 installer does not know what 2.6.2 added. It leaves five unused files in `~/.config/opencode/plugin/` (`codex-agents.mjs`, `hook-log.mjs`, `protected-files.mjs`, `reopen-payload.mjs` and `shell-words.mjs`), the folder `~/.lore-plugin/kit/opencode/` and the newer package in `~/.lore-plugin/p/`. None of it runs. You can delete the five files and the folder. From 2.6.2 on, the installer removes what another version left and keeps a copy in `~/.lore-plugin/retirados/`.
 - **In your projects,** nothing is undone. An operation saved with a command the earlier version does not have stays as it is, and that version may not know how to continue it.
 
 </details>
@@ -1161,7 +1161,7 @@ git clone https://github.com/andresanemic/lore-plugin.git
 cd lore-plugin
 ```
 
-Para quedarte en la última [versión publicada](https://github.com/andresanemic/lore-plugin/releases), abre esa página, copia el tag de la última versión (se ve como `v2.6.2`) y ejecuta `git checkout <tag>` dentro del clon.
+Para quedarte en la última [versión publicada](https://github.com/andresanemic/lore-plugin/releases), abre esa página, copia el tag de la última versión (se ve como `v2.6.3`) y ejecuta `git checkout <tag>` dentro del clon.
 
 | Tu host | Ejecuta desde el clon |
 |---|---|
@@ -1336,13 +1336,13 @@ En Codex, abre una sesión nueva y aprueba otra vez las guardias en `/hooks`.
 
 Lo que queda después de volver:
 
-- **En Claude Code y en un Codex instalado desde el marketplace,** el comando local de `~/.lore-plugin/entry/` sigue en la 2.6.2. Responde igual a lo que le piden las skills anteriores. Para dejar el de la 2.6.1, corre esto desde el clon en ese tag; para Codex, cambia `claude` por `codex`:
+- **En Claude Code y en un Codex instalado desde el marketplace,** el comando local de `~/.lore-plugin/entry/` sigue en la versión de la que vienes. Responde igual a lo que le piden las skills anteriores. Para dejar el de la 2.6.1, corre esto desde el clon en ese tag; para Codex, cambia `claude` por `codex`:
 
   ```bash
   node -e "import('./scripts/installer.mjs').then((m) => m.installLocalEntry({ home: require('os').homedir(), packageRoot: process.cwd(), host: 'claude' }))"
   ```
 
-- **En OpenCode,** corre `opencode service restart` para que deje de usar las guardias de la 2.6.2. Además, el instalador de la 2.6.1 no sabe qué agregó la 2.6.2. Deja cinco archivos sin uso en `~/.config/opencode/plugin/` (`codex-agents.mjs`, `hook-log.mjs`, `protected-files.mjs`, `reopen-payload.mjs` y `shell-words.mjs`), la carpeta `~/.lore-plugin/kit/opencode/` y el paquete de la 2.6.2 en `~/.lore-plugin/p/`. Nada de eso corre. Puedes borrar los cinco archivos y la carpeta. Desde la 2.6.2, el instalador retira lo que dejó otra versión y guarda una copia en `~/.lore-plugin/retirados/`.
+- **En OpenCode,** corre `opencode service restart` para que deje de usar las guardias más nuevas. Además, el instalador de la 2.6.1 no sabe qué agregó la 2.6.2. Deja cinco archivos sin uso en `~/.config/opencode/plugin/` (`codex-agents.mjs`, `hook-log.mjs`, `protected-files.mjs`, `reopen-payload.mjs` y `shell-words.mjs`), la carpeta `~/.lore-plugin/kit/opencode/` y el paquete más nuevo en `~/.lore-plugin/p/`. Nada de eso corre. Puedes borrar los cinco archivos y la carpeta. Desde la 2.6.2, el instalador retira lo que dejó otra versión y guarda una copia en `~/.lore-plugin/retirados/`.
 - **En tus proyectos** no se deshace nada. Una operación guardada con un comando que la versión anterior no tiene queda como está, y esa versión puede no saber continuarla.
 
 </details>

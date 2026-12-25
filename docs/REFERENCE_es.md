@@ -5,7 +5,7 @@ el uso cotidiano, los conceptos centrales, la especificación exacta de cada ski
 y cómo migrar un proyecto existente. Para la motivación, la arquitectura de un vistazo y el índice de
 todos los documentos, consulta el [`README.md`](../README.md).
 
-Esta referencia describe Lore Plugin 2.6.2, que fija el kernel Vespi 0.1.8 en el commit `77bceb0582aa021320c4632bee590a76ef7a6646`. `LORE_CLI` es el [comando local](../README.md#el-comando-local) de tu host. Las superficies opcionales del kernel conservan sus límites. Consulta [`RELEASE_2.6.2.md`](./RELEASE_2.6.2.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md). Incluye once módulos, con superficies opcionales de emergencia, procedencia de skills, x402 y ZK; excluye `zk-bn254-reference.js`, una referencia criptográfica experimental, y el puente x402 con el SDK real. El resumen del kernel está en [`RELEASE_2.5.3.md`](./RELEASE_2.5.3.md).
+Esta referencia describe Lore Plugin 2.6.3, que fija el kernel Vespi 0.1.8 en el commit `77bceb0582aa021320c4632bee590a76ef7a6646`. `LORE_CLI` es el [comando local](../README.md#el-comando-local) de tu host. Las superficies opcionales del kernel conservan sus límites. Consulta [`RELEASE_2.6.2.md`](./RELEASE_2.6.2.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md). Incluye once módulos, con superficies opcionales de emergencia, procedencia de skills, x402 y ZK; excluye `zk-bn254-reference.js`, una referencia criptográfica experimental, y el puente x402 con el SDK real. El resumen del kernel está en [`RELEASE_2.5.3.md`](./RELEASE_2.5.3.md).
 
 ---
 

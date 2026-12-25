@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 2.6.3
+
+Lo que tiene que hacer quien actualiza está en [la nota de la versión](./docs/RELEASE_2.6.3.md); aquí está el detalle.
+
+- **README.** Abre con «Correct your AI once. Keep it for every session, project and model.» y con lo que el kit no garantiza justo debajo. Entran una tira de cuatro cuadros, «Where to read next», «What exists today, and what it leaves out» y «No plugin? Your Lore still works»; «What it looks like in practice» va antes de la instalación, que muestra primero los comandos de los tres hosts y pliega el resto. El ejemplo de Vespi lo muestra como guardarraíl. Vuelven al cuerpo *El día de la marmota*, Camus, Weick y Bateson. Salen el badge de Grok Bot y el de clonaciones de la sección de alcance. Se retira `docs/90_SECONDS_*`.
+- **Seguridad, sin cambio de conducta.** Se cierran las alertas #14 a #18 de CodeQL: los comentarios HTML de una entrega se quitan con un recorrido y no con una expresión regular (`task-criteria.mjs`); la operación archivada se busca comparando su identificador como texto (`operation-state.mjs`); y la marca de confianza de un título pide un espacio y no una racha (`save-to-lore.mjs`). De la misma clase: los comodines de `git` y de un trozo de ruta se comparan con un recorrido por trozos (`shell-words.mjs`), el comentario del final de una línea se corta sin expresión (`yaml-frontmatter.mjs`, `doctor-codex.mjs`), la mención de una tarea se busca como texto (`operation-archive.mjs`) y la expansión de variables recorta a dieciséis en cada vuelta. Cada función devuelve lo mismo que en la 2.6.2; cambia cuánto tarda con una entrada rara (cinco comodines contra un nombre de 255 caracteres: de cerca de un minuto a milisegundos).
+- **Límites que quedan como en la 2.6.2.** Un comentario HTML sin cerrar no esconde lo que le sigue. Un comando de decenas de miles de caracteres que repite muchas variables puede tardar segundos en una guardia.
+
 ## 2.6.2
 
 Lo que tiene que hacer quien actualiza está en [la nota de la versión](./docs/RELEASE_2.6.2.md); aquí está el detalle.

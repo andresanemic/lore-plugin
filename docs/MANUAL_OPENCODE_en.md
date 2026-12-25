@@ -1,11 +1,11 @@
 # LORE PLUGIN · MULTI-PROVIDER SETUP
 
-**Lore Plugin 2.6.2 manual.** Its commands and paths were checked against this version’s installer. The complete walkthrough, from a new machine, has not been repeated with it. [What changed in this version](./RELEASE_2.6.2.md).
+**Lore Plugin 2.6.3 manual.** Its commands and paths were checked against this version’s installer. The complete walkthrough, from a new machine, has not been repeated with it. [What changed in this version](./RELEASE_2.6.2.md).
 
 # From a new machine to the first project with portable criteria
 
 **Field version 0.2 · Windows x64 · Written: 2026-10-04**  
-**Lore Plugin 2.6.2, with the Vespi kernel pinned at 0.1.8.** Interfaces, free models, and installation methods change. Check the sources before following this walkthrough.
+**Lore Plugin 2.6.3, with the Vespi kernel pinned at 0.1.8.** Interfaces, free models, and installation methods change. Check the sources before following this walkthrough.
 
 ## The idea
 
@@ -48,7 +48,7 @@ Codex can join as another host. Vespi coordinates bounded operations under autho
 | VS Code | Recommended | Complementary conventional editor |
 | Obsidian | Recommended | Optional notes editor; not a Lore requirement |
 | Superpowers | Recommended | Community add-on for software work |
-| Lore Plugin 2.6.2 | Required | Portable criteria, Areas, Projects, and Bots |
+| Lore Plugin 2.6.3 | Required | Portable criteria, Areas, Projects, and Bots |
 | Claude Code | Second day | Second host for the same project |
 | Codex | Optional | Another host, if it is already part of your workflow |
 | Node.js | Required to install from a clone | Run the kit installer and its local CLI |
@@ -139,7 +139,7 @@ In OpenCode, use the kit installer from a repository clone. You need Git and Nod
 ```powershell
 git clone https://github.com/andresanemic/lore-plugin.git "$env:USERPROFILE\Tools\lore-plugin"
 Set-Location "$env:USERPROFILE\Tools\lore-plugin"
-git checkout v2.6.2
+git checkout v2.6.3
 node scripts/lore-plugin.mjs install --target opencode
 ```
 

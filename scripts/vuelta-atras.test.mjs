@@ -148,6 +148,7 @@ test("el manual de OpenCode es de esta versión, está enlazado y cuenta bien la
 
 test("el CHANGELOG tiene una sola sección de la 2.6.2 y corrige desde ahí el registro de la 2.6.0 (H4-21)", () => {
   const texto = lee("CHANGELOG.md"); assert.equal((texto.match(/^## 2\.6\.2\b/gm) ?? []).length, 1);
-  const actual = texto.split(/^## /m)[1]; assert.match(actual, /Corrección al registro de la 2\.6\.0/);
+  // La sección de la 2.6.2 se busca por su nombre: desde la 2.6.3 ya no es la primera.
+  const actual = texto.split(/^## /m).find((seccion) => /^2\.6\.2\b/.test(seccion)); assert.match(actual, /Corrección al registro de la 2\.6\.0/);
   assert.match(actual, /cerrojo durante toda la lectura, modificación y escritura/); assert.match(actual, /registra las entregas también en OpenCode/);
 });

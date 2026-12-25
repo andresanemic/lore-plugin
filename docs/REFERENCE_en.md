@@ -5,7 +5,7 @@ use, core concepts, the exact spec for every skill, mode and artifact, and how t
 project. For the motivation, the architecture at a glance and the index of every document, see the
 main [`README.md`](../README.md).
 
-This reference describes Lore Plugin 2.6.2, which pins Vespi kernel 0.1.8 at commit `77bceb0582aa021320c4632bee590a76ef7a6646`. `LORE_CLI` is the [local command](../README.md#the-local-command) of your host. Optional kernel surfaces keep their existing limits. See [`RELEASE_2.6.2.md`](./RELEASE_2.6.2.md) and [executed verification](./VERIFICATION-EXECUTION.md). It includes eleven modules, with optional emergency, skill provenance, x402 and ZK surfaces; it excludes `zk-bn254-reference.js`, an experimental cryptographic reference, and the SDK-backed x402 bridge. The kernel summary is in [`RELEASE_2.5.3.md`](./RELEASE_2.5.3.md).
+This reference describes Lore Plugin 2.6.3, which pins Vespi kernel 0.1.8 at commit `77bceb0582aa021320c4632bee590a76ef7a6646`. `LORE_CLI` is the [local command](../README.md#the-local-command) of your host. Optional kernel surfaces keep their existing limits. See [`RELEASE_2.6.2.md`](./RELEASE_2.6.2.md) and [executed verification](./VERIFICATION-EXECUTION.md). It includes eleven modules, with optional emergency, skill provenance, x402 and ZK surfaces; it excludes `zk-bn254-reference.js`, an experimental cryptographic reference, and the SDK-backed x402 bridge. The kernel summary is in [`RELEASE_2.5.3.md`](./RELEASE_2.5.3.md).
 
 ---
 
