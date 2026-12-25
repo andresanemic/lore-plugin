@@ -360,7 +360,9 @@ test("el README funciona como portada y no duplica las guías", () => {
   // Y a 14.250: lo que una operación deja en el proyecto y fuera de él (revisión del corte, 2026-12-24).
   // Y a 14.350: la caja de OpenCode y el aviso de un proyecto del enrutamiento (revisión de la rc.2, 2026-12-24).
   // Y a 14.400: detener OpenCode antes de actualizar, visto al instalar de verdad, y que las guardias no son una frontera de seguridad.
-  assert.ok(words <= 14400, `README demasiado largo: ${words} palabras`);
+  // 2026-12-25, a 17.300: con la palabra de Andrés («la extensión no me parece mal, pero solo si de verdad alguien lo lee y lo entiende bien») vuelven las referencias
+  // y la investigación al cuerpo, entran el hero nuevo, «Where to read next», «What exists today» y «No plugin?», y sale la guía de 90 segundos. Medido al entrar: 16.937 palabras.
+  assert.ok(words <= 17300, `README demasiado largo: ${words} palabras`);
   for (const document of [
     "LUS_en.md", "LUS_es.md",
     "BIBLIOGRAPHY_en.md", "BIBLIOGRAPHY_es.md",

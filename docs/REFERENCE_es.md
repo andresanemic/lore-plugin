@@ -3,8 +3,7 @@
 Este documento es **el documento técnico** del **plugin Lore**, neutral al proveedor: cómo empezar,
 el uso cotidiano, los conceptos centrales, la especificación exacta de cada skill, modo y artefacto,
 y cómo migrar un proyecto existente. Para la motivación, la arquitectura de un vistazo y el índice de
-todos los documentos, consulta el [`README.md`](../README.md); para la versión de 90 segundos,
-[`90_SECONDS_es.md`](./90_SECONDS_es.md).
+todos los documentos, consulta el [`README.md`](../README.md).
 
 Esta referencia describe Lore Plugin 2.6.2, que fija el kernel Vespi 0.1.8 en el commit `77bceb0582aa021320c4632bee590a76ef7a6646`. `LORE_CLI` es el [comando local](../README.md#el-comando-local) de tu host. Las superficies opcionales del kernel conservan sus límites. Consulta [`RELEASE_2.6.2.md`](./RELEASE_2.6.2.md) y [la verificación ejecutada](./VERIFICATION-EXECUTION.md). Incluye once módulos, con superficies opcionales de emergencia, procedencia de skills, x402 y ZK; excluye `zk-bn254-reference.js`, una referencia criptográfica experimental, y el puente x402 con el SDK real. El resumen del kernel está en [`RELEASE_2.5.3.md`](./RELEASE_2.5.3.md).
 
@@ -1057,8 +1056,7 @@ También importan tres detalles de invocación: cierra stdin (`< /dev/null` o `s
 
 Este documento es el técnico completo: cómo empezar, uso cotidiano, conceptos, la especificación de
 cada skill/modo/artefacto y la migración. El [`README.md`](../README.md) lleva historia, motivación,
-arquitectura de un vistazo y el índice de todo lo demás; [`90_SECONDS_es.md`](./90_SECONDS_es.md) es
-la versión de 90 segundos; [`CASES_es.md`](./CASES_es.md), los casos de estudio. Un solo documento técnico —en vez de una
+arquitectura de un vistazo y el índice de todo lo demás; [`CASES_es.md`](./CASES_es.md), los casos de estudio. Un solo documento técnico —en vez de una
 guía de uso y una referencia por separado que repetían el mismo modelo con otra voz— mantiene la
 especificación en un lugar y sin derivas entre copias.
 

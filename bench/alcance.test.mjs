@@ -44,10 +44,11 @@ test("alcance: serie, resumen, fuentes y README dicen lo mismo hasta el corte de
   for (const phrase of [
     `**At least ${en(total)} recorded clones since launch through ${cut} (UTC)**`,
     `**Al menos ${es(total)} clonaciones registradas desde el lanzamiento hasta el ${cut} (UTC)**`,
-    `alt="At least ${en(total)} recorded clones"`, `alt="Al menos ${es(total)} clonaciones registradas"`,
+    // 2026-12-25: el badge de clonaciones salió de la sección de alcance por decisión de Andrés («es redundante»); la cifra vive además en la línea bajo el hero, y se comprueba ahí.
+    `at least ${en(total)} recorded clones through ${cut}`, `al menos ${es(total)} clonaciones registradas hasta el ${cut}`,
     `plus ${en(api)} from the GitHub traffic API`, `más ${es(api)} de la API de tráfico`,
     `Of the ${en(last.count)} clones of December 4–11, ${en(burstSum)} fall on December 4–6`, `De las ${es(last.count)} clonaciones del 4 al 11 de diciembre, ${es(burstSum)} caen del 4 al 6 de diciembre`,
     `with ${lo} to ${hi} unique cloners per day`, `con ${lo} a ${hi} clonadores únicos por día`,
   ]) assert.ok(readme.includes(phrase), `el README no dice: ${phrase}`);
-  assert.deepEqual(readme.match(/label=\d+%2B/g), [`label=${total}%2B`, `label=${total}%2B`]);
+  assert.equal(readme.match(/label=\d+%2B/g), null, "el badge de clonaciones se retiró: la cifra va en el texto y en la imagen");
 });
